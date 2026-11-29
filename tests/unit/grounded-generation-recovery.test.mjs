@@ -45,3 +45,33 @@ test("contains recovery rejects unrelated targets, compound instructions and ung
   [{by:"role",role:"status"}, "Verify Order confirmed successfully equals Order confirmed.",base]
  ]){const raw=containsDraft(target);assert.equal(recoverGroundedGeneration(raw,req,snapshot).value,raw);}
 });
+
+const statusSnapshot={...base,controls:[...base.controls,{kind:"status",name:"Save result",currentText:"Not saved"},{kind:"status",name:"",currentText:"No scoped action"}],sampleText:[...base.sampleText,"Reference text"]};
+const statusDraft=action=>({...draft(link),steps:[nav,{id:"click",description:"Click",action:{kind:"click",target:{by:"role",role:"button",name:"Save record"}}},{id:"verify",description:"Verify",action}]});
+test("explicit named status assertion acquires stable subject without altering expectation",()=>{
+ const action={kind:"assert-text",target:{by:"role",role:"status"},expected:"Saved",provenance:"requirements"};
+ const raw=statusDraft(action);
+ const result=recoverGroundedGeneration(raw,"Click the Save record button. Verify the text of Save result equals Saved.",statusSnapshot);
+ assert.deepEqual(result.repairs,["explicit-status-subject:steps[2].action.target"]);
+ assert.deepEqual(parseTestDefinition(result.value).steps[2].action,{...action,target:{by:"role",role:"status",name:"Save result"}});
+ assert.deepEqual(raw.steps[2].action,action);
+});
+test("visibility of explicit plain text cannot be satisfied by an unrelated status",()=>{
+ const action={kind:"assert-visible",target:{by:"role",role:"status"},provenance:"requirements"};
+ const raw=statusDraft(action);
+ const result=recoverGroundedGeneration(raw,"Click the button with accessible name Publish record. Verify Reference text is visible.",statusSnapshot);
+ assert.deepEqual(result.repairs,["explicit-visible-text-subject:steps[2].action.target"]);
+ assert.deepEqual(parseTestDefinition(result.value).steps[2].action,{...action,target:{by:"text",value:"Reference text"}});
+});
+test("assertion subject recovery rejects conflicting, ambiguous and changed-page evidence",()=>{
+ const instruction="Click the Save record button. Verify the text of Save result equals Saved.";
+ const action={kind:"assert-text",target:{by:"role",role:"status"},expected:"Saved",provenance:"requirements"};
+ for(const [candidate,req,snapshot] of [
+  [statusDraft({...action,target:{...action.target,name:"Other"}}),instruction,statusSnapshot],
+  [statusDraft({...action,expected:"Not saved"}),instruction,statusSnapshot],
+  [statusDraft(action),instruction,{...statusSnapshot,controls:[...statusSnapshot.controls,{kind:"status",name:"Save result"}]}],
+  [statusDraft(action),instruction+" Verify the URL is /next.",statusSnapshot],
+  [statusDraft(action),instruction,{...statusSnapshot,controls:[]}],
+  [{...statusDraft(action),steps:[...statusDraft(action).steps.slice(0,2),{id:"second-nav",description:"Navigate",action:{kind:"navigate",url:"/next"}},statusDraft(action).steps[2]]},instruction,statusSnapshot]
+ ])assert.equal(recoverGroundedGeneration(candidate,req,snapshot).value,candidate);
+});
