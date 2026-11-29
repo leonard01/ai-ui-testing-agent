@@ -93,3 +93,24 @@ test("search result scope is required; external diagnostic exposes only failed e
  assert.equal(safe.missingCount,1);
  assert.ok(!JSON.stringify(safe).includes("Top"));
 });
+
+import {requireHumanCredentialValues,USERNAME_REVIEW_PLACEHOLDER,PASSWORD_REVIEW_PLACEHOLDER,unresolvedCredentialSteps} from "../../dist/credential-guard.js";
+test("external login oracle respects credential review and still rejects wrong fields",()=>{
+ for(const id of ["W02","W07"]){
+  const c=externalGenerationCases.find(c=>c.id===id);
+  const user={kind:"fill",target:{by:"label",value:"Username"},value:"synthetic-user"};
+  const password={kind:"fill",target:{by:"label",value:"Password"},value:"synthetic-password"};
+  const login={kind:"click",target:{by:"role",role:"button",name:id==="W02"?"Login":"Submit"}};
+  const verify={kind:"assert-visible",target:{by:"text",value:id==="W02"?"Products":"Logged In Successfully"}};
+  const definition={steps:[user,password,login,verify].map((action,i)=>({id:"s"+i,description:action.kind,action}))};
+  const check=()=>checkCapabilityDraft(definition,c.expected,c.url).passed;
+  assert.equal(check(),false);
+  assert.equal(requireHumanCredentialValues(definition),2);
+  assert.equal(user.value,USERNAME_REVIEW_PLACEHOLDER);
+  assert.equal(password.value,PASSWORD_REVIEW_PLACEHOLDER);
+  assert.deepEqual(unresolvedCredentialSteps(definition),[1,2]);
+  assert.equal(check(),true);
+  user.target={by:"label",value:"Unrelated field"};
+  assert.equal(check(),false);
+ }
+});
