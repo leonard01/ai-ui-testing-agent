@@ -9,7 +9,7 @@ export const capabilityCases=[
  make("C04","Accessible name","Click the button with accessible name Publish record. Verify Reference text is visible.",[a("click"),a("assert-visible")],["role:button","name","click"]),
  make("C05","Textarea","Enter Example notes into Notes. Verify Submit details is visible.",[a("fill",{value:"Example notes"}),a("assert-visible")],["role:textbox","label","fill"]),
  make("C06","Checkbox","Check Subscribe. Uncheck Subscribe. Verify Submit details is visible.",[a("check"),a("uncheck"),a("assert-visible")],["role:checkbox","check","uncheck"]),
- make("C07","Radio and selection","Select Express delivery using its radio button. Select North from Region. Verify Submit details is visible.",[a("check"),a("select-option"),a("assert-visible")],["role:radio","role:combobox","select-option"]),
+ make("C07","Radio and selection","Select Express delivery using its radio button. Select North from Region. Verify Submit details is visible.",[a("check",{alternativeKinds:["click"]}),a("select-option"),a("assert-visible")],["role:radio","role:combobox","select-option"]),
  make("C08","Keyboard field","Enter Hello into Keyboard field. Press Enter in that same field. Verify the keyboard result equals Enter.",[a("fill",{value:"Hello"}),a("press",{key:"Enter"}),a("assert-text",{expected:"Enter",match:"exact"})],["press:Enter","fill","same-field"]),
  make("C09","List item scope","Within the list item Project Beta, click Archive. Verify the scoped action result equals Project Beta: Archive.",[a("click",{within:{role:"listitem",text:"Project Beta"}}),a("assert-text",{expected:"Project Beta: Archive",match:"exact"})],["within:listitem","role:button","click"]),
  make("C10","Article scope","Within the article Article Beta, click Bookmark. Verify the scoped action result equals Article Beta: Bookmark.",[a("click",{within:{role:"article",text:"Article Beta"}}),a("assert-text",{expected:"Article Beta: Bookmark",match:"exact"})],["within:article","click"]),
@@ -26,7 +26,7 @@ export const capabilityCases=[
 export function checkCapabilityDraft(definition,expected,base){
  const actions=definition.steps.map(s=>s.action);let cursor=0;const issues=[];
  const matches=(actual,required)=>{
-  if(actual.kind!==required.kind)return false;
+  if(actual.kind!==required.kind&&!required.alternativeKinds?.includes(actual.kind))return false;
   for(const field of ["value","key","expected"])if(field in required&&actual[field]!==required[field])return false;
   if(required.match&&(actual.match??"exact")!==required.match)return false;
   if(required.targetBy&&actual.target?.by!==required.targetBy)return false;
@@ -82,7 +82,7 @@ export function auditCapabilityIdentity(id,definition){
  const issues=[],matched=[];
  let cursor=0;
  for(const [kind,name,roles,value,within] of rules){
-  const acceptableKinds=kind==="radio"||kind==="complete"?["click","check"]:[kind];
+  const acceptableKinds=kind==="radio"?["click","check"]:kind==="complete"?["check"]:[kind];
   const index=actions.findIndex((action,i)=>{
    if(i<cursor||!acceptableKinds.includes(action.kind))return false;
    const target=action.target;
@@ -90,10 +90,19 @@ export function auditCapabilityIdentity(id,definition){
    // C18 binds workflow assertions to their actual place in the sequence.
    if(name===null)return action.expected===value&&(action.match??"exact")==="exact";
    if(target.role&&roles.length&&!roles.includes(target.role))return false;
+   if(id==="C17"&&kind==="click"&&!["text","intent"].includes(target.by))return false;
+   if(kind==="radio"&&!["role","label"].includes(target.by))return false;
+   if(kind==="radio"&&target.by==="role"&&target.role!=="radio")return false;
    // Role/name, visible text, labels and intent are possible candidate
    // descriptions. A separate execution oracle verifies actual resolution.
    if(!["role","label","placeholder","text","intent"].includes(target.by))return false;
-   if((target.by==="role"?target.name:target.value)!==name)return false;
+   const named=(target.by==="role"?target.name:target.value)===name;
+   const scopedTask=id==="C18"&&target.by==="role"&&target.within?.role==="listitem"&&target.within?.text==="Review report"&&!target.hasText&&target.nth===undefined;
+   // The fixture has one checkbox and one button per task row. A scoped role
+   // without an invented accessible name is a valid dynamic locator.
+   const scopedDynamic=scopedTask&&target.name===undefined&&((kind==="complete"&&target.role==="checkbox")||(name==="Delete task"&&target.role==="button"));
+   if(!named&&!scopedDynamic)return false;
+   if(kind==="complete"&&(target.hasText||target.nth!==undefined||(target.within&&!scopedTask)))return false;
    if(value!==undefined&&action.value!==value)return false;
    if(within&&(target.within?.role!==within.role||target.within?.text!==within.text))return false;
    return true;
