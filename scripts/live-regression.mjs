@@ -4,6 +4,7 @@ import {createCapabilityServer} from "./capability-site.mjs";
 import {capabilityCases,checkCapabilityDraft,auditCapabilityIdentity} from "./capability-generation-cases.mjs";
 import {extendedCapabilityCases} from "./extended-capability-generation-cases.mjs";
 import {externalGenerationCases,externalVariantGenerationCases} from "./external-generation-sites.mjs";
+import {randomExternalGenerationCases,externalRandomCorpusVersion} from "./random-external-generation-cases.mjs";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
 import {loadEnvFile} from "node:process";
@@ -150,7 +151,9 @@ export async function main(){
   if(focused&&(!capability||extended))throw Error("--focused requires the original --capability profile");
   if(extended&&args.includes("--capability"))throw Error("Choose one capability profile");
   const moduleByCase={C01:"locator",C02:"form",C03:"locator",C04:"locator",C05:"form",C06:"form",C07:"form",C08:"form",C09:"scope",C10:"scope",C11:"scope",C12:"scope",C13:"ambiguity",C14:"dynamic",C15:"assertion",C16:"ambiguity",C17:"navigation",C18:"workflow"};
-  const externalBenchmark=args.includes("--external-benchmark");
+  const externalRandomArg=args.find(a=>a.startsWith("--external-random="));
+  const externalBenchmark=args.includes("--external-benchmark")||!!externalRandomArg;
+  if(externalRandomArg&&args.some(a=>a.startsWith("--cases=")))throw Error("External randomized cases cannot be combined with --cases");
   if(externalBenchmark&&(!args.includes("--live")||!args.includes("--generation-only")||!args.includes("--external-generation")||capability||args.includes("--controls")||args.some(a=>a.startsWith("--random="))))throw Error("External benchmark requires explicit external generation-only live opt-in");
   const available=externalBenchmark?[...externalGenerationCases,...externalVariantGenerationCases]:extended?extendedCapabilityCases:capability?capabilityCases:catalogue.cases;
   if(args.includes("--list")){console.table(available.map(({id,title,mode})=>({id,title,mode})));return;}
@@ -169,11 +172,11 @@ export async function main(){
   const seed=Number(args.find(a=>a.startsWith("--seed="))?.slice(7)??42);
   if(capability&&(!generationOnly||controls||randomArg))throw Error("Capability cases require --live --generation-only without --random");
   if(randomArg&&(!generationOnly||controls||ids))throw Error("Random cases require --live --generation-only without --cases");
-  const selected=randomArg?randomGenerationCases(seed,Number(randomArg.slice(9))):available.filter(c=>!ids||ids.includes(c.id));
+  const selected=externalRandomArg?randomExternalGenerationCases(seed,Number(externalRandomArg.slice("--external-random=".length))):randomArg?randomGenerationCases(seed,Number(randomArg.slice(9))):available.filter(c=>!ids||ids.includes(c.id));
   const output=join("regression-history","live-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomUUID().slice(0,8));
   await mkdir(output,{recursive:true});
   let sha="unknown";try{sha=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();}catch{}
-  const summary={sha,mode:controls?"deterministic-controls":generationOnly?"generation-only":"live",seed:randomArg?seed:null,capability,focused,extended,responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:false,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
+  const summary={sha,mode:controls?"deterministic-controls":generationOnly?"generation-only":"live",seed:randomArg||externalRandomArg?seed:null,externalRandomCorpusVersion:externalRandomArg?externalRandomCorpusVersion:null,capability,focused,extended,responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:false,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
   const persist=()=>writeFile(join(output,"summary.json"),redact(summary)+"\n");
   const states=[];
   const html=await readFile(new URL("../demo/index.html",import.meta.url),"utf8");
@@ -205,7 +208,7 @@ export async function main(){
     const base=await listen(review);
     let stop=false;
     for(const c of selected){
-      const row={id:c.id,title:c.title,...(c.mode==="local"?{instructions:c.instructions,expected:c.expected??null}:{}),outcome:"IE",startedAt:new Date().toISOString()};
+      const row={id:c.id,title:c.title,...(externalRandomArg?{siteCaseId:c.siteCaseId,family:c.family}:{}),...(c.mode==="local"?{instructions:c.instructions,expected:c.expected??null}:{}),outcome:"IE",startedAt:new Date().toISOString()};
       summary.rows.push(row);
       try{
         if(stop||summary.providerOperations>=limit){row.reason="Not attempted: provider stop or operation limit";continue;}
