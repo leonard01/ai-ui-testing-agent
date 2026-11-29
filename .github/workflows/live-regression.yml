@@ -7,13 +7,13 @@ on:
     inputs:
       profile:
         type: choice
-        options: [baseline, generation, random, smoke, diagnostics, capability, capability-focused, capability-extended, capability-retest, capability-all-focused, external-five, external-followup, external-retest, external-random, discovery-memory]
+        options: [baseline, generation, random, smoke, diagnostics, capability, capability-focused, capability-extended, capability-retest, capability-all-focused, external-five, external-followup, external-retest, external-random, discovery-memory, execution-memory]
         default: generation
       seed:
         type: string
         default: '42'
       discovery_cases:
-        description: 'Optional frozen discovery-memory case IDs, e.g. DM03 or DM05,DM06; blank runs all six'
+        description: 'Optional frozen memory benchmark case IDs; guided defaults to all six, execution defaults to DM03,DM05'
         type: string
         default: ''
       memory_condition:
@@ -48,7 +48,8 @@ jobs:
        contains(github.event.head_commit.message, '[run-external-followup]') ||
        contains(github.event.head_commit.message, '[run-external-retest]') ||
        contains(github.event.head_commit.message, '[run-external-random]') ||
-       contains(github.event.head_commit.message, '[run-discovery-memory]'))
+       contains(github.event.head_commit.message, '[run-discovery-memory]') ||
+       contains(github.event.head_commit.message, '[run-execution-memory]'))
     runs-on: ubuntu-latest
     environment: live-regression
     timeout-minutes: 45
@@ -110,6 +111,8 @@ jobs:
             profile="$REQUESTED_PROFILE"
             seed="${REQUESTED_SEED:-42}"
             memory_condition="${REQUESTED_MEMORY_CONDITION:-off}"
+          elif [[ "$HEAD_MESSAGE" == *"[run-execution-memory]"* ]]; then
+            profile=execution-memory
           elif [[ "$HEAD_MESSAGE" == *"[run-discovery-memory]"* ]]; then
             profile=discovery-memory
           elif [[ "$HEAD_MESSAGE" == *"[run-external-random]"* ]]; then
@@ -145,11 +148,17 @@ jobs:
           if [[ "$memory_condition" == empty && "$profile" != external-random ]]; then
             echo "::error::Empty memory comparison currently supported only for external-random"; exit 1
           fi
-          if [[ "$profile" == discovery-memory ]]; then
-            echo "Live profile: discovery-memory (all three conditions)"
-            args=(--live)
-            if [[ -n "${REQUESTED_DISCOVERY_CASES:-}" ]]; then
-              args+=("--cases=$REQUESTED_DISCOVERY_CASES")
+          if [[ "$profile" == discovery-memory || "$profile" == execution-memory ]]; then
+            source=guided
+            cases="${REQUESTED_DISCOVERY_CASES:-}"
+            if [[ "$profile" == execution-memory ]]; then
+              source=execution
+              cases="${cases:-DM03,DM05}"
+            fi
+            echo "Live profile: $profile (all three conditions)"
+            args=(--live "--memory-source=$source")
+            if [[ -n "$cases" ]]; then
+              args+=("--cases=$cases")
             fi
             if ! node scripts/discovery-memory-benchmark.mjs "${args[@]}" > /tmp/live-regression-private.log 2>&1; then
               echo "Discovery memory comparison incomplete; inspect collated report."
