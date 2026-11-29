@@ -165,6 +165,28 @@ try{
  await page.goBack();assert.equal(new URL(page.url()).search,"");
  await page.setViewportSize({width:480,height:800});
  assert.equal(await page.locator(".responsive-note").evaluate(el=>getComputedStyle(el,"::after").content),'"Narrow layout"');
+ await page.setViewportSize({width:1280,height:800});
+ for(const [module,label] of [["locator","Locator laboratory"],["form","Form laboratory"],["scope","Scope laboratory"],["ambiguity","Ambiguity laboratory"],["dynamic","Dynamic laboratory"],["assertion","Assertion laboratory"],["workflow","Workflow laboratory"],["navigation",null]]){
+  await page.goto(base+"/focused?module="+module);
+  const sections=page.locator("section[aria-label]");
+  assert.equal(await sections.count(),label?1:0);
+  if(label)assert.equal(await sections.first().getAttribute("aria-label"),label);
+ }
+ await page.goto(base+"/focused?module=scope");
+ await page.getByRole("row").filter({has:page.getByText("Order Beta",{exact:true})}).getByRole("button",{name:"Inspect"}).click();
+ assert.equal(await status("scope-result"),"Order Beta: Inspect");
+ await page.goto(base+"/focused?module=workflow");
+ await page.getByLabel("Task name").fill("Focused task");
+ await page.getByRole("button",{name:"Add task"}).click();
+ assert.equal(await status("task-status"),"1 task, 0 completed");
+ await page.getByLabel("Complete Focused task").check();
+ assert.equal(await status("task-status"),"1 task, 1 completed");
+ await page.getByRole("button",{name:"Delete task"}).click();
+ assert.equal(await status("task-status"),"0 tasks, 0 completed");
+ await page.goto(base+"/focused?module=navigation");
+ await page.getByRole("link",{name:"Open details page"}).click();
+ assert.equal(page.url(),base+"/next?view=details#summary");
+ assert.equal((await page.goto(base+"/focused?module=unknown")).status(),404);
  assert.deepEqual(errors,[]);
  console.log("Capability laboratory: independent fixture smoke passed");
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}
