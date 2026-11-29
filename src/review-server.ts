@@ -24,6 +24,7 @@ import { ensureAllowedNavigation } from "./inspect.js";
 import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages } from "./application-discovery.js";
 import { createGuidedDiscovery } from "./guided-discovery.js";
 import { readDiscoveryKnowledge, updateDiscoveryName } from "./discovery-knowledge.js";
+import { getDiscoveryGenerationHints } from "./discovery-generation.js";
 import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import { runTest } from "./runner.js";
 import { preflightSelectors } from "./preflight.js";
@@ -1930,12 +1931,15 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           const suggestions = getMemorySuggestions(memory, input.requirements);
           const controlHints = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
             ? await getControlMemoryHints(savedDir, input.baseURL, input.requirements) : [];
+          const discoveryHints = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
+            ? await getDiscoveryGenerationHints(savedDir, input.baseURL, input.requirements) : [];
           const result = await generateDraft({
             baseURL: input.baseURL, requirements: input.requirements, model,
             retryMalformedOutput: !dryRun && input.provider === "groq",
             observeResponse: input.provider === "groq" ? tracked.observeResponse : undefined,
             prerequisiteHints: suggestions.map(item => item.text),
             controlHints,
+            discoveryHints,
             instructionCoverage: input.provider === "groq",
             // Acknowledge warnings only after inspecting the actual draft.
           }, provider);
@@ -1945,6 +1949,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             generationAttempts: result.generationAttempts,
             memorySuggestions: suggestions,
             controlMemoryHintCount: controlHints.length,
+            discoveryMemoryHintCount: discoveryHints.length,
             diagnostics: {
               provider: input.provider,
               model,
