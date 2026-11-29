@@ -1054,7 +1054,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         return;
       }
       if (path === "/api/guided-discovery/start" || path === "/api/guided-discovery/capture" || path === "/api/guided-discovery/attest" || path === "/api/guided-discovery/close") {
-        const input=body as {baseURL?:unknown;sessionId?:unknown;fromCapture?:unknown;toCapture?:unknown;controlName?:unknown;reviewNames?:unknown}|null;
+        const input=body as {baseURL?:unknown;sessionId?:unknown;fromCapture?:unknown;toCapture?:unknown;controlName?:unknown;reviewNames?:unknown;recordClicks?:unknown;confirmRecorded?:unknown}|null;
         if(path==="/api/guided-discovery/close"){
           if(typeof input?.sessionId!=="string"||!RUN_ID.test(input.sessionId)){json(res,400,{error:"Invalid guided session ID."});return;}
           const closed=await guidedDiscovery.close(input.sessionId);
@@ -1073,8 +1073,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }catch{json(res,400,{error:"Enter a valid application URL or guided session ID."});return;}
         activePreflight=true;
         try{
-          const result=base?await guidedDiscovery.start(base.href):path==="/api/guided-discovery/attest"?
-            await guidedDiscovery.attest(input!.sessionId as string,input!.fromCapture,input!.toCapture,input!.controlName):
+          const result=base?await guidedDiscovery.start(base.href,input?.recordClicks===true):path==="/api/guided-discovery/attest"?
+            await guidedDiscovery.attest(input!.sessionId as string,input!.fromCapture,input!.toCapture,input!.controlName,input?.confirmRecorded===true):
             await guidedDiscovery.capture(input!.sessionId as string,input?.reviewNames===true);
           json(res,200,result);
         }catch(error){
