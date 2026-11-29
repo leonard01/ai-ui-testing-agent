@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {classifyLocal,safeLocalPlan,shouldStopProvider,redact,localControlCases,classifyControl} from "../../scripts/live-regression.mjs";
+import {classifyLocal,safeLocalPlan,shouldStopProvider,redact,localControlCases,classifyControl,failureDetails,responseShape} from "../../scripts/live-regression.mjs";
 const action=(kind,extra={})=>({action:{kind,...extra}});
 const visible=value=>action("assert-visible",{target:{by:"text",value}});
 const status=expected=>action("assert-text",{expected});
@@ -56,4 +56,16 @@ test("positive controls require observed state and all steps passed",()=>{
  const report={status:"passed",steps:c.definition.steps.map(()=>({status:"passed"}))};
  assert.equal(classifyControl(c,report,[state([]),state(["Alpha"])]).outcome,"CONTROL-PASS");
  assert.equal(classifyControl(c,report,[state([])]).outcome,"CONTROL-FAIL");
+});
+
+test("failure evidence maps failing step to the original structured action",()=>{
+ const definition={steps:[{id:"s1",action:{kind:"navigate"}},{id:"s2",action:{kind:"fill",target:{by:"label",value:"Task"},value:"Alpha"}}]};
+ const report={steps:[{id:"s1",status:"passed"},{id:"s2",status:"execution-error",error:"timeout",locatorAlternatives:{candidates:[]}}]};
+ const detail=failureDetails(definition,report);
+ assert.equal(detail.stepNumber,2);assert.equal(detail.action.target.by,"label");assert.equal(detail.error,"timeout");
+});
+test("response shape reports misplaced step properties without copying raw payload",()=>{
+ const rows=responseShape({responseDiagnostics:[{call:1,raw:JSON.stringify({steps:[{id:"s1",action:{},requirementNotes:[{id:"R1"}]}]}),providerError:"not exported"}]});
+ assert.deepEqual(rows[0].stepKeys,[{step:1,keys:["id","action","requirementNotes"]}]);
+ assert.equal(rows[0].raw,undefined);assert.equal(rows[0].providerError,undefined);
 });
