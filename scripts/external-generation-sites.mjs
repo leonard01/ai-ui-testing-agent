@@ -19,7 +19,7 @@ export function checkExternalSiteSnapshot(site,snapshot){
  const status=snapshot?.inspection?.mainDocumentStatus;
  const httpStatus=Number.isInteger(status)&&status>=100&&status<=599?status:null;
  const controls=Array.isArray(snapshot?.controls)?snapshot.controls:[];
- const missing=site.required.flatMap((r,index)=>controls.some(c=>c.kind===r.kind&&!c.hidden&&!c.disabled&&r.names.some(n=>[c.name,c.label,c.placeholder,c.visibleText].includes(n)))?[]:[index+1]);
+ const missing=site.required.flatMap((r,index)=>controls.some(c=>c.kind===r.kind&&(!r.type||c.type===r.type)&&!c.hidden&&!c.disabled&&r.names.some(n=>[c.name,c.label,c.placeholder,c.visibleText].includes(n)))?[]:[index+1]);
  const sameOrigin=(()=>{try{return new URL(snapshot.url).origin===new URL(site.url).origin;}catch{return false;}})();
  const outcome=!sameOrigin?"ORIGIN-MISMATCH":httpStatus===null||httpStatus>=400?"UNAVAILABLE":missing.length?"INSPECTION-GAP":"INITIAL-CONTROLS-FOUND";
  return {id:site.id,outcome,httpStatus,controlCount:controls.length,requiredCount:site.required.length,missingChecks:missing,pageErrors:Number.isInteger(snapshot?.inspection?.pageErrors)?snapshot.inspection.pageErrors:null};
@@ -50,3 +50,13 @@ export const externalGenerationCases=cases.map(([id,instructions,expected])=>{
  const site=externalSites.find(s=>s.id===id);
  return {id,title:site.name,url:site.url,mode:"review",instructions,expected};
 });
+
+// Explicit alternate entry points for the failed preflight candidates.
+// Retain the original results; a successful variant is separate evidence.
+// The iframe demo URL is a direct-page test, not proof of frame support.
+export const externalInspectionVariants=[
+ {id:"W05-products",parentId:"W05",url:"https://automationexercise.com/products",required:[{kind:"textbox",names:["Search Product"]}]},
+ {id:"W06-www",parentId:"W06",url:"https://www.uitestingplayground.com/dynamicid",required:[{kind:"button",names:["Button with Dynamic ID"]}]},
+ {id:"W08-email-placeholder",parentId:"W08",url:"https://demoqa.com/text-box",required:[{kind:"textbox",names:["Full Name"]},{kind:"textbox",names:["name@example.com"],type:"email"},{kind:"button",names:["Submit"]}]},
+ {id:"W09-direct-demo",parentId:"W09",url:"https://jqueryui.com/resources/demos/accordion/default.html",required:[{kind:"tab",names:["Section 2"]}]}
+];
