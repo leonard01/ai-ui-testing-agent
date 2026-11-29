@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {mkdtemp,readFile,readdir,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {makeExecutionTransition,recordExecutionTransitions} from "../../dist/execution-transition-memory.js";
+import {makeExecutionTransition,recordExecutionTransitions,getExecutionTransitionHints} from "../../dist/execution-transition-memory.js";
 const origin="https://example.test",hash=s=>createHash("sha256").update(s).digest("hex");
 const now=new Date().toISOString();
 const state=(name,kind="button")=>{
@@ -37,5 +37,20 @@ test("only fully passing runs persist deduplicated structural evidence",async()=
   const raw=await readFile(join(folder,(await readdir(folder))[0]),"utf8");
   assert.equal(JSON.parse(raw).transitions.length,1);
   assert.ok(!raw.includes("Open settings")&&!raw.includes("Settings ready"));
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test("execution retrieval requires a matching first click, new visible requested subject, fresh unanimous evidence and exact page",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"execution-hints-"));
+ const report={status:"passed",steps:[{status:"passed"}]};
+ const before=state("Open settings"),after=state("Manage notifications","link");
+ const get=(text="Click Open settings. Click Manage notifications.",url=origin+"/")=>getExecutionTransitionHints(root,url,text);
+ try{
+  await recordExecutionTransitions(root,origin,report,[makeExecutionTransition(before,after,origin,"Open settings")]);
+  assert.deepEqual((await get()).map(JSON.parse),[{control:"Manage notifications",observedKind:"link",context:"historical observed subsequent state",previousControl:"Open settings",previousInteraction:"observed successful button click",provenance:"successful-run-observation"}]);
+  for(const text of ["Click Manage notifications.","Click Open settings. Do not click Manage notifications.","Verify Open settings. Click Manage notifications.","Click Open settings. Click Something else. Click Manage notifications.","Click open settings. Click Manage notifications."])assert.deepEqual(await get(text),[]);
+  assert.deepEqual(await get(undefined,origin+"/other"),[]);
+  await recordExecutionTransitions(root,origin,report,[makeExecutionTransition(before,state("Manage notifications","button"),origin,"Open settings")]);
+  assert.deepEqual(await get(),[]);
  }finally{await rm(root,{recursive:true,force:true});}
 });
