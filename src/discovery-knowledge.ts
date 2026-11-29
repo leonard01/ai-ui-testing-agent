@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { open, readdir } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { open, readdir, mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -34,7 +34,20 @@ const sequenceSchema=z.object({
    nameFingerprint:fingerprint,provenance:z.literal("tester-attested")}).optional(),
  })).max(19),
 });
+const stableName=z.string().min(1).max(80).refine(name=>
+ name.trim()===name&&name.split(/\s+/).length<=8&&/^[\p{L}][\p{L}\p{N} _'-]*(?:[?!:])?$/u.test(name));
+const approvedNameSchema=z.object({
+ controlIndex:z.number().int().min(0).max(199),nameFingerprint:fingerprint,
+ name:stableName,provenance:z.literal("tester-approved-name"),approvedAt:timestamp,
+});
+const nameFileSchema=z.object({
+ schemaVersion:z.literal(1),siteOrigin:z.string(),stateId:z.string().regex(/^[a-f0-9]{64}(?:-guided-[a-f0-9]{64})?$/),
+ stateFingerprint:fingerprint,names:z.array(approvedNameSchema).max(200),
+});
+type ApprovedName=z.infer<typeof approvedNameSchema>;
+type KnowledgeState=z.infer<typeof observationSchema> & {id:string;entryPage:boolean;approvedNames:ApprovedName[]};
 const MAX_FILES=100,MAX_FILE_BYTES=256*1024;
+const namesDirectory=(workspace:string,origin:string)=>join(workspace,"application-discovery-names",hash(origin));
 async function readBounded(folder:string,pattern:RegExp){
  let names:string[];
  try{names=(await readdir(folder,{withFileTypes:true})).filter(e=>e.isFile()&&pattern.test(e.name)).map(e=>e.name).sort();}
@@ -59,18 +72,19 @@ async function readBounded(folder:string,pattern:RegExp){
 }
 
 /** Read-only, bounded, origin-scoped projection. Never return raw stored
- * objects, free text, browser session information or arbitrary file paths.
+ * objects, arbitrary page text, browser session information or file paths.\n * Only explicitly approved, fingerprint-matched names can be returned.
  * Existing fingerprints are pseudonymous identifiers, not anonymisation.
  */
 export async function readDiscoveryKnowledge(workspace:string,baseURL:string){
  const base=ensureAllowedNavigation(baseURL,new URL(baseURL));
  const scope=hash(base.origin);
- const [observations,sequences]=await Promise.all([
+ const [observations,sequences,names]=await Promise.all([
   readBounded(join(workspace,"application-discovery",scope),/^[a-f0-9]{64}(?:-guided-[a-f0-9]{64})?\.json$/),
   readBounded(join(workspace,"application-discovery-sequences",scope),/^[a-f0-9-]{36}\.json$/),
+  readBounded(namesDirectory(workspace,base.origin),/^[a-f0-9]{64}(?:-guided-[a-f0-9]{64})?\.json$/),
  ]);
- let invalid=observations.invalid+sequences.invalid,unavailableRelationships=0;
- const states: Array<z.infer<typeof observationSchema> & {id:string;entryPage:boolean}>=[];
+ let invalid=observations.invalid+sequences.invalid+names.invalid,unavailableRelationships=0;
+ const states:KnowledgeState[]=[];
  for(const row of observations.rows){
   const parsed=observationSchema.safeParse(row.data);
   if(!parsed.success){invalid++;continue;}
@@ -79,7 +93,22 @@ export async function readDiscoveryKnowledge(workspace:string,baseURL:string){
   const expected=guided?v.pageFingerprint+"-guided-"+v.stateFingerprint+".json":v.pageFingerprint+".json";
   if(v.siteOrigin!==base.origin||v.requestedPageFingerprint!==v.pageFingerprint||row.name!==expected||
      (guided&&!v.stateFingerprint)||new Set(v.controls.map(c=>c.index)).size!==v.controls.length){invalid++;continue;}
-  states.push({...v,id:row.name.slice(0,-5),entryPage:v.pageFingerprint===hash(base.href)});
+  states.push({...v,id:row.name.slice(0,-5),entryPage:v.pageFingerprint===hash(base.href),approvedNames:[]});
+ }
+ const statesById=new Map(states.map(v=>[v.id,v]));
+ let unavailableNames=0;
+ for(const row of names.rows){
+  const parsed=nameFileSchema.safeParse(row.data);
+  if(!parsed.success||parsed.data.siteOrigin!==base.origin||row.name!==parsed.data.stateId+".json"){invalid++;continue;}
+  const n=parsed.data,state=statesById.get(n.stateId);
+  if(!state||state.stateFingerprint!==n.stateFingerprint){unavailableNames+=n.names.length;continue;}
+  if(new Set(n.names.map(v=>v.controlIndex)).size!==n.names.length){invalid++;continue;}
+  for(const name of n.names){
+   const control=state.controls.find(c=>c.index===name.controlIndex);
+   if(!control||!control.visible||control.nameFingerprint!==name.nameFingerprint||
+      hash(base.origin+"\0"+name.name)!==name.nameFingerprint){unavailableNames++;continue;}
+   state.approvedNames.push(name);
+  }
  }
  const byState=new Map(states.filter(v=>v.source==="guided-dom-observation").map(v=>[v.pageFingerprint+"-guided-"+v.stateFingerprint,v]));
  const key=(r:z.infer<typeof stateRef>)=>r.pageFingerprint+"-guided-"+r.stateFingerprint;
@@ -108,5 +137,40 @@ export async function readDiscoveryKnowledge(workspace:string,baseURL:string){
  }
  states.sort((a,b)=>b.observedAt.localeCompare(a.observedAt)||a.id.localeCompare(b.id));
  return {siteOrigin:base.origin,states,relationships,validSequences,invalid,unavailableRelationships,
-  truncated:observations.truncated||sequences.truncated,limitPerFileType:MAX_FILES};
+  unavailableNames,truncated:observations.truncated||sequences.truncated||names.truncated,limitPerFileType:MAX_FILES};
+}
+
+/** Local opt-in semantic annotation. Exact control name only, never a guessed
+ * purpose, arbitrary description, value, or verified locator. Bind to the
+ * captured structural identity so an overwritten read-only page cannot reuse it.
+ * A null name removes an annotation; the original fingerprint remains.
+ */
+export async function updateDiscoveryName(workspace:string,baseURL:string,input:unknown){
+ const request=z.object({stateId:nameFileSchema.shape.stateId,stateFingerprint:fingerprint,
+  controlIndex:z.number().int().min(0).max(199),name:stableName.nullable(),confirmed:z.literal(true)}).safeParse(input);
+ if(!request.success)throw Error("Select a captured control and enter a short exact UI label, or explicitly remove it.");
+ const data=request.data;
+ const knowledge=await readDiscoveryKnowledge(workspace,baseURL);
+ const state=knowledge.states.find(v=>v.id===data.stateId);
+ if(!state||state.stateFingerprint!==data.stateFingerprint)throw Error("The saved state changed or is unavailable. Refresh discovery knowledge.");
+ const control=state.controls.find(c=>c.index===data.controlIndex);
+ if(!control||!control.visible||!control.nameFingerprint)throw Error("Select a visible named control in this captured state.");
+ const approvedNames=state.approvedNames.filter(n=>n.controlIndex!==data.controlIndex);
+ if(data.name!==null){
+  if(hash(knowledge.siteOrigin+"\0"+data.name)!==control.nameFingerprint)
+   throw Error("The name does not match the captured control fingerprint.");
+  approvedNames.push({controlIndex:control.index,nameFingerprint:control.nameFingerprint,name:data.name,
+   provenance:"tester-approved-name",approvedAt:new Date().toISOString()});
+ }
+ const folder=namesDirectory(workspace,knowledge.siteOrigin);
+ const path=join(folder,state.id+".json");
+ if(!approvedNames.length){await unlink(path).catch(error=>{if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;});return {approvedNames};}
+ await mkdir(folder,{recursive:true});
+ const temporary=path+"."+randomUUID()+".tmp";
+ try{
+  await writeFile(temporary,JSON.stringify({schemaVersion:1,siteOrigin:knowledge.siteOrigin,stateId:state.id,
+   stateFingerprint:state.stateFingerprint,names:approvedNames},null,2)+"\n",{mode:0o600});
+  await rename(temporary,path);
+ }finally{await unlink(temporary).catch(()=>{});}
+ return {approvedNames};
 }
