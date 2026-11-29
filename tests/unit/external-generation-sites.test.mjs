@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {externalSites,checkExternalSiteSnapshot,externalGenerationCases} from "../../scripts/external-generation-sites.mjs";
+import {externalSites,checkExternalSiteSnapshot,externalGenerationCases,externalInspectionVariants} from "../../scripts/external-generation-sites.mjs";
 
 test("ten distinct public HTTPS sites have independently specified initial checks",()=>{
  assert.equal(externalSites.length,10);
@@ -50,4 +50,21 @@ test("external fidelity oracle rejects missing, reordered and wrong ordinal acti
  assert.equal(check(add,count(2),remove,count(1)),false);
  assert.equal(check(add,add,remove,count(2),count(1)),false);
  assert.equal(check(add,add,count(2),{...remove,target:{...remove.target,nth:0}},count(1)),false);
+});
+
+test("alternate inspection entries remain distinct from the original ten-site results",()=>{
+ assert.equal(externalInspectionVariants.length,4);
+ assert.equal(new Set(externalInspectionVariants.map(v=>v.id)).size,4);
+ for(const variant of externalInspectionVariants){
+  assert.ok(externalSites.some(site=>site.id===variant.parentId));
+  assert.ok(!externalSites.some(site=>site.id===variant.id));
+  assert.equal(new URL(variant.url).protocol,"https:");
+ }
+});
+test("email-placeholder variant requires the actual email input type",()=>{
+ const variant=externalInspectionVariants.find(v=>v.id==="W08-email-placeholder");
+ const controls=[{kind:"textbox",name:"Full Name"},{kind:"textbox",placeholder:"name@example.com",type:"email"},{kind:"button",name:"Submit"}];
+ const snapshot={url:variant.url,controls,inspection:{mainDocumentStatus:200,pageErrors:0}};
+ assert.equal(checkExternalSiteSnapshot(variant,snapshot).outcome,"INITIAL-CONTROLS-FOUND");
+ assert.equal(checkExternalSiteSnapshot(variant,{...snapshot,controls:[controls[0],{...controls[1],type:"text"},controls[2]]}).outcome,"INSPECTION-GAP");
 });
