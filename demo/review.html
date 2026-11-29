@@ -462,6 +462,13 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             <button type="button" id="guided-discovery-capture" class="secondary" disabled>Capture current page</button>
             <button type="button" id="guided-discovery-close" class="secondary" disabled>Close guided browser</button>
             <p id="guided-discovery-status" class="muted" role="status"></p>
+            <div id="guided-attestation" hidden>
+              <p class="muted">Optional: if one click connected the last two captures, enter its exact control name. This records your confirmation, not verified causality. Never enter credentials or private data here.</p>
+              <label for="guided-control-name">Clicked button or link name</label>
+              <input id="guided-control-name" type="text" maxlength="180" autocomplete="off">
+              <button type="button" id="guided-attest" class="secondary">Confirm single-click relationship</button>
+              <p id="guided-attest-status" class="muted" role="status"></p>
+            </div>
           </div>
         </div>
         <label for="requirements">Your test instructions (working) <span class="required-marker">(required)</span></label>
@@ -828,6 +835,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     let discoveryRevision = 0;
     let guidedSession=null;
     let guidedBusy=false;
+    let guidedAttestation=null;
     let editorLoading = false;
     let hasResults = false;
     let resultContext = null;
@@ -4204,6 +4212,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("guided-discovery-start").disabled=guidedBusy||!!guidedSession;
       $("guided-discovery-capture").disabled=guidedBusy||!guidedSession;
       $("guided-discovery-close").disabled=guidedBusy||!guidedSession;
+      $("guided-attestation").hidden=!guidedSession||!guidedAttestation;
+      $("guided-attest").disabled=guidedBusy||!guidedAttestation;
     }
     async function guidedRequest(action,body){
       return requestJSON("/api/guided-discovery/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -4223,9 +4233,11 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     $("guided-discovery-capture").addEventListener("click",async()=>{
       if(guidedBusy||!guidedSession)return;
       const status=$("guided-discovery-status");
+      guidedAttestation=null;$("guided-control-name").value="";$("guided-attest-status").textContent="";
       guidedBusy=true;updateGuidedButtons();status.textContent="Capturing current browser state...";
       try{
         const result=await guidedRequest("capture",{sessionId:guidedSession.id});
+        guidedAttestation=result.attestation||null;
         status.textContent="Guided capture: "+result.discovery.status+" · "+result.discovery.controls.length+" controls · "+
           (result.saved?"Observation saved locally":"No observation saved")+" · "+result.captures+"/"+result.maxCaptures+" captures. "+
           (result.sequenceSaved?"Observed state relationships: "+result.observedRelationships+". ":"Capture order was not saved. ")+
@@ -4235,13 +4247,25 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if(/session is closed or expired/i.test(status.textContent))guidedSession=null;
       }finally{guidedBusy=false;updateGuidedButtons();}
     });
+    $("guided-attest").addEventListener("click",async()=>{
+      if(guidedBusy||!guidedSession||!guidedAttestation)return;
+      const status=$("guided-attest-status"),name=$("guided-control-name").value.trim();
+      if(!name){status.textContent="Enter the exact button or link name.";return;}
+      guidedBusy=true;updateGuidedButtons();
+      try{
+        await guidedRequest("attest",{sessionId:guidedSession.id,...guidedAttestation,controlName:name});
+        guidedAttestation=null;$("guided-control-name").value="";
+        $("guided-discovery-status").textContent+=" Single-click relationship recorded as tester-attested.";
+      }catch(error){status.textContent=error.message||String(error);}
+      finally{guidedBusy=false;updateGuidedButtons();}
+    });
     $("guided-discovery-close").addEventListener("click",async()=>{
       if(guidedBusy||!guidedSession)return;
       const status=$("guided-discovery-status");
       guidedBusy=true;updateGuidedButtons();
       try{
         await guidedRequest("close",{sessionId:guidedSession.id});
-        guidedSession=null;status.textContent="Guided browser closed. Saved structural observations remain available locally.";
+        guidedSession=null;guidedAttestation=null;$("guided-control-name").value="";status.textContent="Guided browser closed. Saved structural observations remain available locally.";
       }catch(error){status.textContent=error.message||String(error);}
       finally{guidedBusy=false;updateGuidedButtons();}
     });
