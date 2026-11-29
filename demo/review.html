@@ -456,6 +456,19 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <p id="discovery-status" class="muted" role="status"></p>
           <pre id="discovery-summary" hidden style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
           <div style="border-top:1px solid #c8dce9;padding-top:12px;margin-top:12px">
+            <strong>Application knowledge · saved evidence</strong>
+            <p class="muted">Review saved structural observations and relationships for this application. Names and paths remain fingerprinted; observations are not verified requirements.</p>
+            <button type="button" id="read-discovery-knowledge" class="secondary">View saved application knowledge</button>
+            <p id="knowledge-status" class="muted" role="status"></p>
+            <div id="knowledge-panel" hidden>
+              <label for="knowledge-state">Captured state</label>
+              <select id="knowledge-state"></select>
+              <pre id="knowledge-state-details" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+              <strong>Observed relationships</strong>
+              <pre id="knowledge-relationships" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+            </div>
+          </div>
+          <div style="border-top:1px solid #c8dce9;padding-top:12px;margin-top:12px">
             <strong>Guided discovery · experimental</strong>
             <p class="muted">Open a separate temporary browser, sign in manually if necessary, and navigate to the states you want to capture. This browser permits normal same-origin application actions, including login. Do not use production data. External sign-in providers are not supported.</p>
             <button type="button" id="guided-discovery-start" class="secondary">Open guided browser</button>
@@ -833,6 +846,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     let currentWorkspace = "instructions";
     let editorRevision = 0;
     let discoveryRevision = 0;
+    let knowledgeView=null;
     let guidedSession=null;
     let guidedBusy=false;
     let guidedAttestation=null;
@@ -4168,6 +4182,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("discovery-status").textContent="";
       $("discovery-summary").textContent="";
       $("discovery-summary").hidden=true;
+      clearKnowledgeView();
     }
     $("discovery-urls").addEventListener("input",clearDiscoveryResult);
     $("discover-application").addEventListener("click", async () => {
@@ -4208,6 +4223,62 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       } catch(error){if(current())status.textContent=error.message||String(error);}
       finally{button.disabled=false;}
     });
+    function clearKnowledgeView(){
+      knowledgeView=null;
+      $("knowledge-panel").hidden=true;
+      $("knowledge-status").textContent="";
+      $("knowledge-state").replaceChildren();
+      $("knowledge-state-details").textContent="";
+      $("knowledge-relationships").textContent="";
+    }
+    function renderKnowledgeState(){
+      const state=knowledgeView?.states.find(v=>v.id===$("knowledge-state").value);
+      if(!state){$("knowledge-state-details").textContent="No state selected.";return;}
+      const lines=[state.source==="guided-dom-observation"?"Guided capture":"Read-only discovery",
+        "Status: "+state.status+" · "+state.controls.length+" controls · "+state.scannedNodes+" scanned nodes",
+        "Observed: "+state.observedAt,
+        "Page fingerprint: "+state.pageFingerprint,
+        "State fingerprint: "+(state.stateFingerprint||"Not available (earlier observation)"),
+        "",...state.controls.map(c=>"#"+(c.index+1)+" "+c.kind+
+          " · "+(c.visible?"visible":"hidden")+(c.disabled?" · disabled":"")+(c.editable?" · editable":"")+
+          (c.nameFingerprint?" · name "+c.nameFingerprint.slice(0,12):"")+
+          (c.optionCount!==undefined?" · "+c.optionCount+" options":"")+
+          (c.link?" · "+c.link.scope+" link":""))];
+      $("knowledge-state-details").textContent=lines.join("\n");
+    }
+    $("knowledge-state").addEventListener("change",renderKnowledgeState);
+    $("read-discovery-knowledge").addEventListener("click",async()=>{
+      const button=$("read-discovery-knowledge"),status=$("knowledge-status"),baseURL=$("base-url").value.trim();
+      clearKnowledgeView();
+      if(!validRecentUrl(baseURL)){status.textContent="Enter a valid application URL first.";return;}
+      const revision=editorRevision,requestRevision=discoveryRevision;
+      const current=()=>revision===editorRevision&&requestRevision===discoveryRevision&&$("base-url").value.trim()===baseURL;
+      button.disabled=true;status.textContent="Reading saved evidence...";
+      try{
+        const result=await requestJSON("/api/discovery-knowledge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({baseURL})});
+        if(!current())return;
+        knowledgeView=result;
+        const pageCount=new Set(result.states.map(v=>v.pageFingerprint)).size;
+        status.textContent=result.states.length+" observations · "+pageCount+" page identities · "+result.relationships.length+" relationships · "+
+          result.relationships.filter(r=>r.interaction).length+" tester-attested clicks."+
+          (result.invalid?" "+result.invalid+" invalid files skipped.":"")+
+          (result.unavailableRelationships?" "+result.unavailableRelationships+" relationships unavailable.":"")+
+          (result.truncated?" Limited view: up to "+result.limitPerFileType+" files of each type.":"");
+        const aliases=new Map();
+        result.states.forEach((v,i)=>{
+          const label="State "+(i+1)+(v.entryPage?" · entry page":"")+" · "+(v.source==="guided-dom-observation"?"guided":"read-only");
+          aliases.set(v.id,label);
+          const option=document.createElement("option");option.value=v.id;option.textContent=label+" · "+v.controls.length+" controls · "+v.status;
+          $("knowledge-state").append(option);
+        });
+        $("knowledge-relationships").textContent=result.relationships.length?result.relationships.map(r=>
+          aliases.get(r.from)+" → "+aliases.get(r.to)+"\n"+r.kind+
+          (r.interaction?" · tester-attested click on "+r.interaction.controlKind+" #"+(r.interaction.controlIndex+1):" · observation order only")
+        ).join("\n\n"):"No saved relationships.";
+        $("knowledge-panel").hidden=false;renderKnowledgeState();
+      }catch(error){if(current())status.textContent=error.message||String(error);}
+      finally{button.disabled=false;}
+    });
     function updateGuidedButtons(){
       $("guided-discovery-start").disabled=guidedBusy||!!guidedSession;
       $("guided-discovery-capture").disabled=guidedBusy||!guidedSession;
@@ -4238,6 +4309,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       try{
         const result=await guidedRequest("capture",{sessionId:guidedSession.id});
         guidedAttestation=result.attestation||null;
+        if(result.saved)clearKnowledgeView();
         status.textContent="Guided capture: "+result.discovery.status+" · "+result.discovery.controls.length+" controls · "+
           (result.saved?"Observation saved locally":"No observation saved")+" · "+result.captures+"/"+result.maxCaptures+" captures. "+
           (result.sequenceSaved?"Observed state relationships: "+result.observedRelationships+". ":"Capture order was not saved. ")+
@@ -4255,6 +4327,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       try{
         await guidedRequest("attest",{sessionId:guidedSession.id,...guidedAttestation,controlName:name});
         guidedAttestation=null;$("guided-control-name").value="";
+        clearKnowledgeView();
         $("guided-discovery-status").textContent+=" Single-click relationship recorded as tester-attested.";
       }catch(error){status.textContent=error.message||String(error);}
       finally{guidedBusy=false;updateGuidedButtons();}
