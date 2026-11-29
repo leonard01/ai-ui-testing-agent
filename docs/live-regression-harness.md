@@ -48,3 +48,16 @@ Full focused baseline at `8624210`, [CI run 46247610782](https://github.com/leon
 - Fidelity is a partial generation oracle, not a browser execution result. The earlier 12/18 identity-audited baseline used a less complete verdict; comparison is directional, not a controlled estimate of repeatability.
 
 Next: run the extended generation-only suite (14 keyboard cases and eight widget/workflow cases) with the existing capability-extended profile. No production logic changes or generated test execution. Record failures before choosing further fixes. Then assess external sites and seeded random generation separately.
+
+### Extended and external generation benchmarks
+
+- [Extended capability run 46250718639](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46250718639): 20/22 passed partial fidelity checks; K10 (Space) JSON-generation error and X07 (scoped checkbox) schema-validation failure. Combined with focused run 46247610767, 37/40 cases met their respective static checks. No generated tests executed.
+- [External preflight run 46254692024](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46254692024): five original entry points plus three alternate entry points usable. W06 inspection error; W10 controls outside bounded snapshot. The standalone W09 accordion is not evidence of iframe support.
+- [First external generation run 46254487548](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46254487548): W01 and W03 passed; W02/W04/W07 failed partial fidelity. [Follow-up 46255326116](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46255326116) exposed credential-placeholder oracle mismatch and missing locator/assertion expectations. Preserve historical verdicts; the credential oracle was subsequently corrected rather than weakening the production credential guard.
+- [Retest 46257577776](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46257577776): W07 passed; W02 and W04 failed their final visibility expectation, after passing preceding expectations. Actual runtime locator correctness is not established by these checks.
+
+### Seeded external benchmark v1
+
+Commit `ff543f6`; [CI 46258363657](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46258363657) passed. [Live run 46258363651](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46258363651) triggered with seed 42, 16 cases (two per site), memory disabled, same model settings as above. Results pending at time of this entry. The eight-site corpus, exact seed, commit and oracle revision form a reproducible baseline for future memory evaluation. Do not silently change that corpus or compare a later oracle revision as though it were identical.
+
+The reserve site preflight adds candidates separately; they are not included in v1. An expanded corpus must receive a new version after preflight and independent expectations. Do not run extra live calls just to diagnose an inaccessible website. Defer broad locator repair pending memory work; remaining observed shortcomings in later-state assertion grounding and requirement preservation should become explicit cold/warm comparison cases. Do not interpret model schema acceptance as execution readiness or memory benefit.
