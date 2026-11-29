@@ -11,6 +11,18 @@ export function normaliseMixedLocators(value: unknown, requirements = ""): {valu
   const steps = value.steps.map((step: unknown, index: number) => {
     if (!record(step) || !record(step.action)) return step;
     const target = step.action.target;
+    // Recover a misplaced scope only when its destination is unambiguous.
+    // Never discard a conflicting scope or broaden an unsupported locator.
+    const scope = step.action.within;
+    if (["click","hover","check","uncheck","select-option","press","fill","assert-text","assert-visible"].includes(String(step.action.kind)) &&
+        record(target) && target.by === "role" && !("within" in target) &&
+        record(scope) && Object.keys(scope).length === 2 &&
+        ["listitem","article","row","group"].includes(String(scope.role)) &&
+        typeof scope.text === "string" && scope.text.trim().length > 0 && scope.text.length <= 2000) {
+      const {within, ...action} = step.action;
+      repairs.push("misplaced-role-scope:steps[" + index + "].action.within");
+      return {...step, action:{...action, target:{...target, within}}};
+    }
     // A native textarea has the accessible role textbox. Recover only
     // fill drafts with known locator fields, preserving explicit position.
     if (step.action.kind === "fill" && record(target) && target.role === "textarea" &&
