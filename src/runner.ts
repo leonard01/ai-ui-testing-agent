@@ -17,12 +17,15 @@ import { ensureAllowedNavigation } from "./inspect.js";
 import { installBrowserRequestPolicy } from "./browser-request-policy.js";
 import { AmbiguousIntentError, discoverTarget, findLocatorAlternatives, findAssertionAlternatives, captureAssertionSearchIndex, captureElementSearchIndex, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import type { RunReport, TestAction, StepResult } from "./domain.js";
+import { makeControlObservation, type ControlObservation } from "./control-memory.js";
 
 export interface RunOptions {
   baseURL: string;
   outputDir: string;
   headed?: boolean;
   timeoutMs?: number;
+  /** Private, optional learning channel; not part of public run reports. */
+  onVerifiedControl?: (observation: ControlObservation) => void;
   onAssertionSearchIndex?: (stepId: string, entries: AssertionSearchEntry[]) => void;
   onElementSearchIndex?: (stepId: string, entries: ElementSearchEntry[]) => void;
 }
@@ -230,6 +233,14 @@ export async function runTest(
             target = locate(page, action.target);
 
           }
+          let controlObservation: ControlObservation | null = null;
+          if (options.onVerifiedControl) {
+            try {
+              const candidate = makeControlObservation(base.href, page.url(), action);
+              if (candidate && await target.count() === 1 && await target.isVisible())
+                controlObservation = candidate;
+            } catch { /* Learning must never change execution. */ }
+          }
           if (action.kind === "click") await target.click();
           else if (action.kind === "hover") await target.hover();
           else if (action.kind === "fill") await target.fill(action.value);
@@ -318,6 +329,12 @@ export async function runTest(
                 await delay(Math.min(50, timeLeft));
               }
             }
+          }
+          // Only report after the actual action completed successfully.
+          // The review server commits observations only after a full passing run.
+          if (controlObservation) {
+            try { options.onVerifiedControl?.(controlObservation); }
+            catch { /* Learning must never change execution. */ }
           }
         }
         result.status = "passed";
