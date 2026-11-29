@@ -12,6 +12,10 @@ on:
       seed:
         type: string
         default: '42'
+      memory_condition:
+        type: choice
+        options: ['off', empty]
+        default: 'off'
 
 permissions:
   contents: read
@@ -72,6 +76,7 @@ jobs:
           HEAD_MESSAGE: ${{ github.event.head_commit.message }}
           REQUESTED_PROFILE: ${{ inputs.profile }}
           REQUESTED_SEED: ${{ inputs.seed }}
+          REQUESTED_MEMORY_CONDITION: ${{ inputs.memory_condition }}
           GROQ_API_KEY: ${{ secrets.LIVE_REGRESSION_GROQ_API_KEY }}
           GROQ_MODEL: openai/gpt-oss-20b
           GROQ_RESPONSE_POLICY: json
@@ -94,9 +99,11 @@ jobs:
           # Keep raw process output off public logs; the next step emits only the collated report.
           profile=baseline
           seed=42
+          memory_condition=off
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             profile="$REQUESTED_PROFILE"
             seed="${REQUESTED_SEED:-42}"
+            memory_condition="${REQUESTED_MEMORY_CONDITION:-off}"
           elif [[ "$HEAD_MESSAGE" == *"[run-external-random]"* ]]; then
             profile=external-random
           elif [[ "$HEAD_MESSAGE" == *"[run-external-retest]"* ]]; then
@@ -124,6 +131,12 @@ jobs:
           elif [[ "$HEAD_MESSAGE" == *"[run-generation]"* ]]; then
             profile=generation
           fi
+          if [[ "$memory_condition" != off && "$memory_condition" != empty ]]; then
+            echo "::error::Invalid memory condition"; exit 1
+          fi
+          if [[ "$memory_condition" == empty && "$profile" != external-random ]]; then
+            echo "::error::Empty memory comparison currently supported only for external-random"; exit 1
+          fi
           case "$profile" in
             baseline) args=(--live --cases=F01,F02,F03,F04 --limit=4);;
             generation) args=(--live --generation-only --cases=F01,F02,F03,F04 --limit=4);;
@@ -132,7 +145,7 @@ jobs:
             capability) args=(--live --generation-only --capability --limit=18);;
             capability-extended) args=(--live --generation-only --capability-extended --limit=22);;
             external-five) args=(--live --generation-only --external-generation --external-benchmark --cases=W01,W02,W03,W04,W07 --limit=5);;
-            external-random) args=(--live --generation-only --external-generation --external-random=16 "--seed=$seed" --limit=16);;
+            external-random) args=(--live --generation-only --external-generation --external-random=16 "--seed=$seed" "--memory-condition=$memory_condition" --limit=16);;
             external-retest) args=(--live --generation-only --external-generation --external-benchmark --cases=W02,W04,W07 --limit=3);;
             external-followup) args=(--live --generation-only --external-generation --external-benchmark --cases=W02,W04,W07,W05-products,W08-email-placeholder,W09-direct-demo --limit=6);;
             capability-all-focused) args=(--live --generation-only --capability --focused --limit=18);;
