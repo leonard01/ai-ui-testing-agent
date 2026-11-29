@@ -24,3 +24,17 @@ test("non-coverage and exploratory requests remain supported",()=>{
  const empty=makeGenerationPrompt("",snapshot,[],true);
  assert.ok(empty.prompt.includes("conservative exploratory smoke test"));
 });
+
+test("generation prompt example is valid JSON with step-local coverage and explicit provenance",()=>{
+ for(const enabled of [true,false]){
+  const {system}=makeGenerationPrompt("Verify the task is visible.",snapshot,[],enabled);
+  const example=system.split("\n").find(line=>line.startsWith("Example step: "));
+  const step=JSON.parse(example.slice("Example step: ".length));
+  assert.equal(step.action.provenance,"requirements");
+  assert.equal(Object.hasOwn(step,"requirementIds"),enabled);
+  assert.equal(Object.hasOwn(step.action,"requirementIds"),false);
+  assert.ok(system.includes("Visible means assert-visible, not assert-text"));
+  assert.ok(system.includes("no link role"));
+  if(enabled)assert.ok(system.includes("NEVER at test root or in action"));
+ }
+});
