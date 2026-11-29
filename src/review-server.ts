@@ -17,9 +17,9 @@ import { createResponseCapture } from "./response-diagnostics.js";
 import { parseTestDefinition } from "./schema.js";
 import { requiresExactText } from "./assertion-repair-policy.js";
 import { assertCredentialsReviewed, unresolvedCredentialSteps } from "./credential-guard.js";
-import { getApplicationMemory, getMemorySuggestions, observeSuccessfulRun } from "./application-memory.js";
-import { getControlMemoryHints, recordVerifiedControls, type ControlObservation } from "./control-memory.js";
-import { recordExecutionTransitions, type ExecutionTransition } from "./execution-transition-memory.js";
+import { getApplicationMemory, getMemorySuggestions } from "./application-memory.js";
+import { getControlMemoryHints, retainApprovedControls, type ControlObservation } from "./control-memory.js";
+import { retainApprovedTransitions, type ExecutionTransition } from "./execution-transition-memory.js";
 import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDraft } from "./draft-storage.js";
 import { ensureAllowedNavigation } from "./inspect.js";
 import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages } from "./application-discovery.js";
@@ -58,6 +58,7 @@ type RunJob = {
   elementSearchIndex?: { capturedAt: number; entries: Map<string, ElementSearchEntry[]> };
   suiteId?: string;
   baseURL?: string;
+  learning?: {capturedAt:number;controls:Map<string,ControlObservation>;transitions:Map<string,ExecutionTransition>;approved:Set<string>};
 };
 
 type SuiteEntry = {
@@ -232,6 +233,28 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
   let activeRun: string | null = null;
   let activePreflight = false;
   let activeDeletion = false;
+  let activeLearning = false;
+  function captureLearning(job:RunJob,stepId:string,observation:ControlObservation|ExecutionTransition){
+    job.learning??={capturedAt:Date.now(),controls:new Map(),transitions:new Map(),approved:new Set()};
+    if("before" in observation){if(job.learning.transitions.size<4)job.learning.transitions.set(stepId,observation);}
+    else if(job.learning.controls.size<128)job.learning.controls.set(stepId,observation);
+  }
+  function pruneLearning(){
+    const now=Date.now();
+    const candidates=[...jobs.values()].filter(job=>{
+      if(job.learning&&job.state!=="running"&&now-job.learning.capturedAt>=ELEMENT_EVIDENCE_TTL_MS)delete job.learning;
+      return !!job.learning&&job.state!=="running";
+    });
+    while(candidates.length>MAX_ELEMENT_EVIDENCE_RUNS){const old=candidates.shift();if(old)delete old.learning;}
+  }
+  function learningSummary(job:RunJob){
+    pruneLearning();
+    const pending=job.learning;
+    if(job.state!=="finished"||!pending||!job.report)return [];
+    return job.report.steps.filter(step=>step.status==="passed"&&(pending.controls.has(step.id)||pending.transitions.has(step.id)||pending.approved.has(step.id))).map(step=>({
+      stepId:step.id,control:pending.controls.has(step.id),transition:pending.transitions.has(step.id),retained:pending.approved.has(step.id)
+    }));
+  }
   const guidedDiscovery=createGuidedDiscovery(savedDir,suppliedBrowser);
 
   function pruneElementEvidence() {
@@ -615,6 +638,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     return {
       id: job.id, fileId: job.fileId, state: job.state, startedAt: job.startedAt, baseURL: job.baseURL,
       report: job.report, error: job.error,
+      learningCandidates: learningSummary(job),
       diagnosis: job.report ? diagnoseRun(job.report) : undefined,
       artifacts: job.report ? {
         report: "/api/runs/" + job.id + "/report.json",
@@ -833,6 +857,44 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         body = await readJSON(req);
       } catch (error) {
         json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+        return;
+      }
+      if(path==="/api/learning/approve"){
+        const input=body as {runId?:unknown;stepIds?:unknown}|null;
+        if(typeof input?.runId!=="string"||!RUN_ID.test(input.runId)||!Array.isArray(input.stepIds)||
+           !input.stepIds.length||input.stepIds.length>128||input.stepIds.some(id=>typeof id!=="string")){
+          json(res,400,{error:"Select eligible steps from a completed run"});return;
+        }
+        if(activeLearning){json(res,409,{error:"Another learning approval is in progress"});return;}
+        const job=jobs.get(input.runId);
+        const candidates=job?learningSummary(job):[];
+        const pending=job?.learning;
+        if(!job?.baseURL||!pending||job.state!=="finished"){
+          json(res,404,{error:"Learning evidence is no longer available; rerun the test"});return;
+        }
+        const ids=[...new Set(input.stepIds as string[])];
+        if(ids.some(id=>!candidates.some(candidate=>candidate.stepId===id))){
+          json(res,400,{error:"Only passed steps with captured evidence can be learned"});return;
+        }
+        activeLearning=true;
+        try{
+          for(const id of ids){
+            if(pending.approved.has(id))continue;
+            const control=pending.controls.get(id),transition=pending.transitions.get(id);
+            if(control){
+              if(!await retainApprovedControls(savedDir,job.baseURL,[control]))throw new Error("Control evidence could not be retained");
+              pending.controls.delete(id);
+            }
+            if(transition){
+              if(!await retainApprovedTransitions(savedDir,job.baseURL,[transition]))throw new Error("Transition evidence could not be retained");
+              pending.transitions.delete(id);
+            }
+            pending.approved.add(id);
+          }
+          json(res,200,{ok:true,retainedStepIds:ids});
+        }catch{
+          json(res,500,{error:"Could not retain all selected evidence; some evidence may have been saved"});
+        }finally{activeLearning=false;}
         return;
       }
       if (path === "/api/ai-usage/assessment") {
@@ -1746,21 +1808,16 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
               const run = registerRun(fileId, id, base.href);
               entry.runId = run.id;
               try {
-                const controlObservations: ControlObservation[] = [];
-        const transitionObservations: ExecutionTransition[] = [];
                 const report = await runTest(definition, {
-                  onVerifiedControl: observation => controlObservations.push(observation),
-          onVerifiedTransition: observation => transitionObservations.push(observation),
+                  onVerifiedControl: (observation,stepId) => captureLearning(run,stepId,observation),
+                  onVerifiedTransition: (observation,stepId) => captureLearning(run,stepId,observation),
                   baseURL: base.href, outputDir: run.outputDir, timeoutMs,
                   onAssertionSearchIndex: (stepId, evidence) =>
                     run.assertionSearchIndex?.set(stepId, evidence),
                   onElementSearchIndex: (stepId, entries) => retainElementEvidence(run, stepId, entries),
                 }, suppliedBrowser);
                 run.report = report;
-                // Store only bounded evidence after a complete successful approved run.
-                await observeSuccessfulRun(savedDir, base.href, definition, report).catch(() => {});
-                await recordVerifiedControls(savedDir, base.href, report, controlObservations).catch(() => {});
-          await recordExecutionTransitions(savedDir, base.href, report, transitionObservations).catch(() => {});
+                // Evidence remains transient until explicitly retained from results.
                 await persistRun(run, "finished").catch(() => {
                   // A full disk should not change the already produced verdict.
                 });
@@ -1831,19 +1888,15 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         activeRun = id;
         // Execute only when explicitly requested, using the *saved* approved test.
         // Runs are serialized to avoid opening several Chromiums on old laptops.
-        const controlObservations: ControlObservation[] = [];
-                const transitionObservations: ExecutionTransition[] = [];
         void runTest(definition, {
-          onVerifiedControl: observation => controlObservations.push(observation),
-                  onVerifiedTransition: observation => transitionObservations.push(observation),
+          onVerifiedControl: (observation,stepId) => captureLearning(job,stepId,observation),
+          onVerifiedTransition: (observation,stepId) => captureLearning(job,stepId,observation),
           baseURL: base.href, outputDir: job.outputDir, timeoutMs,
           onAssertionSearchIndex: (stepId, entries) => job.assertionSearchIndex?.set(stepId, entries),
           onElementSearchIndex: (stepId, entries) => retainElementEvidence(job, stepId, entries),
         }, suppliedBrowser).then(async (report) => {
           job.report = report;
-          await observeSuccessfulRun(savedDir, base.href, definition, report).catch(() => {});
-          await recordVerifiedControls(savedDir, base.href, report, controlObservations).catch(() => {});
-                await recordExecutionTransitions(savedDir, base.href, report, transitionObservations).catch(() => {});
+          // Evidence remains transient until explicitly retained from results.
           await persistRun(job, "finished").catch(() => {});
           job.state = "finished";
         }).catch(async () => {

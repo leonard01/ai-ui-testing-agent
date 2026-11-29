@@ -60,14 +60,21 @@ test("approved browser execution learns unique controls and generation honors me
   },{timeout:20000}).toBe("finished");
   // Local synthetic fixture only: surface the real failing step and runner error.
   expect(result.report.status,JSON.stringify({error:result.report.error,steps:result.report.steps?.map((step:any)=>({id:step.id,status:step.status,error:step.error,observed:step.observed}))})).toBe(verdict);
+  return {id:job.id,candidates:result.learningCandidates};
  };
  try{
   const cold=await generate(true);
   expect(cold.controlMemoryHintCount).toBe(0);
   expect(prompts.at(-1)).not.toContain("HISTORICAL CONTROL LOCATORS");
-  await run("Failed learning test",[open,{...save,action:{kind:"click",target:{by:"role",role:"button",name:"Archive record"}}},verify],"assertion-failed");
+  const failedRun=await run("Failed learning test",[open,{...save,action:{kind:"click",target:{by:"role",role:"button",name:"Archive record"}}},verify],"assertion-failed");
   expect(await getControlMemoryHints(workspace,siteURL,"Click Archive record.")).toEqual([]);
-  await run("Successful learning test",definition.steps,"passed");
+  expect(failedRun.candidates.map((c:{stepId:string})=>c.stepId)).toEqual(["save"]);
+  await post("/api/learning/approve",{runId:failedRun.id,stepIds:["save"]});
+  expect((await getControlMemoryHints(workspace,siteURL,"Click Archive record.")).map(raw=>JSON.parse(raw))).toEqual([{operation:"click",target:{by:"role",role:"button",name:"Archive record"},successfulRuns:1}]);
+  const passing=await run("Successful learning test",definition.steps,"passed");
+  expect(await getControlMemoryHints(workspace,siteURL,"Click Save record.")).toEqual([]);
+  await post("/api/learning/approve",{runId:passing.id,stepIds:["save","verify"]});
+  await post("/api/learning/approve",{runId:passing.id,stepIds:["save","verify"]});
   const hints=(await getControlMemoryHints(workspace,siteURL,"Click Save record. Verify Save result.")).map(x=>JSON.parse(x));
   expect(hints).toEqual(expect.arrayContaining([
    {operation:"click",target:save.action.target,successfulRuns:1},
@@ -89,7 +96,7 @@ test("approved browser execution learns unique controls and generation honors me
  }
 });
 
-test("human-approved locator corrections teach only after the complete repaired run passes @sanity",async({browser})=>{
+test("passed steps in failed repaired runs teach only after explicit learning approval @sanity",async({browser})=>{
  const workspace=await mkdtemp(join(tmpdir(),"repair-memory-e2e-"));
  const site=createServer((_req,res)=>{
   res.writeHead(200,{"Content-Type":"text/html"});
@@ -145,8 +152,11 @@ test("human-approved locator corrections teach only after the complete repaired 
   const partial=await run(firstCorrection,"execution-error");
   expect(partial.report.steps.find((s:any)=>s.id==="save").status).toBe("passed");
   expect(await hints()).toEqual([]);
+  await post("/api/learning/approve",{runId:partial.id,stepIds:["publish"]},400);
   const secondCorrection=await repair(partial,"publish","Publish record");
-  await run(secondCorrection,"passed");
+  const passing=await run(secondCorrection,"passed");
+  expect(await hints()).toEqual([]);
+  await post("/api/learning/approve",{runId:passing.id,stepIds:["save","publish","verify"]});
   const learned=await hints();
   expect(learned).toEqual(expect.arrayContaining([
    {operation:"click",target:{by:"role",role:"button",name:"Save record"},successfulRuns:1},

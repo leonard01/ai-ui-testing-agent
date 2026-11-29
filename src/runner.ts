@@ -27,8 +27,8 @@ export interface RunOptions {
   headed?: boolean;
   timeoutMs?: number;
   /** Private, optional learning channel; not part of public run reports. */
-  onVerifiedControl?: (observation: ControlObservation) => void;
-  onVerifiedTransition?: (observation: ExecutionTransition) => void;
+  onVerifiedControl?: (observation: ControlObservation, stepId: string) => void;
+  onVerifiedTransition?: (observation: ExecutionTransition, stepId: string) => void;
   onAssertionSearchIndex?: (stepId: string, entries: AssertionSearchEntry[]) => void;
   onElementSearchIndex?: (stepId: string, entries: ElementSearchEntry[]) => void;
 }
@@ -294,7 +294,7 @@ export async function runTest(
               try{
                 const after=await captureExecutionDiscovery(page,base.origin,observedDocumentStatus(page.url()));
                 const observation=makeExecutionTransition(before,after,base.origin,observedName);
-                if(observation)options.onVerifiedTransition?.(observation);
+                if(observation)options.onVerifiedTransition?.(observation,step.id);
               }catch{/* Optional observation never changes the verdict. */}
             }
           }
@@ -387,9 +387,9 @@ export async function runTest(
             }
           }
           // Only report after the actual action completed successfully.
-          // The review server commits observations only after a full passing run.
+          // The review server stages observations for explicit human approval.
           if (controlObservation) {
-            try { options.onVerifiedControl?.(controlObservation); }
+            try { options.onVerifiedControl?.(controlObservation,step.id); }
             catch { /* Learning must never change execution. */ }
           }
         }

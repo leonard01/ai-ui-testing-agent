@@ -91,6 +91,10 @@ async function records(workspace: string,origin: string): Promise<ControlRecord[
 }
 export async function recordVerifiedControls(workspace: string,siteURL: string,report: RunReport,observations: ControlObservation[]): Promise<number> {
   if(report.status!=="passed"||!report.steps.length||report.steps.some(s=>s.status!=="passed"))return 0;
+  return retainApprovedControls(workspace,siteURL,observations);
+}
+/** Call only after verifying passed-step evidence and explicit approval. */
+export async function retainApprovedControls(workspace:string,siteURL:string,observations:ControlObservation[]):Promise<number>{
   const origin=websiteOrigin(siteURL);
   const unique=new Map<string,ControlObservation>();
   for(const o of observations.slice(0,128))if(validObservation(o))unique.set(key(o),o);

@@ -39,6 +39,10 @@ const key=(t:ExecutionTransition)=>JSON.stringify([t.before.page,t.before.state,
  */
 export async function recordExecutionTransitions(workspace:string,siteURL:string,report:RunReport,observations:ExecutionTransition[]):Promise<number>{
  if(report.status!=="passed"||!report.steps.length||report.steps.some(s=>s.status!=="passed"))return 0;
+ return retainApprovedTransitions(workspace,siteURL,observations);
+}
+/** Call only after verifying passed-step evidence and explicit approval. */
+export async function retainApprovedTransitions(workspace:string,siteURL:string,observations:ExecutionTransition[]):Promise<number>{
  const origin=websiteOrigin(siteURL),folder=join(workspace,"execution-transition-memory"),path=join(folder,hash(origin)+".json");
  const valid=observations.slice(0,4).flatMap(o=>{const r=transitionSchema.safeParse(o);return r.success?[r.data]:[];});
  if(!valid.length)return 0;
