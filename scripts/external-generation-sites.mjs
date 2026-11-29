@@ -32,19 +32,21 @@ const named=(kind,targetName,targetRoles,fields={})=>({kind,targetName,targetRol
 const button=name=>named("click",name,["button"],{targetStrategies:["role","text","intent"]});
 const visible=name=>named("assert-visible",name,[],{targetStrategies:["role","text","intent"]});
 const fill=(name,value)=>named("fill",name,["textbox"],{value,targetStrategies:["role","label","placeholder","intent"]});
+// Final review drafts must retain the credential guard placeholders, not model-supplied login values.
+const credentialFill=(name,kind)=>fill(name,kind==="username"?"REPLACE_WITH_YOUR_USERNAME":"REPLACE_WITH_YOUR_PASSWORD");
 const cases=[
  ["W01",'Enter "Alpha report" into the field with placeholder What needs to be done? and press Enter in that field. Enter "Beta report" in the same field and press Enter. Verify Alpha report is visible. Verify Beta report is visible.',[
   fill("What needs to be done?","Alpha report"),named("press","What needs to be done?",["textbox"],{key:"Enter"}),
   fill("What needs to be done?","Beta report"),named("press","What needs to be done?",["textbox"],{key:"Enter"}),visible("Alpha report"),visible("Beta report")]],
  ["W02",'On the public demo login page, enter the published demo username "standard_user" in Username and demo password "secret_sauce" in Password. Click Login. Verify Products is visible.',[
-  fill("Username","standard_user"),fill("Password","secret_sauce"),button("Login"),visible("Products")]],
+  credentialFill("Username","username"),credentialFill("Password","password"),button("Login"),visible("Products")]],
  ["W03",'Click Add Element twice. Verify exactly two Delete buttons exist. Click the second Delete button. Verify exactly one Delete button exists.',[
   button("Add Element"),button("Add Element"),named("assert-count","Delete",["button"],{expected:2}),
   named("click","Delete",["button"],{nth:1,targetStrategies:["role"]}),named("assert-count","Delete",["button"],{expected:1})]],
  ["W04",'Enter "Fidelity example" into Text input. Select Two from Dropdown (select). Click Submit. Verify Received! is visible.',[
   fill("Text input","Fidelity example"),named("select-option","Dropdown (select)",["combobox"],{value:"2"}),button("Submit"),visible("Received!")]],
  ["W07",'Enter the published demo username "student" in Username and demo password "Password123" in Password. Click Submit. Verify Logged In Successfully is visible.',[
-  fill("Username","student"),fill("Password","Password123"),button("Submit"),visible("Logged In Successfully")]]
+  credentialFill("Username","username"),credentialFill("Password","password"),button("Submit"),visible("Logged In Successfully")]]
 ];
 export const externalGenerationCases=cases.map(([id,instructions,expected])=>{
  const site=externalSites.find(s=>s.id===id);
