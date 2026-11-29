@@ -104,6 +104,9 @@ jobs:
       - name: Install Chromium
         if: env.TEST_SUITE != 'compile'
         run: npx playwright install --with-deps chromium
+      - name: Verify controlled capability laboratory
+        if: contains(fromJSON('["full","generation","schema","locators"]'), env.TEST_SUITE)
+        run: node scripts/check-capability-site.mjs
       - name: Run development sanity suite
         if: env.TEST_SUITE != 'full' && env.TEST_SUITE != 'compile'
         run: npm run test:sanity
