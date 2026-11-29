@@ -448,7 +448,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <p id="url-source-status" class="muted" role="status">Using the URL entered above. Select a recent website to switch.</p>
         <div class="note" style="margin:12px 0">
           <strong>Application discovery · experimental</strong>
-          <p class="muted">Inventory the initial page before writing a test. No AI calls or automatic control interactions. Use an authorised test environment; loading a page may itself have effects.</p>
+          <p class="muted">Inventory the application entry page and up to four additional pages before writing a test. No AI calls or automatic control interactions. Use an authorised test environment; loading a page may itself have effects.</p>
+          <label for="discovery-urls">Additional pages (optional)</label>
+          <textarea id="discovery-urls" rows="4" maxlength="8192" placeholder="/products&#10;/cart&#10;/checkout" aria-describedby="discovery-urls-help"></textarea>
+          <p id="discovery-urls-help" class="muted">One full same-origin URL or root-relative path per line, up to four. The Application URL above is always included. Each page opens in a separate unauthenticated browser context.</p>
           <button type="button" id="discover-application" class="secondary">Discover application</button>
           <p id="discovery-status" class="muted" role="status"></p>
           <pre id="discovery-summary" hidden style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
@@ -814,6 +817,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     let preflightFindings = [];
     let currentWorkspace = "instructions";
     let editorRevision = 0;
+    let discoveryRevision = 0;
     let editorLoading = false;
     let hasResults = false;
     let resultContext = null;
@@ -1138,6 +1142,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("test-name").value = "";
       $("requirements").value = "";
       $("base-url").value = "";
+      $("discovery-urls").value = "";
+      clearDiscoveryResult();
       $("recent-url").value = "";
       activeURLSource = "manual";
       $("base-url").classList.remove("url-source-inactive");
@@ -3880,13 +3886,13 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       }
     });
     $("base-url").addEventListener("input", () => {
-      $("discovery-status").textContent="";$("discovery-summary").hidden=true;
+      clearDiscoveryResult();
       $("recent-url").value = "";
       setActiveURLSource("manual");
       updateRunButton();
     });
     $("recent-url").addEventListener("change", () => {
-      $("discovery-status").textContent="";$("discovery-summary").hidden=true;
+      clearDiscoveryResult();
       if ($("recent-url").value) {
         $("base-url").value = $("recent-url").value;
         setActiveURLSource("recent");
@@ -4139,24 +4145,49 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       panel.hidden = !panel.hidden;
       $("site-memory-help-toggle").setAttribute("aria-expanded", String(!panel.hidden));
     });
+    function clearDiscoveryResult(){
+      discoveryRevision++;
+      $("discovery-status").textContent="";
+      $("discovery-summary").textContent="";
+      $("discovery-summary").hidden=true;
+    }
+    $("discovery-urls").addEventListener("input",clearDiscoveryResult);
     $("discover-application").addEventListener("click", async () => {
       const button=$("discover-application"),status=$("discovery-status"),summary=$("discovery-summary");
       const baseURL=$("base-url").value.trim();
-      summary.hidden=true;summary.textContent="";
+      const additionalURLs=$("discovery-urls").value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+      clearDiscoveryResult();
       if (!validRecentUrl(baseURL)) {status.textContent="Enter a valid application URL first.";return;}
-      button.disabled=true;status.textContent="Discovering the initial page...";
-      const revision=editorRevision;
+      if(additionalURLs.length>4){status.textContent="Supply at most four additional page URLs.";return;}
+      let labels;
+      try{
+        const base=new URL(baseURL);
+        labels=[...new Set([base.href,...additionalURLs.map(value=>new URL(value,base).href)])];
+      }catch{status.textContent="Check the additional page URLs.";return;}
+      button.disabled=true;status.textContent="Discovering "+labels.length+" requested page(s)...";
+      const revision=editorRevision, discoveryRequest=discoveryRevision;
+      const current=()=>revision===editorRevision&&discoveryRequest===discoveryRevision&&$("base-url").value.trim()===baseURL;
       try {
-        const result=await requestJSON("/api/discover-application",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({baseURL})});
-        if(revision!==editorRevision || $("base-url").value.trim()!==baseURL){status.textContent="";return;}
-        const d=result.discovery;
-        status.textContent="Discovery: "+d.status+" · "+d.controls.length+" controls · "+(result.saved?"Observation saved locally":"No observation saved");
-        const counts={};
-        for(const control of d.controls){const kind=control.kind;counts[kind]=(counts[kind]||0)+1;}
-        summary.textContent=Object.entries(counts).sort((a,b)=>a[0].localeCompare(b[0])).map(([kind,count])=>kind+": "+count).join("\n")+
-          "\n\n"+d.limitations.join("\n");
+        const result=await requestJSON("/api/discover-pages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({baseURL,additionalURLs})});
+        if(!current())return;
+        const pages=result.pages;
+        const saved=pages.filter(row=>row.saved).length;
+        status.textContent=pages.length===1&&pages[0].saved
+          ?"Discovery: "+pages[0].discovery.status+" · "+pages[0].discovery.controls.length+" controls · Observation saved locally"
+          :"Discovery complete: "+saved+" of "+pages.length+" page observations saved locally.";
+        summary.textContent=pages.map(row=>{
+          const d=row.discovery;
+          const label=labels[row.index]||("Page "+(row.index+1));
+          const heading=label+" — "+(row.redirected?"redirected (requested page not discovered)":d?.status||"unavailable");
+          if(!d)return heading+"\nInspection failed.";
+          const counts=Object.create(null);
+          for(const control of d.controls){const kind=control.kind;counts[kind]=(counts[kind]||0)+1;}
+          return heading+"\n"+d.controls.length+" controls · "+(row.saved?"Saved":row.error==="persistence-failed"?"Could not save":"Not saved")+
+            "\n"+Object.entries(counts).sort((a,b)=>a[0].localeCompare(b[0])).map(([kind,count])=>kind+": "+count).join("\n")+
+            "\n"+d.limitations.join("\n");
+        }).join("\n\n");
         summary.hidden=false;
-      } catch(error){status.textContent=error.message||String(error);}
+      } catch(error){if(current())status.textContent=error.message||String(error);}
       finally{button.disabled=false;}
     });
     $("check-application-memory").addEventListener("click", async () => {
