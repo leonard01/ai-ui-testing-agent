@@ -145,22 +145,29 @@ export async function readDiscoveryKnowledge(workspace:string,baseURL:string){
  * captured structural identity so an overwritten read-only page cannot reuse it.
  * A null name removes an annotation; the original fingerprint remains.
  */
-export async function updateDiscoveryName(workspace:string,baseURL:string,input:unknown){
- const request=z.object({stateId:nameFileSchema.shape.stateId,stateFingerprint:fingerprint,
-  controlIndex:z.number().int().min(0).max(199),name:stableName.nullable(),confirmed:z.literal(true)}).safeParse(input);
- if(!request.success)throw Error("Select a captured control and enter a short exact UI label, or explicitly remove it.");
+const nameEditSchema=z.object({controlIndex:z.number().int().min(0).max(199),name:stableName.nullable()});
+const batchNameSchema=z.object({stateId:nameFileSchema.shape.stateId,stateFingerprint:fingerprint,
+ edits:z.array(nameEditSchema).min(1).max(200),confirmed:z.literal(true)});
+
+/** Validate every edit before performing a single atomic write. */
+export async function updateDiscoveryNames(workspace:string,baseURL:string,input:unknown){
+ const request=batchNameSchema.safeParse(input);
+ if(!request.success)throw Error("Select captured controls and explicitly approve short exact UI labels or removals.");
  const data=request.data;
+ if(new Set(data.edits.map(e=>e.controlIndex)).size!==data.edits.length)throw Error("Duplicate control edits.");
  const knowledge=await readDiscoveryKnowledge(workspace,baseURL);
  const state=knowledge.states.find(v=>v.id===data.stateId);
  if(!state||state.stateFingerprint!==data.stateFingerprint)throw Error("The saved state changed or is unavailable. Refresh discovery knowledge.");
- const control=state.controls.find(c=>c.index===data.controlIndex);
- if(!control||!control.visible||!control.nameFingerprint)throw Error("Select a visible named control in this captured state.");
- const approvedNames=state.approvedNames.filter(n=>n.controlIndex!==data.controlIndex);
- if(data.name!==null){
-  if(hash(knowledge.siteOrigin+"\0"+data.name)!==control.nameFingerprint)
-   throw Error("The name does not match the captured control fingerprint.");
-  approvedNames.push({controlIndex:control.index,nameFingerprint:control.nameFingerprint,name:data.name,
-   provenance:"tester-approved-name",approvedAt:new Date().toISOString()});
+ const approvedNames=state.approvedNames.filter(n=>!data.edits.some(e=>e.controlIndex===n.controlIndex));
+ for(const edit of data.edits){
+  const control=state.controls.find(c=>c.index===edit.controlIndex);
+  if(!control||!control.visible||!control.nameFingerprint)throw Error("Select a visible named control in this captured state.");
+  if(edit.name!==null){
+   if(hash(knowledge.siteOrigin+"\0"+edit.name)!==control.nameFingerprint)
+    throw Error("The name does not match the captured control fingerprint.");
+   approvedNames.push({controlIndex:control.index,nameFingerprint:control.nameFingerprint,name:edit.name,
+    provenance:"tester-approved-name",approvedAt:new Date().toISOString()});
+  }
  }
  const folder=namesDirectory(workspace,knowledge.siteOrigin);
  const path=join(folder,state.id+".json");
@@ -173,4 +180,11 @@ export async function updateDiscoveryName(workspace:string,baseURL:string,input:
   await rename(temporary,path);
  }finally{await unlink(temporary).catch(()=>{});}
  return {approvedNames};
+}
+export async function updateDiscoveryName(workspace:string,baseURL:string,input:unknown){
+ const data=z.object({stateId:nameFileSchema.shape.stateId,stateFingerprint:fingerprint,
+  controlIndex:z.number().int().min(0).max(199),name:stableName.nullable(),confirmed:z.literal(true)}).safeParse(input);
+ if(!data.success)throw Error("Select a captured control and enter a short exact UI label, or explicitly remove it.");
+ const {controlIndex,name,...scope}=data.data;
+ return updateDiscoveryNames(workspace,baseURL,{...scope,edits:[{controlIndex,name}]});
 }
