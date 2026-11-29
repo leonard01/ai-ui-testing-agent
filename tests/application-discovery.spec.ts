@@ -576,8 +576,13 @@ test("approved locator repair teaches only after a successful rerun and is reuse
   expect(evidence.transitions[0].before.state).not.toBe(evidence.transitions[0].after.state);
   for(const value of ["Save preferences","Settings ready","Preferences saved",baseURL])expect(raw).not.toContain(value);
   expect((await hints()).map(s=>JSON.parse(s))).toContainEqual({operation:"click",target:{by:"role",role:"button",name:"Save preferences"},successfulRuns:1});
-  await post("/api/generate",{baseURL,requirements,provider:"groq",useApplicationMemory:true},200);
-  await post("/api/generate",{baseURL,requirements,provider:"groq",useApplicationMemory:false},200);
+  const warm=await post("/api/generate",{baseURL,requirements,provider:"groq",useApplicationMemory:true},200);
+  const off=await post("/api/generate",{baseURL,requirements,provider:"groq",useApplicationMemory:false},200);
+  expect(warm.executionTransitionHintCount).toBe(1);
+  expect(off.executionTransitionHintCount).toBe(0);
+  expect(prompts[0]).toContain('"control":"Preferences saved","observedKind":"heading"');
+  expect(prompts[0]).toContain('"provenance":"successful-run-observation"');
+  expect(prompts[1]).not.toContain("HISTORICAL APPLICATION DISCOVERY");
   expect(prompts).toHaveLength(2);
   expect(prompts[0]).toContain("HISTORICAL CONTROL LOCATORS");
   expect(prompts[0]).toContain('"target":{"by":"role","role":"button","name":"Save preferences"}');
