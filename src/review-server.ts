@@ -19,7 +19,7 @@ import { requiresExactText } from "./assertion-repair-policy.js";
 import { assertCredentialsReviewed, unresolvedCredentialSteps } from "./credential-guard.js";
 import { getApplicationMemory, getMemorySuggestions, observeSuccessfulRun } from "./application-memory.js";
 import { getControlMemoryHints, recordVerifiedControls, type ControlObservation } from "./control-memory.js";
-import { recordExecutionTransitions, type ExecutionTransition } from "./execution-transition-memory.js";
+import { recordExecutionTransitions, getExecutionTransitionHints, type ExecutionTransition } from "./execution-transition-memory.js";
 import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDraft } from "./draft-storage.js";
 import { ensureAllowedNavigation } from "./inspect.js";
 import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages } from "./application-discovery.js";
@@ -1938,8 +1938,12 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           const suggestions = getMemorySuggestions(memory, input.requirements);
           const controlHints = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
             ? await getControlMemoryHints(savedDir, input.baseURL, input.requirements) : [];
-          const discoveryHints = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
-            ? await getDiscoveryGenerationHints(savedDir, input.baseURL, input.requirements) : [];
+          const useMemory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false;
+          const guidedHints = useMemory ? await getDiscoveryGenerationHints(savedDir, input.baseURL, input.requirements) : [];
+          const executionHints = useMemory ? await getExecutionTransitionHints(savedDir, input.baseURL, input.requirements) : [];
+          // Do not combine competing provenance for the same subject/context.
+          // When guided evidence exists, prefer that bounded reviewed channel.
+          const discoveryHints = guidedHints.length ? guidedHints : executionHints;
           const result = await generateDraft({
             baseURL: input.baseURL, requirements: input.requirements, model,
             retryMalformedOutput: !dryRun && input.provider === "groq",
@@ -1957,6 +1961,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             memorySuggestions: suggestions,
             controlMemoryHintCount: controlHints.length,
             discoveryMemoryHintCount: discoveryHints.length,
+            executionTransitionHintCount: guidedHints.length ? 0 : executionHints.length,
             diagnostics: {
               provider: input.provider,
               model,
