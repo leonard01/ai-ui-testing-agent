@@ -60,3 +60,43 @@ test("discovery retrieval excludes stale, partial, ambiguous and conflicting con
   assert.deepEqual(await getDiscoveryGenerationHints(root,entry,"Click Old action. Click Partial action. Click Duplicate action. Click Conflict action."),[]);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test("multi-state retrieval follows only consecutive attested edges within one demonstration",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"discovery-multi-state-"));
+ const a=state(entry,"Open details"),b=state(next,"Open settings"),c=state(origin+"/settings","Apply changes"),d=state(origin+"/done","Changes saved","heading"),e=state(origin+"/receipt","Receipt ready","heading");
+ const requirements="Click Open details. Click Open settings. Click Apply changes. Verify Changes saved is visible. Verify Receipt ready is visible.";
+ const get=async(text=requirements)=>(await getDiscoveryGenerationHints(root,entry,text)).map(JSON.parse);
+ try{
+  for(const [r,name] of [[a,"Open details"],[b,"Open settings"],[c,"Apply changes"],[d,"Changes saved"],[e,"Receipt ready"]])await approve(root,r,name);
+  const first=attestDiscoveryClick(appendDiscoveryCapture(appendDiscoveryCapture(newDiscoverySequence(origin),a,1),b,2),a,1,2,"Open details");
+  const separate=attestDiscoveryClick(appendDiscoveryCapture(appendDiscoveryCapture(newDiscoverySequence(origin),b,1),c,2),b,1,2,"Open settings");
+  await saveDiscoverySequence(root,first);await saveDiscoverySequence(root,separate);
+  assert.deepEqual((await get()).map(h=>h.control),["Open details","Open settings"]);
+  const unconfirmed=appendDiscoveryCapture(first,c,3);
+  await saveDiscoverySequence(root,unconfirmed);
+  assert.deepEqual((await get()).map(h=>h.control),["Open details","Open settings"]);
+  const two=attestDiscoveryClick(unconfirmed,b,2,3,"Open settings");
+  const three=attestDiscoveryClick(appendDiscoveryCapture(two,d,4),c,3,4,"Apply changes");
+  await saveDiscoverySequence(root,three);
+  const hints=await get();
+  assert.deepEqual(hints.map(h=>h.control),["Open details","Open settings","Apply changes","Changes saved"]);
+  assert.deepEqual(hints[2].precedingControls,["Open details"]);
+  assert.deepEqual(hints[3].precedingControls,["Open details","Open settings"]);
+  assert.equal(hints[3].previousControl,"Apply changes");
+  assert.deepEqual((await get("Click Open settings. Click Open details. Click Apply changes. Verify Changes saved.")).map(h=>h.control),["Open details"]);
+  assert.deepEqual((await get("Click Open details. Click Apply changes. Verify Changes saved.")).map(h=>h.control),["Open details"]);
+  await updateDiscoveryName(root,entry,{stateId:b.pageFingerprint+"-guided-"+b.stateFingerprint,stateFingerprint:b.stateFingerprint,controlIndex:0,name:null,confirmed:true});
+  assert.deepEqual((await get()).map(h=>h.control),["Open details"]);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+test("multi-state retrieval never bridges an unobserved capture gap",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"discovery-gap-"));
+ const a=state(entry,"Open details"),b=state(next,"Open settings"),c=state(origin+"/settings","Settings ready","heading");
+ try{
+  for(const [r,name] of [[a,"Open details"],[b,"Open settings"],[c,"Settings ready"]])await approve(root,r,name);
+  const sequence=attestDiscoveryClick(appendDiscoveryCapture(appendDiscoveryCapture(newDiscoverySequence(origin),a,1),b,2),a,1,2,"Open details");
+  await saveDiscoverySequence(root,appendDiscoveryCapture(sequence,c,4));
+  const hints=(await getDiscoveryGenerationHints(root,entry,"Click Open details. Click Open settings. Verify Settings ready.")).map(JSON.parse);
+  assert.deepEqual(hints.map(h=>h.control),["Open details","Open settings"]);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
