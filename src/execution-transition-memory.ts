@@ -35,7 +35,7 @@ export function makeExecutionTransition(before:ApplicationDiscovery,after:Applic
 }
 const key=(t:ExecutionTransition)=>JSON.stringify([t.before.page,t.before.state,t.control,t.after.page,t.after.state]);
 /** Only publish after the entire approved run passes. Keep evidence separate
- * from human-attested discovery. This store is not consumed by generation yet.
+ * from human-attested discovery.
  */
 export async function recordExecutionTransitions(workspace:string,siteURL:string,report:RunReport,observations:ExecutionTransition[]):Promise<number>{
  if(report.status!=="passed"||!report.steps.length||report.steps.some(s=>s.status!=="passed"))return 0;
@@ -57,4 +57,58 @@ export async function recordExecutionTransitions(workspace:string,siteURL:string
  try{await writeFile(temporary,JSON.stringify({schemaVersion:1,siteOrigin:origin,transitions})+"\n",{mode:0o600});await rename(temporary,path);}
  finally{await unlink(temporary).catch(()=>{});}
  return valid.length;
+}
+
+
+/** Conservative one-hop retrieval. Recover names only from the current
+ * request, never from stored plaintext or an expected assertion result.
+ * A single matching historical click is not proof of initial state.
+ */
+export async function getExecutionTransitionHints(workspace:string,siteURL:string,requirements:string):Promise<string[]>{
+ const origin=websiteOrigin(siteURL),page=hash(new URL(siteURL).href);
+ let transitions:ExecutionTransition[];
+ try{
+  const raw=await readFile(join(workspace,"execution-transition-memory",hash(origin)+".json"),"utf8");
+  if(raw.length>2_000_000)return [];
+  const data=storeSchema.safeParse(JSON.parse(raw));
+  if(!data.success||data.data.siteOrigin!==origin)return [];
+  transitions=data.data.transitions;
+ }catch{return [];}
+ const now=Date.now(),fresh=(s:string)=>Date.parse(s)<=now&&now-Date.parse(s)<=30*86400000;
+ // No inference from negative, conditional, scoped or compound click clauses.
+ if(requirements.length>12000||/\b(?:do not|don't|don’t|never|must not|unless|only if|except|instead of|without)\b/i.test(requirements))return [];
+ const clauses=requirements.trim().split(/\r?\n|(?<=[.!?])\s+|,\s*then\s+/i).map(s=>s.trim().replace(/\.$/,""));
+ const first=/^Click ([\p{L}][\p{L}\p{N} _'-]{0,79})$/iu.exec(clauses[0]??"");
+ if(!first)return [];
+ const trigger=first[1],control=hash(origin+"\0"+trigger);
+ const evidence=transitions.filter(t=>t.before.page===page&&t.control===control&&fresh(t.before.observedAt)&&fresh(t.after.observedAt)&&
+  Date.parse(t.before.observedAt)<=Date.parse(t.after.observedAt));
+ if(!evidence.length)return [];
+ const kinds=new Set(["button","link","checkbox","radio","combobox","select","textbox","input","textarea","heading","status","searchbox","tab","switch"]);
+ const result:string[]=[];
+ // Consider only explicitly named subjects in the immediate next clause.
+ // Never join independent execution observations into a multi-hop workflow.
+ const next=clauses[1]??"";
+ const words=[...next.matchAll(/[\p{L}\p{N}_'-]+/gu)].slice(0,100);
+ const seen=new Set<string>();
+ for(let i=0;i<words.length;i++)for(let j=i;j<Math.min(i+8,words.length);j++){
+  const name=next.slice(words[i].index!,words[j].index!+words[j][0].length);
+  if(name.length>80||name===trigger||seen.has(name))continue;
+  seen.add(name);
+  const subject=hash(origin+"\0"+name);
+  const found=evidence.map(t=>{
+   const buttons=t.before.controls.filter(c=>c.nameFingerprint===control&&c.visible&&!c.disabled);
+   if(buttons.length!==1||buttons[0].kind!=="button")return null;
+   // A later-state hint must actually describe a newly visible control.
+   if(t.before.controls.some(c=>c.nameFingerprint===subject&&c.visible))return null;
+   const matches=t.after.controls.filter(c=>c.nameFingerprint===subject&&c.visible);
+   return matches.length===1&&!matches[0].disabled&&kinds.has(matches[0].kind)?matches[0].kind:null;
+  });
+  if(found.some(k=>k===null)||new Set(found).size!==1)continue;
+  const hint=JSON.stringify({control:name,observedKind:found[0],context:"historical observed subsequent state",previousControl:trigger,
+   previousInteraction:"observed successful button click",provenance:"successful-run-observation"});
+  if(hint.length<=500)result.push(hint);
+  if(result.length===2)return result;
+ }
+ return result;
 }
