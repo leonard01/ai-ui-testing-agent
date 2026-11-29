@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { parseModelJSON } from "./model-json.js";
 import { normaliseMixedLocators } from "./locator-normalisation.js";
 import { recoverMissingAssertionProvenance } from "./assertion-provenance-recovery.js";
+import { recoverGroundedGeneration } from "./grounded-generation-recovery.js";
 import type { ResponseDiagnosticObserver } from "./response-diagnostics.js";
 import { groqResponsePolicy, isGroqJSONModeFailure } from "./hosted-providers.js";
 import { decodeEmbeddedCoverage, proposedCoverage, sourceRequirements } from "./requirement-preservation.js";
@@ -178,9 +179,10 @@ export async function generateDraft(
     try {
       const recovered = parseModelJSON(output);
       const normalised = normaliseMixedLocators(recovered.value, instructions);
-      const provenanceRecovery = recoverMissingAssertionProvenance(normalised.value);
+      const grounded = recoverGroundedGeneration(normalised.value, instructions, snapshot);
+      const provenanceRecovery = recoverMissingAssertionProvenance(grounded.value);
       parsed = provenanceRecovery.value;
-      options.observeResponse?.(attempt, {repairs: [...recovered.repairs, ...normalised.repairs, ...provenanceRecovery.repairs], parsed});
+      options.observeResponse?.(attempt, {repairs: [...recovered.repairs, ...normalised.repairs, ...grounded.repairs, ...provenanceRecovery.repairs], parsed});
     } catch {
       problems = ["test: model output was not valid JSON"];
       options.observeResponse?.(attempt, {validation: problems.join("; ")});
