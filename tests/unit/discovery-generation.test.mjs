@@ -7,7 +7,8 @@ import {join} from "node:path";
 import {saveApplicationDiscovery} from "../../dist/application-discovery.js";
 import {newDiscoverySequence,appendDiscoveryCapture,attestDiscoveryClick,saveDiscoverySequence} from "../../dist/discovery-sequence.js";
 import {updateDiscoveryName} from "../../dist/discovery-knowledge.js";
-import {getDiscoveryGenerationHints} from "../../dist/discovery-generation.js";
+import {getDiscoveryGenerationHints,getReconciledDiscoveryHints} from "../../dist/discovery-generation.js";
+import {makeExecutionTransition,recordExecutionTransitions} from "../../dist/execution-transition-memory.js";
 
 const hash=v=>createHash("sha256").update(v).digest("hex");
 const origin="https://example.test",entry=origin+"/",next=origin+"/details";
@@ -161,5 +162,51 @@ test("entry hints fail closed on disabled or ambiguous unapproved observations",
   disabled.stateFingerprint=hash(JSON.stringify(disabled.controls));
   await saveApplicationDiscovery(root,disabled);
   assert.deepEqual(await getDiscoveryGenerationHints(root,entry,"Click Open report."),[]);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test("reconciliation preserves agreed provenance, adds execution-only evidence and withholds cross-source contradictions",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"reconciled-memory-"));
+ const a=state(entry,"Open settings"),b=state(next,"Manage notifications","link");
+ const requirements="Click Open settings. Click Manage notifications.";
+ const get=async()=>{const result=await getReconciledDiscoveryHints(root,entry,requirements);return {hints:result.hints.map(JSON.parse),executionCount:result.executionCount};};
+ const report={status:"passed",steps:[{status:"passed"}]};
+ const record=async(after)=>{
+  const transition=makeExecutionTransition({...a,source:"execution-dom-observation"},{...after,source:"execution-dom-observation"},origin,"Open settings");
+  assert.ok(transition);
+  await recordExecutionTransitions(root,entry,report,[transition]);
+ };
+ try{
+  await record(b);
+  let result=await get();
+  assert.equal(result.executionCount,1);
+  assert.equal(result.hints[0].observedKind,"link");
+  await approve(root,a,"Open settings");await approve(root,b,"Manage notifications");
+  const sequence=attestDiscoveryClick(appendDiscoveryCapture(appendDiscoveryCapture(newDiscoverySequence(origin),a,1),b,2),a,1,2,"Open settings");
+  await saveDiscoverySequence(root,sequence);
+  result=await get();
+  assert.equal(result.executionCount,0);
+  assert.deepEqual(result.hints.map(h=>[h.control,h.provenance]),[["Open settings","tester-approved-name"],["Manage notifications","tester-approved-name"]]);
+  await record(state(next,"Manage notifications","button"));
+  result=await get();
+  assert.deepEqual(result.hints.map(h=>h.control),["Open settings"]);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test("execution hints cannot bypass a contradictory unapproved guided state",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"reconciled-guided-conflict-"));
+ const a=state(entry,"Open settings"),b=state(next,"Manage notifications","link"),c=state(next,"Manage notifications","button");
+ const requirements="Click Open settings. Click Manage notifications.";
+ try{
+  await approve(root,a,"Open settings");await approve(root,b,"Manage notifications");
+  await saveApplicationDiscovery(root,c);
+  const seq=to=>attestDiscoveryClick(appendDiscoveryCapture(appendDiscoveryCapture(newDiscoverySequence(origin),a,1),to,2),a,1,2,"Open settings");
+  await saveDiscoverySequence(root,seq(b));await saveDiscoverySequence(root,seq(c));
+  const transition=makeExecutionTransition({...a,source:"execution-dom-observation"},{...b,source:"execution-dom-observation"},origin,"Open settings");
+  assert.ok(transition);
+  await recordExecutionTransitions(root,entry,{status:"passed",steps:[{status:"passed"}]},[transition]);
+  const result=await getReconciledDiscoveryHints(root,entry,requirements);
+  assert.equal(result.executionCount,0);
+  assert.deepEqual(result.hints.map(JSON.parse).map(h=>h.control),["Open settings"]);
  }finally{await rm(root,{recursive:true,force:true});}
 });
