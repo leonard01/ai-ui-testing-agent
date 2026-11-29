@@ -2861,15 +2861,16 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     let renderedLearningRun=null;
     let learningRequestInProgress=false;
     function learningLabel(status){
-      return ({known:"Already learned",new:"New knowledge",stale:"Needs revalidation",conflict:"Conflicting evidence",unavailable:"Memory unavailable"})[status] || "Not eligible";
+      return ({known:"Already learned",new:"New knowledge",stale:"Needs revalidation",conflict:"Conflicting evidence",unavailable:"Memory unavailable",quarantined:"Quarantined"})[status] || "Not eligible";
     }
     function renderLearning(result,fromSuite){
       renderedLearningRun=result.id;
       const panel=$("run-learning");
       panel.replaceChildren();
       const entries=Array.isArray(result.learningCandidates)?result.learningCandidates:[];
-      panel.hidden=!entries.length;
-      if(!entries.length)return;
+      const quarantine=Array.isArray(result.learningQuarantine)?result.learningQuarantine:[];
+      panel.hidden=!entries.length&&!quarantine.length;
+      if(panel.hidden)return;
       panel.append(make("h3","Application memory"),make("p","Review the actual locator and earlier execution context before retaining knowledge. A passed action does not prove the intended outcome; failed or skipped steps cannot be learned.","muted"));
       if(result.report.status!=="passed")panel.append(make("p","This run failed. Retain only observations you have checked against the intended workflow.","note"));
       const feedback=make("p","","muted");
@@ -2899,6 +2900,29 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         }catch(error){feedback.textContent=error.message;}
         finally{learningRequestInProgress=false;refresh();}
       }
+      const quarantineControls=make("details");
+      quarantineControls.append(make("summary","Flag an incorrect passed interaction"));
+      quarantineControls.append(make("p","Quarantine memory originating from this step and all subsequent steps in this execution. Earlier and independently approved knowledge is unaffected. Correct and rerun before approving replacement evidence.","muted"));
+      for(const item of quarantine){
+        const step=result.report.steps.find(s=>s.id===item.stepId);
+        if(!step)continue;
+        const row=make("div",null,"result-actions");
+        row.append(make("span",step.description+(item.quarantined?" — Quarantined":"")));
+        const flag=make("button","Quarantine from here","secondary");
+        flag.type="button";flag.disabled=item.quarantined;
+        flag.addEventListener("click",async()=>{
+          if(learningRequestInProgress||renderedLearningRun!==result.id||!window.confirm("Quarantine knowledge from this interaction and all later steps in this run?"))return;
+          learningRequestInProgress=true;flag.disabled=true;refresh();
+          try{
+            await requestJSON("/api/learning/quarantine",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({runId:result.id,stepId:item.stepId})});
+            const updated=await requestJSON("/api/runs/"+encodeURIComponent(result.id));
+            if(renderedLearningRun===result.id){learningRequestInProgress=false;renderResult(updated,fromSuite);}
+          }catch(error){feedback.textContent=error.message;flag.disabled=false;}
+          finally{learningRequestInProgress=false;refresh();}
+        });
+        row.append(flag);quarantineControls.append(row);
+      }
+      if(quarantine.length)panel.append(quarantineControls);
       for(const entry of entries){
         const step=result.report.steps.find(s=>s.id===entry.stepId);
         if(!step)continue;

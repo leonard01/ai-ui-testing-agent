@@ -6,6 +6,7 @@ import type {ApplicationDiscovery} from "./application-discovery.js";
 import type {RunReport} from "./domain.js";
 import type {LearningStatus} from "./control-memory.js";
 import {executionApprovalSchema,type ExecutionApproval} from "./execution-approval.js";
+import {readExecutionQuarantine,isExecutionQuarantined} from "./execution-memory-quarantine.js";
 import {websiteOrigin} from "./site-storage.js";
 
 const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -41,13 +42,14 @@ const key=(t:ExecutionTransition)=>JSON.stringify([t.before.page,t.before.state,
 export async function classifyTransitionObservation(workspace:string,siteURL:string,observation:ExecutionTransition):Promise<LearningStatus>{
  const origin=websiteOrigin(siteURL);
  try{
+  const quarantine=await readExecutionQuarantine(workspace,siteURL);
   const raw=await readFile(join(workspace,"execution-transition-memory",hash(origin)+".json"),"utf8");
   if(raw.length>2_000_000)return "unavailable";
   const parsed=storeSchema.safeParse(JSON.parse(raw));
   if(!parsed.success||parsed.data.siteOrigin!==origin)return "unavailable";
   const matching=parsed.data.transitions.filter(t=>t.before.page===observation.before.page&&t.before.state===observation.before.state&&t.control===observation.control);
   const now=Date.now();
-  const fresh=matching.filter(t=>[t.before.observedAt,t.after.observedAt].every(date=>Date.parse(date)<=now&&now-Date.parse(date)<=30*86400000));
+  const fresh=matching.filter(t=>!isExecutionQuarantined(quarantine,t.approval)&&[t.before.observedAt,t.after.observedAt].every(date=>Date.parse(date)<=now&&now-Date.parse(date)<=30*86400000));
   if(fresh.some(t=>key(t)!==key(observation)))return "conflict";
   if(fresh.some(t=>key(t)===key(observation)))return "known";
   return matching.some(t=>key(t)===key(observation))?"stale":"new";
@@ -64,6 +66,7 @@ export async function recordExecutionTransitions(workspace:string,siteURL:string
 export async function retainApprovedTransitions(workspace:string,siteURL:string,observations:ExecutionTransition[],approval?:ExecutionApproval):Promise<number>{
  const origin=websiteOrigin(siteURL),folder=join(workspace,"execution-transition-memory"),path=join(folder,hash(origin)+".json");
  const reviewed=approval===undefined?undefined:executionApprovalSchema.parse(approval);
+ if(reviewed&&isExecutionQuarantined(await readExecutionQuarantine(workspace,siteURL),reviewed))return 0;
  const valid=observations.slice(0,4).flatMap(o=>{const r=transitionSchema.safeParse({...o,...(reviewed?{approval:reviewed}:{})});return r.success?[r.data]:[];});
  if(!valid.length)return 0;
  let old:ExecutionTransition[]=[];
@@ -99,6 +102,8 @@ export async function getExecutionTransitionContext(workspace:string,siteURL:str
   if(!data.success||data.data.siteOrigin!==origin)return {...empty,unavailable:true};
   transitions=data.data.transitions;
  }catch(error){return (error as NodeJS.ErrnoException).code==="ENOENT"?empty:{...empty,unavailable:true};}
+ let quarantine:ReadonlySet<string>;
+ try{quarantine=await readExecutionQuarantine(workspace,siteURL);}catch{return {...empty,unavailable:true};}
  const now=Date.now(),fresh=(s:string)=>Date.parse(s)<=now&&now-Date.parse(s)<=30*86400000;
  // No inference from negative, conditional, scoped or compound click clauses.
  if(requirements.length>12000||/\b(?:do not|don't|don’t|never|must not|unless|only if|except|instead of|without)\b/i.test(requirements))return empty;
@@ -106,7 +111,7 @@ export async function getExecutionTransitionContext(workspace:string,siteURL:str
  const first=/^Click ([\p{L}][\p{L}\p{N} _'-]{0,79})$/iu.exec(clauses[0]??"");
  if(!first)return empty;
  const trigger=first[1],control=hash(origin+"\0"+trigger);
- const evidence=transitions.filter(t=>t.before.page===page&&t.control===control&&fresh(t.before.observedAt)&&fresh(t.after.observedAt)&&
+ const evidence=transitions.filter(t=>!isExecutionQuarantined(quarantine,t.approval)&&t.before.page===page&&t.control===control&&fresh(t.before.observedAt)&&fresh(t.after.observedAt)&&
   Date.parse(t.before.observedAt)<=Date.parse(t.after.observedAt));
  if(!evidence.length)return empty;
  const kinds=new Set(["button","link","checkbox","radio","combobox","select","textbox","input","textarea","heading","status","searchbox","tab","switch"]);

@@ -28,7 +28,8 @@ import { readDiscoveryKnowledge, updateDiscoveryName, updateDiscoveryNames } fro
 import { getReconciledDiscoveryHints } from "./discovery-generation.js";
 import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import { runTest } from "./runner.js";
-import {makeExecutionApproval} from "./execution-approval.js";
+import {makeExecutionApproval,executionStepFingerprint} from "./execution-approval.js";
+import {readExecutionQuarantine,isExecutionQuarantined,quarantineExecutionStep} from "./execution-memory-quarantine.js";
 import { preflightSelectors } from "./preflight.js";
 import { generatePlaywrightSpec } from "./export.js";
 import { buildTraceabilityReport } from "./traceability.js";
@@ -253,14 +254,16 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     pruneLearning();
     const pending=job.learning,url=job.baseURL;
     if(job.state!=="finished"||!pending||!job.report||!url)return [];
+    const quarantine=await readExecutionQuarantine(savedDir,url).catch(()=>null);
     return Promise.all(job.report.steps.filter(step=>step.status==="passed"&&(pending.controls.has(step.id)||pending.transitions.has(step.id)||pending.approved.has(step.id))).map(async step=>{
       const control=pending.controls.get(step.id),transition=pending.transitions.get(step.id);
       const controlStatus=control?await classifyControlObservation(savedDir,url,control):null;
       const transitionStatus=transition?await classifyTransitionObservation(savedDir,url,transition):null;
       const retained=pending.approved.has(step.id);
       const statuses=[controlStatus,transitionStatus].filter(s=>s!==null);
-      const status=retained?"known":statuses.includes("unavailable")?"unavailable":statuses.includes("conflict")?"conflict":
-        statuses.every(s=>s==="known")?"known":statuses.includes("stale")?"stale":"new";
+      const blocked=quarantine===null?"unavailable":isExecutionQuarantined(quarantine,makeExecutionApproval(job.id,job.report!,step.id))?"quarantined":null;
+      const status=blocked??(retained?"known":statuses.includes("unavailable")?"unavailable":statuses.includes("conflict")?"conflict":
+        statuses.every(s=>s==="known")?"known":statuses.includes("stale")?"stale":"new");
       const prefix=job.report!.steps.slice(0,job.report!.steps.indexOf(step)).map(s=>s.id);
       return {stepId:step.id,control:!!control,transition:!!transition,retained,controlStatus,transitionStatus,status,
         targetLabel:pending.labels.get(step.id),
@@ -272,6 +275,16 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         precedingStepIds:prefix
       };
     }));
+  }
+  async function learningQuarantineSummary(job:RunJob){
+    if(job.state!=="finished"||!job.report||!job.baseURL)return [];
+    const roots=await readExecutionQuarantine(savedDir,job.baseURL).catch(()=>null);
+    if(!roots)return [];
+    let blocked=false;
+    return job.report.steps.filter(step=>step.status==="passed").map(step=>{
+      blocked=blocked||roots.has(executionStepFingerprint(job.id,step.id));
+      return {stepId:step.id,quarantined:blocked};
+    });
   }
   const guidedDiscovery=createGuidedDiscovery(savedDir,suppliedBrowser);
 
@@ -657,6 +670,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       id: job.id, fileId: job.fileId, state: job.state, startedAt: job.startedAt, baseURL: job.baseURL,
       report: job.report, error: job.error,
       learningCandidates: await learningSummary(job),
+      learningQuarantine: await learningQuarantineSummary(job),
       diagnosis: job.report ? diagnoseRun(job.report) : undefined,
       artifacts: job.report ? {
         report: "/api/runs/" + job.id + "/report.json",
@@ -877,6 +891,24 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         json(res, 400, { error: error instanceof Error ? error.message : String(error) });
         return;
       }
+      if(path==="/api/learning/quarantine"){
+        const input=body as {runId?:unknown;stepId?:unknown}|null;
+        if(typeof input?.runId!=="string"||!RUN_ID.test(input.runId)||typeof input.stepId!=="string"){
+          json(res,400,{error:"Select a passed step from a completed run"});return;
+        }
+        if(activeLearning){json(res,409,{error:"Another memory operation is in progress"});return;}
+        const job=jobs.get(input.runId);
+        if(job?.state!=="finished"||!job.baseURL||!job.report||!job.report.steps.some(s=>s.id===input.stepId&&s.status==="passed")){
+          json(res,404,{error:"Passed execution step not found"});return;
+        }
+        activeLearning=true;
+        try{
+          await quarantineExecutionStep(savedDir,job.baseURL,job.id,input.stepId);
+          json(res,200,{ok:true});
+        }catch{json(res,500,{error:"Could not persist quarantine; no success is assumed"});}
+        finally{activeLearning=false;}
+        return;
+      }
       if(path==="/api/learning/approve"){
         const input=body as {runId?:unknown;stepIds?:unknown}|null;
         if(typeof input?.runId!=="string"||!RUN_ID.test(input.runId)||!Array.isArray(input.stepIds)||
@@ -896,8 +928,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           if(ids.some(id=>!candidates.some(candidate=>candidate.stepId===id))){
             json(res,400,{error:"Only passed steps with captured evidence can be learned"});return;
           }
-          if(candidates.some(c=>ids.includes(c.stepId)&&(c.status==="conflict"||c.status==="unavailable"))){
-            json(res,409,{error:"Conflicting or unavailable evidence cannot be retained; review memory first"});return;
+          if(candidates.some(c=>ids.includes(c.stepId)&&(c.status==="conflict"||c.status==="unavailable"||c.status==="quarantined"))){
+            json(res,409,{error:"Conflicting, quarantined or unavailable evidence cannot be retained; review memory first"});return;
           }
           for(const id of ids){
             if(pending.approved.has(id))continue;

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { TestAction, RunReport } from "./domain.js";
 import { websiteOrigin } from "./site-storage.js";
 import {executionApprovalSchema,type ExecutionApproval} from "./execution-approval.js";
+import {readExecutionQuarantine,isExecutionQuarantined} from "./execution-memory-quarantine.js";
 
 // First bounded locator-memory slice. Persist fingerprints, not raw page
 // URLs, control names, test instructions, fill values or assertion text.
@@ -97,8 +98,9 @@ export type LearningStatus="new"|"known"|"stale"|"conflict"|"unavailable";
 export async function classifyControlObservation(workspace:string,siteURL:string,observation:ControlObservation):Promise<LearningStatus>{
   try{
     const now=Date.now();
+    const quarantine=await readExecutionQuarantine(workspace,siteURL);
     const matches=(await records(workspace,websiteOrigin(siteURL),true)).filter(r=>r.page===observation.page&&r.subject===observation.subject&&r.operation===observation.operation);
-    const fresh=matches.filter(r=>Date.parse(r.lastObservedAt)<=now&&now-Date.parse(r.lastObservedAt)<=30*86400000);
+    const fresh=matches.filter(r=>!isExecutionQuarantined(quarantine,r.approval)&&Date.parse(r.lastObservedAt)<=now&&now-Date.parse(r.lastObservedAt)<=30*86400000);
     if(fresh.some(r=>key(r)!==key(observation)))return "conflict";
     if(fresh.some(r=>key(r)===key(observation)))return "known";
     return matches.some(r=>key(r)===key(observation))?"stale":"new";
@@ -115,6 +117,7 @@ export async function retainApprovedControls(workspace:string,siteURL:string,obs
   for(const o of observations.slice(0,128))if(validObservation(o))unique.set(key(o),o);
   if(!unique.size)return 0;
   const reviewed=approval===undefined?undefined:executionApprovalSchema.parse(approval);
+  if(reviewed&&isExecutionQuarantined(await readExecutionQuarantine(workspace,siteURL),reviewed))return 0;
   const previous=new Map((await records(workspace,origin,!!reviewed)).map(r=>[key(r),r]));
   const lastObservedAt=new Date().toISOString();
   for(const [k,o] of unique){
@@ -154,7 +157,9 @@ export async function getControlMemoryHints(workspace: string,siteURL: string,re
   const origin=websiteOrigin(siteURL);
   const page=pageKey(siteURL);
   const now=Date.now();
-  const stored=(await records(workspace,origin)).filter(r=>r.page===page&&Date.parse(r.lastObservedAt)<=now&&now-Date.parse(r.lastObservedAt)<=30*86400000);
+  let quarantine:ReadonlySet<string>;
+  try{quarantine=await readExecutionQuarantine(workspace,siteURL);}catch{return [];}
+  const stored=(await records(workspace,origin)).filter(r=>!isExecutionQuarantined(quarantine,r.approval)&&r.page===page&&Date.parse(r.lastObservedAt)<=now&&now-Date.parse(r.lastObservedAt)<=30*86400000);
   if(!stored.length)return [];
   const names=new Map(requestSubjects(requirements).map(n=>[subjectKey(origin,n),n]));
   const groups=new Map<string,ControlRecord[]>();
