@@ -105,3 +105,24 @@ test("observed correct contains expectation with generic status acquires the exp
  }
  assert.equal(recoverGroundedGeneration(raw,containsInstruction,{...base,sampleText:[]}).value,raw);
 });
+
+test("explicit submit click with incorrect label uses uniquely grounded accessible button name",()=>{
+ const target={by:"label",value:"Submit"};
+ const snap={...base,controls:[{kind:"button",name:"Submit"},{kind:"textbox",name:"Full name",label:"Full name"}]};
+ const raw=draft(target);
+ const req="Click Submit. Verify the URL ends up at /next?view=details#summary.";
+ const result=recoverGroundedGeneration(raw,req,snap);
+ assert.deepEqual(result.repairs,["grounded-button-name:steps[1].action.target"]);
+ assert.deepEqual(parseTestDefinition(result.value).steps[1].action.target,{by:"role",role:"button",name:"Submit"});
+ assert.deepEqual(raw.steps[1].action.target,target);
+ assert.deepEqual(result.value.steps[2],assertion);
+ for(const candidate of [
+  {...snap,controls:[...snap.controls,{kind:"button",name:"Submit"}]},
+  {...snap,controls:[...snap.controls,{kind:"textbox",name:"Other",label:"Submit"}]},
+  {...snap,controls:[{kind:"button",name:"Submit",disabled:true}]},
+  {...snap,controls:[{kind:"button",name:"Submit",hidden:true}]}
+ ])assert.equal(recoverGroundedGeneration(raw,req,candidate).value,raw);
+ assert.equal(recoverGroundedGeneration(raw,"Click the field labelled Submit.",snap).value,raw);
+ const changed={...raw,steps:[nav,{id:"other",description:"Other",action:{kind:"click",target:{by:"text",value:"Open form"}}},...raw.steps.slice(1)]};
+ assert.equal(recoverGroundedGeneration(changed,req,snap).value,changed);
+});
