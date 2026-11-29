@@ -53,6 +53,18 @@ export function makeControlObservation(baseURL: string,pageURL: string,action: T
   if(!stableName(name))return null;
   return {page:pageKey(pageURL),subject:subjectKey(origin,name),operation:action.kind as Operation,strategy,...(role?{role}:{})};
 }
+/** A resolved intent is eligible only when the observed role and name
+ * exactly match the original request. The caller must independently verify
+ * that the canonical locator uniquely identifies the actual live target.
+ * This records a locator observation, never an expected outcome.
+ */
+export function resolvedIntentLocator(action:TestAction,evidence:{method:string;intent:string;name:string;role:string}){
+ if(!("target" in action)||action.target.by!=="intent"||evidence.method!=="live-dom"||
+    evidence.intent!==action.target.value||evidence.name!==action.target.value||
+    !stableName(evidence.name)||!roles.includes(evidence.role as Role)||
+    (action.target.role!==undefined&&action.target.role!==evidence.role))return null;
+ return {by:"role" as const,role:evidence.role as Role,name:evidence.name};
+}
 function validObservation(value: unknown): value is ControlObservation {
   if(!value||typeof value!=="object")return false;
   const r=value as ControlObservation;
