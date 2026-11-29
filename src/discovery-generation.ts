@@ -1,4 +1,6 @@
 import {readDiscoveryKnowledge} from "./discovery-knowledge.js";
+import {createHash} from "node:crypto";
+import {getExecutionTransitionContext} from "./execution-transition-memory.js";
 
 const MAX_AGE=30*86400000;
 const MAX_HINTS=4;
@@ -28,11 +30,12 @@ function subjects(state:State,requirements:string,now:number){
  * Names must already occur exactly in the current tester instructions.
  * No raw URL, state fingerprint, arbitrary DOM content or assertion value.
  */
-export async function getDiscoveryGenerationHints(workspace:string,siteURL:string,requirements:string):Promise<string[]>{
+async function collectGuidedContext(workspace:string,siteURL:string,requirements:string){
+ const unavailable={hints:[] as string[],contexts:new Map<string,Set<State>>(),unavailable:true};
  let knowledge:Knowledge;
- try{knowledge=await readDiscoveryKnowledge(workspace,siteURL);}catch{return [];}
+ try{knowledge=await readDiscoveryKnowledge(workspace,siteURL);}catch{return unavailable;}
  // A truncated view can conceal conflicting evidence; fail closed.
- if(knowledge.truncated||knowledge.invalid)return [];
+ if(knowledge.truncated||knowledge.invalid)return unavailable;
  const now=Date.now(),source=requirements.slice(0,12000);
  const states=knowledge.states.filter(s=>fresh(s.observedAt,now)&&s.status==="observed");
  const byId=new Map(states.map(s=>[s.id,s]));
@@ -96,7 +99,7 @@ export async function getDiscoveryGenerationHints(workspace:string,siteURL:strin
   if((byCapture.get(edge.sequenceId+":"+edge.fromCapture)?.length??0)!==1)continue;
   walk(edge,0,[],new Set([edge.from]));
  }
- if(overflow)return [];
+ if(overflow)return unavailable;
  const groups=new Map<string,typeof candidates>();
  for(const item of candidates)groups.set(item.key,[...(groups.get(item.key)??[]),item]);
  // An unapproved observation can contradict an approved name without being
@@ -111,6 +114,50 @@ export async function getDiscoveryGenerationHints(workspace:string,siteURL:strin
   }
   return true;
  }
- return [...groups.values()].filter(items=>new Set(items.map(i=>i.kind)).size===1&&items.every(consistent))
+ const hints=[...groups.values()].filter(items=>new Set(items.map(i=>i.kind)).size===1&&items.every(consistent))
   .map(items=>items[0]).sort((a,b)=>a.order-b.order||a.key.localeCompare(b.key)).slice(0,MAX_HINTS).map(i=>i.hint);
+ return {hints,contexts,unavailable:false};
+}
+
+export async function getDiscoveryGenerationHints(workspace:string,siteURL:string,requirements:string):Promise<string[]>{
+ return (await collectGuidedContext(workspace,siteURL,requirements)).hints;
+}
+
+/** Reconcile the shared first-hop context without joining observations into
+ * invented workflows. An absent/ambiguous/disabled/differently typed control
+ * in a complete competing state is reason to withhold, not to choose a winner.
+ * Preserve distinct provenance; execution-only evidence stays advisory.
+ */
+export async function getReconciledDiscoveryHints(workspace:string,siteURL:string,requirements:string){
+ const [guided,execution]=await Promise.all([
+  collectGuidedContext(workspace,siteURL,requirements),
+  getExecutionTransitionContext(workspace,siteURL,requirements)
+ ]);
+ if(guided.unavailable||execution.unavailable)return {hints:[] as string[],executionCount:0};
+ const fingerprint=(name:string)=>createHash("sha256").update(new URL(siteURL).origin+"\0"+name).digest("hex");
+ type Control={nameFingerprint?:string;visible:boolean;disabled:boolean;kind:string};
+ function supports(controls:Control[],name:string,kind:string){
+  const matches=controls.filter(c=>c.nameFingerprint===fingerprint(name)&&c.visible);
+  return matches.length===1&&!matches[0].disabled&&matches[0].kind===kind;
+ }
+ const retained=guided.hints.filter(raw=>{
+  const hint=JSON.parse(raw);
+  if(!execution.trigger||hint.previousControl!==execution.trigger||hint.precedingControls?.length)return true;
+  return execution.observations.every(t=>supports(t.after.controls,hint.control,hint.observedKind));
+ });
+ const additions=execution.hints.filter(raw=>{
+  const hint=JSON.parse(raw);
+  const context=guided.contexts.get("after:"+JSON.stringify([hint.previousControl]));
+  if(context&&![...context].every(state=>supports(state.controls,hint.control,hint.observedKind)))return false;
+  // Do not reintroduce a withheld reviewed candidate from the same context.
+  // If guided observations support this kind but did not approve the name,
+  // execution provenance may supply it only as advisory context.
+  if(retained.some(item=>{
+   const existing=JSON.parse(item);
+   return existing.control===hint.control&&existing.previousControl===hint.previousControl&&!existing.precedingControls?.length;
+  }))return false;
+  return true;
+ });
+ const hints=[...retained,...additions].slice(0,MAX_HINTS);
+ return {hints,executionCount:hints.filter(raw=>JSON.parse(raw).provenance==="successful-run-observation").length};
 }
