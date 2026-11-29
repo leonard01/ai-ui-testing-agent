@@ -8,6 +8,18 @@ import { browserRequestDecision } from "./browser-request-policy.js";
 export const discoveryLimits = { nodes: 2000, controls: 200, navigationMs: 10000, pages: 5, urlChars: 2048 } as const;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
+/** Transient, explicitly requested review material. Never part of a saved report. */
+export interface DiscoveryNameCandidate {controlIndex:number;name:string;kind:string}
+export interface DiscoveryNameReview {stateId:string;stateFingerprint:string;candidates:DiscoveryNameCandidate[]}
+export function discoveryNameReview(report:ApplicationDiscovery,candidates:DiscoveryNameCandidate[]):DiscoveryNameReview|undefined{
+ if(!report.stateFingerprint||!candidates.length)return undefined;
+ return {stateId:report.source==="guided-dom-observation"?report.pageFingerprint+"-guided-"+report.stateFingerprint:report.pageFingerprint,
+  stateFingerprint:report.stateFingerprint,candidates};
+}
+const candidateKinds=new Set(["button","link","checkbox","radio","combobox","select","textbox","input","textarea","heading","searchbox","tab","switch","summary","menuitem"]);
+function candidateName(name:string){
+ return name.length<=80&&name.split(/\s+/).length<=8&&/^[\p{L}][\p{L}\p{N} _'-]*(?:[?!:])?$/u.test(name);
+}
 export interface DiscoveredControl {
   /** Position in this observation, NOT a stable locator or cross-state identity. */
   index: number;
@@ -50,7 +62,7 @@ export interface ApplicationDiscovery {
  * GET/HEAD are not a guarantee of side-effect-free application behavior.
  * Like the existing browser policy, this is not a network sandbox.
  */
-export async function discoverApplication(baseURL: string, suppliedBrowser?: Browser): Promise<ApplicationDiscovery> {
+export async function discoverApplication(baseURL: string, suppliedBrowser?: Browser, reviewCandidates?:DiscoveryNameCandidate[]): Promise<ApplicationDiscovery> {
   const entry = ensureAllowedNavigation(baseURL, new URL(baseURL));
   const report: ApplicationDiscovery = {
     schemaVersion:1,source:"read-only-dom-observation",siteOrigin:entry.origin,
@@ -89,7 +101,7 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
       report.pageFingerprint=hash(page.url());
       const redirected=report.pageFingerprint!==report.requestedPageFingerprint;
       if(redirected)report.limitations.push("The requested URL resolved to a different URL; the requested page was not directly observed.");
-      await inventoryPage(page,report,page.url());
+      await inventoryPage(page,report,page.url(),reviewCandidates);
       return report;
     } catch {
       report.limitations.push("Navigation or DOM inspection did not complete; no controls were learned.");
@@ -99,7 +111,7 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
 }
 
 /** Shared bounded structural inventory; no DOM interaction or model call. */
-async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:string):Promise<void>{
+async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:string,reviewCandidates?:DiscoveryNameCandidate[]):Promise<void>{
       const snapshot=await page.evaluate(({nodes,controls})=>{
         const knownRoles=new Set(["button","link","checkbox","radio","combobox","listbox","option","textbox","searchbox","slider","spinbutton","switch","tab","tabpanel","menu","menuitem","tree","treeitem","grid","gridcell","row","list","listitem","article","group","dialog","alertdialog","status","alert","tooltip","heading","progressbar","navigation","region","img","table"]);
         const selector="button,input:not([type=hidden]),select,textarea,a[href],area[href],summary,details,[role],[contenteditable]:not([contenteditable=false]),[tabindex],h1,h2,h3,h4,h5,h6,output,progress,meter";
@@ -163,6 +175,16 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
         }
         return {index,...control,...(name?{nameFingerprint:hash(report.siteOrigin+"\0"+name)}:{}),...(link?{link}:{})};
       });
+      if(reviewCandidates){
+        for(const [index,c] of snapshot.controls.entries()){
+          if(!c.visible||c.disabled||c.inputType==="password"||!candidateKinds.has(c.kind)||!candidateName(c.name))continue;
+          // Omit obvious sensitive field labels; labels may still contain private
+          // data, so review requires explicit opt-in and approval.
+          if(/password|secret|token|credit card|social security|passcode/i.test(c.name))continue;
+          if(snapshot.controls.filter(other=>other.visible&&other.name===c.name).length!==1)continue;
+          reviewCandidates.push({controlIndex:index,name:c.name,kind:c.kind});
+        }
+      }
       if(snapshot.truncated)report.limitations.push("Inventory limit reached; additional elements may exist.");
       if(snapshot.frames)report.limitations.push("Child frames are not traversed.");
       if(snapshot.shadows)report.limitations.push("Open shadow roots are detected but not traversed; closed roots are not observable.");
@@ -176,7 +198,7 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
 /** Explicit capture of the current human-guided state. The operator, not the
  * agent, navigates and authenticates. Never collect browser storage or values.
  */
-export async function captureGuidedDiscovery(page:Page,approvedOrigin:string,documentStatus:number|null):Promise<ApplicationDiscovery>{
+export async function captureGuidedDiscovery(page:Page,approvedOrigin:string,documentStatus:number|null,reviewCandidates?:DiscoveryNameCandidate[]):Promise<ApplicationDiscovery>{
   const url=page.url();
   const destination=ensureAllowedNavigation(url,new URL(approvedOrigin));
   const fingerprint=hash(destination.href);
@@ -194,7 +216,7 @@ export async function captureGuidedDiscovery(page:Page,approvedOrigin:string,doc
     report.status="blocked";report.limitations.push("The document returned an HTTP error; no controls were learned.");return report;
   }
   try{
-    await inventoryPage(page,report,url);
+    await inventoryPage(page,report,url,reviewCandidates);
     if(documentStatus===null){
       report.status="partial";report.limitations.push("No matching document response was observed for this state.");
     }
@@ -257,13 +279,14 @@ export interface DiscoveryPageResult {
   discovery?: ApplicationDiscovery;
   saved: boolean;
   redirected: boolean;
+  nameReview?:DiscoveryNameReview;
   error?: "inspection-failed" | "persistence-failed";
 }
 
 /** Each requested page has a fresh isolated context. One failed page does
  * not prevent discovery of the remaining explicitly supplied pages.
  */
-export async function discoverApplicationPages(workspace:string,baseURL:string,additionalURLs:unknown,suppliedBrowser?:Browser):Promise<DiscoveryPageResult[]>{
+export async function discoverApplicationPages(workspace:string,baseURL:string,additionalURLs:unknown,suppliedBrowser?:Browser,reviewNames=false):Promise<DiscoveryPageResult[]>{
   const urls=discoveryPageURLs(baseURL,additionalURLs);
   const browser=suppliedBrowser??await chromium.launch();
   const results:DiscoveryPageResult[]=[];
@@ -271,14 +294,17 @@ export async function discoverApplicationPages(workspace:string,baseURL:string,a
     for(const [index,url] of urls.entries()){
       const row:DiscoveryPageResult={index,saved:false,redirected:false};
       results.push(row);
-      try{row.discovery=await discoverApplication(url,browser);}
+      const candidates:DiscoveryNameCandidate[]=[];
+      try{row.discovery=await discoverApplication(url,browser,reviewNames?candidates:undefined);}
       catch{row.error="inspection-failed";continue;}
       const report=row.discovery;
       row.redirected=report.requestedPageFingerprint!==report.pageFingerprint;
       // Do not silently replace the requested protected/canonical page with
       // an observation of the landing page. The tester can supply it separately.
       if(row.redirected||!["observed","partial"].includes(report.status))continue;
-      try{await saveApplicationDiscovery(workspace,report);row.saved=true;}
+      try{await saveApplicationDiscovery(workspace,report);row.saved=true;
+        if(reviewNames)row.nameReview=discoveryNameReview(report,candidates);
+      }
       catch{row.error="persistence-failed";}
     }
   }finally{if(!suppliedBrowser)await browser.close();}
