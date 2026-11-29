@@ -18,6 +18,8 @@ import { installBrowserRequestPolicy } from "./browser-request-policy.js";
 import { AmbiguousIntentError, discoverTarget, findLocatorAlternatives, findAssertionAlternatives, captureAssertionSearchIndex, captureElementSearchIndex, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import type { RunReport, TestAction, StepResult } from "./domain.js";
 import { makeControlObservation, resolvedIntentLocator, type ControlObservation } from "./control-memory.js";
+import { captureExecutionDiscovery, type ApplicationDiscovery } from "./application-discovery.js";
+import { makeExecutionTransition, type ExecutionTransition } from "./execution-transition-memory.js";
 
 export interface RunOptions {
   baseURL: string;
@@ -26,6 +28,7 @@ export interface RunOptions {
   timeoutMs?: number;
   /** Private, optional learning channel; not part of public run reports. */
   onVerifiedControl?: (observation: ControlObservation) => void;
+  onVerifiedTransition?: (observation: ExecutionTransition) => void;
   onAssertionSearchIndex?: (stepId: string, entries: AssertionSearchEntry[]) => void;
   onElementSearchIndex?: (stepId: string, entries: ElementSearchEntry[]) => void;
 }
@@ -126,6 +129,23 @@ export async function runTest(
     tracing = true;
     page = await context.newPage();
     report.status = "passed";
+    // Capture at most four eligible clicks per run. Only a matching main
+    // document response supplies the status; missing status is partial evidence.
+    let documentURL="",documentStatus:number|null=null,transitionAttempts=0;
+    if(options.onVerifiedTransition)page.on("response",response=>{
+      try{
+        if(response.request().isNavigationRequest()&&response.frame()===page?.mainFrame()){
+          documentURL=response.url();documentStatus=response.status();
+        }
+      }catch{/* Detached frame or document response; no observation. */}
+    });
+    const observedDocumentStatus=(url:string)=>{
+      try{
+        const a=new URL(url),b=new URL(documentURL);
+        a.hash="";b.hash="";
+        return a.href===b.href?documentStatus:null;
+      }catch{return null;}
+    };
     for (const step of definition.steps) {
       const result: StepResult = {
         id: step.id,
@@ -252,7 +272,32 @@ export async function runTest(
                 controlObservation = candidate;
             } catch { /* Learning must never change execution. */ }
           }
-          if (action.kind === "click") await target.click();
+          if (action.kind === "click") {
+            let before:ApplicationDiscovery|undefined,observedName:string|undefined;
+            if(options.onVerifiedTransition&&transitionAttempts<4){
+              try{
+                const canonical=action.target.by==="intent"&&result.resolution
+                  ?resolvedIntentLocator(action,result.resolution):action.target;
+                if(canonical?.by==="role"&&canonical.role==="button"&&canonical.name&&
+                   canonical.name.length<=80&&Object.keys(canonical).every(k=>["by","role","name"].includes(k))){
+                  transitionAttempts++;
+                  const exact=page.getByRole("button",{name:canonical.name,exact:true});
+                  if(await exact.count()===1&&await target.count()===1&&await target.and(exact).count()===1&&await target.isVisible()&&await target.isEnabled()){
+                    before=await captureExecutionDiscovery(page,base.origin,observedDocumentStatus(page.url()));
+                    observedName=canonical.name;
+                  }
+                }
+              }catch{/* Optional observation never changes the action. */}
+            }
+            await target.click();
+            if(before?.status==="observed"&&observedName){
+              try{
+                const after=await captureExecutionDiscovery(page,base.origin,observedDocumentStatus(page.url()));
+                const observation=makeExecutionTransition(before,after,base.origin,observedName);
+                if(observation)options.onVerifiedTransition?.(observation);
+              }catch{/* Optional observation never changes the verdict. */}
+            }
+          }
           else if (action.kind === "hover") await target.hover();
           else if (action.kind === "fill") await target.fill(action.value);
           else if (action.kind === "check") await target.check();
