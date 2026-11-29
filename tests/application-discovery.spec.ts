@@ -475,6 +475,9 @@ test("discovery memory benchmark seeds real observations and matches all three c
 });
 
 
+// The application runner owns tracing for its execution contexts.
+test.describe("execution learning",()=>{
+ test.use({trace:"off"});
 test("successful live intent execution teaches a reusable exact locator without learning expectations @sanity",async({browser})=>{
  const {runTest}=await import("../src/runner.js");
  const {recordVerifiedControls,getControlMemoryHints}=await import("../src/control-memory.js");
@@ -492,7 +495,7 @@ test("successful live intent execution teaches a reusable exact locator without 
  try{
   const observations:import("../src/control-memory.js").ControlObservation[]=[];
   const report=await runTest(definition,{baseURL:url,outputDir:join(root,"pass"),onVerifiedControl:o=>observations.push(o)},browser);
-  expect(report.status).toBe("passed");
+  expect(report.status,JSON.stringify({error:report.error,steps:report.steps.map(s=>({id:s.id,status:s.status,error:s.error}))})).toBe("passed");
   expect(observations.some(o=>o.operation==="click"&&o.role==="button")).toBe(true);
   const failed={...definition,steps:definition.steps.map((s,i)=>i===2?{...s,action:{...s.action,target:{by:"intent",value:"Missing confirmation"}}}:s)};
   const rejected:typeof observations=[];
@@ -509,4 +512,6 @@ test("successful live intent execution teaches a reusable exact locator without 
   expect(stored).not.toContain("Settings ready");
   expect(stored).not.toContain(url);
  }finally{await close(site);await rm(root,{recursive:true,force:true});}
+});
+
 });
