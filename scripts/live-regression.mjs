@@ -123,6 +123,13 @@ async function listen(server,port=0){await new Promise((resolve,reject)=>{server
 async function close(server){if(server?.listening)await new Promise(resolve=>server.close(resolve));}
 async function api(base,path,body){const response=await fetch(base+path,{method:body===undefined?"GET":"POST",...(body===undefined?{}:{headers:{"content-type":"application/json"},body:JSON.stringify(body)}),signal:AbortSignal.timeout(240000)});return {status:response.status,data:await response.json()};}
 export function redact(value){const key=process.env.GROQ_API_KEY?.trim();return JSON.stringify(value,(k,v)=>typeof v==="string"&&key?v.split(key).join("[REDACTED]"):v,2);}
+// Original capability cases have a separate identity oracle; extended cases
+// encode named-target requirements directly in their structural checks.
+export function classifyGeneration(staticChecks,identityAudit,requiresIdentityAudit=false){
+  return staticChecks?.passed===true&&(!requiresIdentityAudit||identityAudit?.passed===true)
+    ?"GEN-VALID":"GEN-FIDELITY-FAIL";
+}
+
 export async function main(){
   const args=process.argv.slice(2);
   const extended=args.includes("--capability-extended");
@@ -203,7 +210,7 @@ export async function main(){
         row.responseShape=responseShape(data.aiUsage,{external:c.mode!=="local"});
         if(c.mode==="local"){row.generatedSteps=data.definition?.steps??null;row.coverageIssues=data.definition?.instructionCoverage?.entries?.filter(e=>e.issue||!e.stepIds?.length).map(e=>({id:e.id,issue:e.issue,availability:e.availability,stepIds:e.stepIds}))??null;row.validationProblems=data.problems??null;await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");}
         if(status!==200||!data.definition){row.outcome=data.source==="inspection"?"UA":"GF";row.reason=c.mode==="local"?(data.error??"No definition"):"External generation failed; inspect privately in application";if(shouldStopProvider(data))stop=true;continue;}
-        if(generationOnly){row.staticChecks=capability?checkCapabilityDraft(data.definition,c.expected,url):generationChecks(data.definition,c.expected);if(capability)row.identityAudit=auditCapabilityIdentity(c.id,data.definition);row.outcome=row.staticChecks&&!row.staticChecks.passed?"GEN-FIDELITY-FAIL":"GEN-VALID";row.reason="Schema accepted; runtime behaviour not evaluated";continue;}
+        if(generationOnly){row.staticChecks=capability?checkCapabilityDraft(data.definition,c.expected,url):generationChecks(data.definition,c.expected);if(capability&&!extended)row.identityAudit=auditCapabilityIdentity(c.id,data.definition);row.outcome=classifyGeneration(row.staticChecks,row.identityAudit,capability&&!extended);row.reason=row.outcome==="GEN-VALID"?"Generation checks passed; runtime behaviour not evaluated":"Schema accepted but generation fidelity checks failed; runtime behaviour not evaluated";continue;}
         if(c.mode!=="local"){row.reason="Generated; external execution requires reviewed draft and independent oracle";continue;}
         if(data.diagnostics?.blockingCredentialSteps?.length||!safeLocalPlan(data.definition,url)){row.outcome="SR";row.reason="Unsafe or unsupported automated execution plan";continue;}
         try{assertInstructionCoverageReviewed(data.definition);}catch{row.outcome="SR";row.reason="Unresolved instruction coverage; no automatic acknowledgement";continue;}
