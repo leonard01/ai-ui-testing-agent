@@ -337,3 +337,45 @@ test("discovery memory supplies relevant historical state hints to review-only g
   expect(warm.definition.steps.at(-1).action.provenance).toBe("requirements");
  }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
 });
+
+test("automatic name candidates are transient and bulk approval saves only selected labels @sanity",async({browser,page})=>{
+ const workspace=await mkdtemp(join(tmpdir(),"discovery-bulk-review-"));
+ const site=createServer((_req,res)=>{
+  res.writeHead(200,{"Content-Type":"text/html"});
+  res.end('<h1>Welcome</h1><button>Open details</button><button>Cancel</button><button>Repeat</button><button>Repeat</button><button disabled>Disabled</button><label>Password<input type="password" value="PRIVATE_PASSWORD"></label><input value="PRIVATE_VALUE" aria-label="Email address">');
+ });
+ const base=(await listen(site))+"/";
+ let calls=0;
+ const review=await createReviewServer(workspace,browser,async()=>{calls++;throw Error("No model expected");});
+ const api=await listen(review);
+ const post=async(path:string,body:unknown)=>page.request.post(api+path,{data:body});
+ try{
+  await page.goto(api);
+  await page.locator("#base-url").fill(base);
+  await page.getByRole("checkbox",{name:"Offer control names for review"}).check();
+  await page.getByRole("button",{name:"Discover application",exact:true}).click();
+  const panel=page.locator("#discovery-bulk-review");
+  await expect(panel).toBeVisible({timeout:20000});
+  await expect(panel).not.toContainText("PRIVATE_");
+  await expect(page.locator("#discovery-candidate-list")).not.toContainText(/Password|Repeat|Disabled/);
+  await expect(panel.getByRole("checkbox",{name:"button · Open details"})).not.toBeChecked();
+  const knowledge=async()=>await (await post("/api/discovery-knowledge",{baseURL:base})).json();
+  const cold=await knowledge();
+  expect(cold.states[0].approvedNames).toEqual([]);
+  const state=cold.states[0];
+  const open=state.controls.find((c:any)=>c.kind==="button"&&!c.disabled);
+  const invalid=await post("/api/discovery-knowledge/names",{baseURL:base,stateId:state.id,stateFingerprint:state.stateFingerprint,confirmed:true,edits:[{controlIndex:open.index,name:"Open details"},{controlIndex:199,name:"Wrong"}]});
+  expect(invalid.status()).toBe(422);
+  expect((await knowledge()).states[0].approvedNames).toEqual([]);
+  await page.getByRole("button",{name:"Select all candidates"}).click();
+  await expect(panel.getByRole("checkbox",{name:"button · Cancel"})).toBeChecked();
+  await page.getByRole("button",{name:"Deselect all"}).click();
+  await panel.getByRole("checkbox",{name:"button · Open details"}).check();
+  await panel.getByRole("checkbox",{name:"heading · Welcome"}).check();
+  await page.getByRole("button",{name:"Approve selected names"}).click();
+  await expect(panel).toBeHidden();
+  const warm=await knowledge();
+  expect(warm.states[0].approvedNames.map((n:any)=>n.name).sort()).toEqual(["Open details","Welcome"]);
+  expect(calls).toBe(0);
+ }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
+});
