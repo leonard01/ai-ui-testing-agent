@@ -58,6 +58,25 @@ Next: run the extended generation-only suite (14 keyboard cases and eight widget
 
 ### Seeded external benchmark v1
 
-Commit `ff543f6`; [CI 46258363657](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46258363657) passed. [Live run 46258363651](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46258363651) triggered with seed 42, 16 cases (two per site), memory disabled, same model settings as above. Results pending at time of this entry. The eight-site corpus, exact seed, commit and oracle revision form a reproducible baseline for future memory evaluation. Do not silently change that corpus or compare a later oracle revision as though it were identical.
+Commit `ff543f6`; [CI 46258363657](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46258363657) passed. [Live run 46258363651](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46258363651) triggered with seed 42, 16 cases (two per site), memory disabled, same model settings as above. Completed: 6/16 passed static fidelity, 8/16 produced schema-valid drafts failing fidelity, and 2/16 failed generation. First-attempt schema acceptance 12/16; final schema acceptance 14/16. The eight-site corpus, exact seed, commit and oracle revision form a reproducible baseline for future memory evaluation. Do not silently change that corpus or compare a later oracle revision as though it were identical.
 
 The reserve site preflight adds candidates separately; they are not included in v1. An expanded corpus must receive a new version after preflight and independent expectations. Do not run extra live calls just to diagnose an inaccessible website. Defer broad locator repair pending memory work; remaining observed shortcomings in later-state assertion grounding and requirement preservation should become explicit cold/warm comparison cases. Do not interpret model schema acceptance as execution readiness or memory benefit.
+
+#### Seed 42 v1 evidence and follow-up
+
+| Site | Case IDs | Fidelity |
+|---|---|---:|
+| TodoMVC | WR-007, WR-016 | 1/2 |
+| SauceDemo | WR-005, WR-012 | 1/2 |
+| The Internet | WR-008, WR-010 | 2/2 |
+| Selenium Web Form | WR-006, WR-011 | 0/2 |
+| Automation Exercise | WR-001, WR-014 | 0/2 |
+| Practice Test Automation | WR-004, WR-013 | 2/2 |
+| DemoQA | WR-003, WR-015 | 0/2 |
+| jQuery UI | WR-002, WR-009 | 0/2 |
+
+Outstanding evidence: WR-005 and WR-009 exhausted schema validation attempts (invalid target discriminator and unsupported role respectively); WR-001/014 failed search control identity; WR-006/011 omitted explicit result subject in visibility assertion; WR-003/015 used anonymous status text assertions in place of visible output text; WR-002 failed accordion identity and assertion expectations. WR-016 placed its first task visibility assertion before the second task was added, rather than asserting both at the end. Keep the v1 strict ordered verdict, but distinguish this order discrepancy from missing actions. A future oracle revision may evaluate independent assertion commutation separately; do not retroactively upgrade v1 results. These are generation-only observations, not runtime failure counts.
+
+The 37/40 controlled capability result and 6/16 external randomized result are descriptive only; their case complexity, coverage, and oracles differ. The controlled suite is not a matched experimental control. For memory evaluation, preserve a memory-off reference and compare matched cases with the same corpus version, seed, model, prompt configuration and oracle. Record memory-off, enabled-but-empty, and verified-memory-populated states separately. Only independently observed or human-approved site facts may seed the populated condition, not inferred model output or the oracle answers. Record exact memory provenance and isolation; prevent cross-site leakage and prevent memory from overriding explicit instructions. Evaluate fidelity, schema acceptance, retries, token usage and failure categories; report coverage limits and repeat runs when quota permits. Generation-only comparisons must not execute generated tests or imply a verified browser outcome.
+
+Reserve preflight run 46259533388 was cancelled by an unrelated documentation push. Move concurrency to the eligible inspection job so skipped runs do not cancel active inspection work; retry the no-model preflight. No new inference needed for this retry.
