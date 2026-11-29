@@ -98,6 +98,24 @@ test("approved browser execution learns unique controls and generation honors me
   await post("/api/learning/approve",{runId:repeat.id,stepIds:["save","verify"]});
   // Generation is not evidence: the count must remain unchanged.
   expect((await getControlMemoryHints(workspace,siteURL,"Click Save record.")).map(x=>JSON.parse(x))[0].successfulRuns).toBe(1);
+  // The earlier navigation has no retained locator, but its execution context
+  // is part of both approved observations. A false positive here must suppress both.
+  await post("/api/learning/quarantine",{runId:passing.id,stepId:"open"});
+  await post("/api/learning/quarantine",{runId:passing.id,stepId:"open"});
+  const quarantined=await (await fetch(api+"/api/runs/"+passing.id)).json();
+  expect(quarantined.learningCandidates).toEqual(expect.arrayContaining([
+   expect.objectContaining({stepId:"save",status:"quarantined"}),
+   expect.objectContaining({stepId:"verify",status:"quarantined"})
+  ]));
+  expect(quarantined.learningQuarantine).toEqual(expect.arrayContaining([
+   {stepId:"open",quarantined:true},{stepId:"save",quarantined:true}
+  ]));
+  await post("/api/learning/approve",{runId:passing.id,stepIds:["save"]},409);
+  expect(await getControlMemoryHints(workspace,siteURL,"Click Save record. Verify Save result.")).toEqual([]);
+  expect((await getControlMemoryHints(workspace,siteURL,"Click Archive record.")).length).toBe(1);
+  const afterQuarantine=await generate(true);
+  expect(afterQuarantine.controlMemoryHintCount).toBe(0);
+  expect(prompts.at(-1)).not.toContain("HISTORICAL CONTROL LOCATORS");
  }finally{
   await close(server);await close(site);await rm(workspace,{recursive:true,force:true});
  }

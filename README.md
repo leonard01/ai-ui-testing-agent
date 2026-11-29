@@ -34,6 +34,8 @@ Our upcoming architecture is **discovery → persistent application knowledge �
 
 Next priorities: review the live comparison; expand representative workflows and independently acquired external-site memory; improve continuous learning and meaningful low-friction failure recovery. Model-provider expansion and further isolated prompt tuning remain secondary to application understanding. See the [v0.4 roadmap](ROADMAP.md#v04--application-discovery-and-intelligence) for the sequence and acceptance criteria.
 
+**Controlled execution learning (development branch, validation pending):** new execution-derived control and transition evidence is retained only after explicit Results-page approval, including eligible passed steps in failed runs. Candidates distinguish known, new, stale and conflicting knowledge. Approval provenance records the source run and preceding-step fingerprints. A tester can flag an incorrect passed interaction to quarantine approved evidence originating from that step and later steps in the same run; generation excludes those records. This is conservative execution-context invalidation, not a complete cross-run dependency graph. Legacy memory without approval provenance requires a separate migration policy. These changes are not yet released or independently regression-validated.
+
 ## Current functionality — implemented on `main`
 
 | Capability | What you can do now |

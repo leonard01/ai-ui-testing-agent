@@ -430,7 +430,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         </div>
         <div id="site-memory-description" class="site-memory-description" hidden>
           <p><strong>Experimental site-specific knowledge.</strong> When enabled, the agent can use generic prerequisites learned from previous passing tests on the same website. For example, a successful login-before-shopping test may prompt it to suggest login when generating another shopping test.</p>
-          <p>Memory stores limited successful-run evidence and fingerprints of simple verified controls. It does not retain raw credentials, form values or complete DOM snapshots. Discovery observations are separate from generation memory for now. Suggestions are advisory and still require your approval.</p>
+          <p>Use Site Memory controls retrieval during generation. New execution evidence is temporary until explicitly retained in Test Results; only individually passed interactions with sufficient evidence qualify. Already learned evidence needs no repeat approval. You can quarantine an incorrect passed interaction and later knowledge from its source run. Locator fingerprints are retained without raw form values or credentials.</p>
           <button type="button" id="check-application-memory" class="secondary">Check known prerequisites</button>
           <p id="application-memory-status" class="muted" role="status"></p>
         </div>
