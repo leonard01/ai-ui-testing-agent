@@ -33,6 +33,42 @@ export function safeLocalPlan(definition,base) {
   });
 }
 
+// Independent hand-authored controls: never use model output to define expected behavior.
+export function localControlCases(base) {
+  const step=(kind,fields={})=>({kind,...fields});
+  const role=(role,name)=>({by:"role",role,...(name?{name}:{})});
+  const text=value=>({by:"text",value});
+  const nav=step("navigate",{url:base});
+  const fill=step("fill",{target:{by:"label",value:"Task"},value:"Alpha"});
+  const add=step("click",{target:role("button","Add")});
+  const visible=step("assert-visible",{target:text("Alpha"),provenance:"requirements"});
+  const status=(expected,match="exact")=>step("assert-text",{target:role("status"),expected,match,provenance:"requirements"});
+  const cases=[
+    ["F02-valid",[nav,fill,add,visible],null,["Alpha"]],
+    ["F02-wrong-name",[nav,fill,step("click",{target:role("button","Ad")}),visible],2,[]],
+    ["F02-wrong-role",[nav,fill,step("click",{target:role("textbox","Add")}),visible],2,[]],
+    ["F02-wrong-intent",[nav,fill,step("click",{target:{by:"intent",role:"button",value:"ADD"}}),visible],2,[]],
+    ["F03-placeholder",[nav,step("fill",{target:{by:"placeholder",value:"Task"},value:"Alpha"}),add,visible],1,[]],
+    ["F03-missing-label",[nav,step("fill",{target:{by:"label",value:"Nonexistent field"},value:"Alpha"}),add,visible],1,[]],
+    ["F04-exact-short",[nav,status("0 tasks")],1,[]],
+    ["F04-contains",[nav,status("0 tasks","contains")],null,[]],
+    ["F04-exact-full",[nav,status("0 tasks, 0 completed")],null,[]],
+  ];
+  return cases.map(([id,actions,failAt,names])=>({id,failAt,names,definition:{schemaVersion:1,id,title:id,version:1,steps:actions.map((action,i)=>({id:"step"+(i+1),description:action.kind,action}))}}));
+}
+export function classifyControl(c,report,states) {
+  if(!states.length)return {outcome:"IE",reason:"No independent fixture state"};
+  const expectedState=states.every(s=>Array.isArray(s.names)&&Array.isArray(s.done))&&JSON.stringify(states.at(-1).names)===JSON.stringify(c.names)&&states.every(s=>s.done.length===0);
+  // A failed negative must not briefly create an unintended task and then remove it.
+  const noUnexpectedState=states.every(s=>s.names.every(n=>c.names.includes(n))&&s.names.length<=c.names.length);
+  const steps=report.steps??[];
+  const correctLength=steps.length===c.definition.steps.length;
+  const correctVerdict=c.failAt===null?report.status==="passed"&&steps.every(s=>s.status==="passed"):
+    report.status!=="passed"&&steps.slice(0,c.failAt).every(s=>s.status==="passed")&&
+    steps[c.failAt]?.status===(c.id==="F04-exact-short"?"assertion-failed":"execution-error")&&steps.slice(c.failAt+1).every(s=>s.status==="skipped");
+  return {outcome:expectedState&&noUnexpectedState&&correctLength&&correctVerdict?"CONTROL-PASS":"CONTROL-FAIL",states,runnerStatus:report.status};
+}
+
 export function shouldStopProvider(data) {
   return [401,403,429].includes(data.providerStatus)||["rate-limit","authentication","quota"].includes(data.category);
 }
@@ -43,9 +79,11 @@ export function redact(value){const key=process.env.GROQ_API_KEY?.trim();return 
 export async function main(){
   const args=process.argv.slice(2);
   if(args.includes("--list")){console.table(catalogue.cases.map(({id,title,mode})=>({id,title,mode})));return;}
-  if(!args.includes("--live"))throw Error("Explicit --live required; use --list to inspect catalogue");
-  if(existsSync(".env"))loadEnvFile(".env");
-  if(!process.env.GROQ_API_KEY?.trim())throw Error("Configure GROQ_API_KEY in local .env; never paste it into reports");
+  const controls=args.includes("--controls");
+  if(controls&&args.includes("--live"))throw Error("Choose --controls or --live, not both");
+  if(!controls&&!args.includes("--live"))throw Error("Explicit --live or --controls required; use --list to inspect catalogue");
+  if(!controls&&existsSync(".env"))loadEnvFile(".env");
+  if(!controls&&!process.env.GROQ_API_KEY?.trim())throw Error("Configure GROQ_API_KEY in local .env; never paste it into reports");
   const ids=args.find(a=>a.startsWith("--cases="))?.slice(8).split(",");
   const limit=Number(args.find(a=>a.startsWith("--limit="))?.slice(8)??4);
   const interval=Number(args.find(a=>a.startsWith("--interval-ms="))?.slice(14)??60000);
@@ -73,6 +111,15 @@ export async function main(){
     const {createReviewServer}=await import("../dist/review-server.js");
     const {runTest}=await import("../dist/runner.js");
     const {assertInstructionCoverageReviewed}=await import("../dist/requirement-preservation.js");
+    if(controls){
+      summary.mode="deterministic-controls";
+      for(const c of localControlCases(local)){
+        states.length=0;
+        const report=await runTest(c.definition,{baseURL:local,outputDir:join(output,c.id),timeoutMs:2000});
+        const row={id:c.id,...classifyControl(c,report,states.slice())};summary.rows.push(row);await persist();console.log(c.id,row.outcome);
+      }
+      console.log("Evidence:",output);if(summary.rows.some(r=>r.outcome!=="CONTROL-PASS"))process.exitCode=1;return;
+    }
     review=await createReviewServer(join(output,"workspace"));
     const base=await listen(review);
     let stop=false;
