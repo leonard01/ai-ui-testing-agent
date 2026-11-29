@@ -66,6 +66,17 @@ test("failure evidence maps failing step to the original structured action",()=>
 });
 test("response shape reports misplaced step properties without copying raw payload",()=>{
  const rows=responseShape({responseDiagnostics:[{call:1,raw:JSON.stringify({steps:[{id:"s1",action:{},requirementNotes:[{id:"R1"}]}]}),providerError:"not exported"}]});
- assert.deepEqual(rows[0].stepKeys,[{step:1,keys:["id","action","requirementNotes"]}]);
+ assert.deepEqual(rows[0].stepKeys.map(({step,keys})=>({step,keys})),[{step:1,keys:["id","action","requirementNotes"]}]);
  assert.equal(rows[0].raw,undefined);assert.equal(rows[0].providerError,undefined);
+});
+
+test("external response diagnostics expose schema shapes but not arbitrary values or keys",()=>{
+ const privateText="PRIVATE_EXTERNAL_TEXT";
+ const rows=responseShape({responseDiagnostics:[{call:1,mode:"json",raw:JSON.stringify({steps:[{action:{kind:"click",target:{by:"role",role:"button",name:privateText},within:{role:"listitem",text:privateText},[privateText]:true}}]}),validation:"steps[0].action: unrecognized_keys (within, "+privateText+")",repairs:[privateText],providerError:privateText}]},{external:true});
+ const row=rows[0],step=row.stepKeys[0];
+ assert.equal(row.validation,"steps[0].action: unrecognized_keys (within, [other])");
+ assert.equal(step.targetBy,"role");
+ assert.deepEqual(step.actionScope,{type:"object",keys:["role","text"],role:"listitem",textType:"string"});
+ assert.equal(row.repairCount,1);
+ assert.ok(!JSON.stringify(rows).includes(privateText));
 });
