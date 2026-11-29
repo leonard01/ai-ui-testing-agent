@@ -423,3 +423,43 @@ test("opt-in guided recorder proposes one click and requires explicit confirmati
   await expect(page.locator("#guided-discovery-status")).toContainText("Guided browser closed");
  }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
 });
+
+test("discovery memory benchmark seeds real observations and matches all three conditions without live inference @sanity",async({browser})=>{
+ test.setTimeout(120000);
+ const root=await mkdtemp(join(tmpdir(),"discovery-benchmark-offline-"));
+ // @ts-expect-error The benchmark is a Node ESM developer script, not production TypeScript.
+ const {runDiscoveryMemoryBenchmark,pairedSchedule}=await import("../scripts/discovery-memory-benchmark.mjs");
+ // @ts-expect-error The frozen oracle is a Node ESM developer script.
+ const {discoveryBenchmarkCases}=await import("../scripts/discovery-benchmark-cases.mjs");
+ const schedule=pairedSchedule(discoveryBenchmarkCases);
+ let calls=0;
+ try{
+  const summary=await runDiscoveryMemoryBenchmark({output:join(root,"run"),browser,intervalMs:0,
+   provider:async(request:{prompt:string;system:string})=>{
+    const row=schedule[calls++];
+    expect(row).toBeDefined();
+    const scenario=discoveryBenchmarkCases.find((c:any)=>c.id===row.caseId);
+    const base=request.system.match(/http:\/\/127\.0\.0\.1:\d+\/(?:orders|account|catalogue)(?=")/)?.[0];
+    expect(base?.endsWith(scenario.entry)).toBe(true);
+    expect(request.prompt.includes("HISTORICAL APPLICATION DISCOVERY")).toBe(row.condition==="populated");
+    if(row.caseId==="DM01"&&row.condition==="populated")expect(request.prompt).toContain('"precedingControls":["Open order","Review delivery"]');
+    // Inject a fixed schema-valid draft only to exercise the harness. This
+    // does not evaluate the quality of a live model or seed any knowledge.
+    return JSON.stringify({schemaVersion:1,id:"benchmark-mock",title:"Synthetic draft",version:1,steps:[
+     {id:"open",description:"Open",action:{kind:"navigate",url:base},requirementIds:[]},
+     ...scenario.expected.map((e:any,i:number)=>({id:"step-"+(i+1),description:e.kind+" "+e.name,
+      action:{kind:e.kind,target:{by:"intent",value:e.name},...(e.kind.startsWith("assert-")?{provenance:"requirements"}:{}),...("value" in e?{value:e.value}:{})},requirementIds:[]}))
+    ]});
+   }});
+  expect(summary.memorySeed.states).toBe(9);
+  expect(summary.memorySeed.relationships).toBe(6);
+  expect(summary.providerOperations).toBe(18);
+  expect(calls).toBe(18);
+  expect(summary.complete).toBe(true);
+  expect(summary.comparison.matchedTriplets).toBe(6);
+  expect(summary.rows.every((r:any)=>r.outcome==="GEN-VALID")).toBe(true);
+  expect(summary.rows.filter((r:any)=>r.condition!=="populated").every((r:any)=>r.discoveryHintCount===0)).toBe(true);
+  expect(summary.rows.filter((r:any)=>r.condition==="populated").every((r:any)=>r.discoveryHintCount>0)).toBe(true);
+  expect(summary.rows.every((r:any)=>r.totalTokens===null)).toBe(true);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
