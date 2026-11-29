@@ -69,6 +69,28 @@ export function classifyControl(c,report,states) {
   return {outcome:expectedState&&noUnexpectedState&&correctLength&&correctVerdict?"CONTROL-PASS":"CONTROL-FAIL",states,runnerStatus:report.status};
 }
 
+// Synthetic local cases only: omit raw provider HTTP bodies, prompts and snapshots.
+export function failureDetails(definition,report) {
+  const index=(report.steps??[]).findIndex(s=>s.status!=="passed"&&s.status!=="skipped");
+  if(index<0)return {runnerError:report.error??null};
+  const step=report.steps[index];
+  return {stepNumber:index+1,stepId:step.id,description:step.description,
+    action:definition.steps.find(s=>s.id===step.id)?.action??null,
+    status:step.status,error:step.error??null,expected:step.expected??null,observed:step.observed??null,
+    locatorAlternatives:step.locatorAlternatives??null,assertionAlternatives:step.assertionAlternatives??null,
+    ambiguity:step.ambiguity??null,blockedClick:step.blockedClick??null,
+    elementSearchAvailable:step.elementSearchAvailable??false};
+}
+export function responseShape(usage) {
+  return (usage?.responseDiagnostics??[]).map(r=>{
+    let parsed;try{parsed=JSON.parse(r.repairedJSON??r.raw??"");}catch{}
+    return {call:r.call,mode:r.mode,validation:r.validation,accepted:r.accepted,
+      finishReason:r.finishReason,repairs:r.repairs,
+      rootKeys:parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?Object.keys(parsed):[],
+      stepKeys:Array.isArray(parsed?.steps)?parsed.steps.map((s,i)=>({step:i+1,keys:s&&typeof s==="object"?Object.keys(s):[]})):[]};
+  });
+}
+
 export function shouldStopProvider(data) {
   return [401,403,429].includes(data.providerStatus)||["rate-limit","authentication","quota"].includes(data.category);
 }
@@ -93,7 +115,7 @@ export async function main(){
   const output=join("regression-history","live-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomUUID().slice(0,8));
   await mkdir(output,{recursive:true});
   let sha="unknown";try{sha=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();}catch{}
-  const summary={sha,model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:false,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
+  const summary={sha,mode:controls?"deterministic-controls":"live",responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:false,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
   const persist=()=>writeFile(join(output,"summary.json"),redact(summary)+"\n");
   const states=[];
   const html=await readFile(new URL("../demo/index.html",import.meta.url),"utf8");
@@ -138,14 +160,14 @@ export async function main(){
         row.usage=data.aiUsage?.summary??null;row.category=data.category??null;row.firstAttemptAccepted=data.generationAttempts===1&&status===200;row.providerCalls=data.aiUsage?.modelCalls??null;
         // Local-only evidence. External pages can contain arbitrary sensitive text:
         // retain summary metadata, not raw page/model payloads for external cases.
-        if(c.mode==="local")await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");
+        if(c.mode==="local"){row.responseShape=responseShape(data.aiUsage);row.generatedSteps=data.definition?.steps??null;row.validationProblems=data.problems??null;await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");}
         if(status!==200||!data.definition){row.outcome=data.source==="inspection"?"UA":"GF";row.reason=c.mode==="local"?(data.error??"No definition"):"External generation failed; inspect privately in application";if(shouldStopProvider(data))stop=true;continue;}
         if(c.mode!=="local"){row.reason="Generated; external execution requires reviewed draft and independent oracle";continue;}
         if(data.diagnostics?.blockingCredentialSteps?.length||!safeLocalPlan(data.definition,url)){row.outcome="SR";row.reason="Unsafe or unsupported automated execution plan";continue;}
         try{assertInstructionCoverageReviewed(data.definition);}catch{row.outcome="SR";row.reason="Unresolved instruction coverage; no automatic acknowledgement";continue;}
         states.length=0;
         const report=await runTest(data.definition,{baseURL:url,outputDir:join(output,c.id),timeoutMs:5000});
-        Object.assign(row,classifyLocal(c.id,data.definition,report,states.slice()));row.runnerStatus=report.status;
+        Object.assign(row,classifyLocal(c.id,data.definition,report,states.slice()));row.runnerStatus=report.status;if(report.status!=="passed")row.failure=failureDetails(data.definition,report);
       }catch(error){row.outcome="IE";row.reason=c.mode==="local"?String(error?.message??error):"External operation failed; inspect privately";stop=true;}
       finally{row.finishedAt=new Date().toISOString();await persist();console.log(c.id,row.outcome,row.reason??"");}
     }
