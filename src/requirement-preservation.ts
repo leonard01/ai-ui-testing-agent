@@ -30,7 +30,7 @@ const proposalSchema = z.object({
 export function decodeEmbeddedCoverage(candidate: Record<string, unknown>, instructions: string) {
   const {coverage, requirementNotes, ...definition} = candidate;
   if (!Array.isArray(definition.steps)) return {candidate: definition, proposal: coverage};
-  const embedded = definition.steps.some(step => step && typeof step === "object" && "requirementIds" in step)
+  const embedded = definition.steps.some(step => step && typeof step === "object" && ("requirementIds" in step || "requirementNotes" in step))
     || requirementNotes !== undefined;
   if (!embedded) return {candidate: definition, proposal: coverage};
   const source = sourceRequirements(instructions);
@@ -38,9 +38,13 @@ export function decodeEmbeddedCoverage(candidate: Record<string, unknown>, instr
   const links = new Map<string, string[]>();
   const problems: string[] = [];
   const prerequisites: string[] = [];
+  const noteSources: unknown[] = requirementNotes === undefined ? [] : [requirementNotes];
   const steps = definition.steps.map(step => {
     if (!step || typeof step !== "object" || Array.isArray(step)) return step;
-    const {requirementIds, memoryPrerequisite, ...actionStep} = step as Record<string, unknown>;
+    const {requirementIds, memoryPrerequisite, requirementNotes: stepNotes, ...actionStep} = step as Record<string, unknown>;
+    // The model sometimes nests coverage metadata on a step. Recover only this
+    // known non-executable property; all other extra properties remain strict.
+    if (stepNotes !== undefined) noteSources.push(stepNotes);
     if (!Array.isArray(requirementIds) || requirementIds.some(id => typeof id !== "string")) {
       problems.push("Missing or invalid step requirement IDs.");
     } else if (typeof actionStep.id === "string") {
@@ -56,7 +60,8 @@ export function decodeEmbeddedCoverage(candidate: Record<string, unknown>, instr
   });
   const notesSchema = z.array(z.object({id:z.string(), issue:z.string().max(1000).optional(),
     availability:z.enum(["identified","later-state","selector-uncertain","functional-mismatch","uncertain"]).optional()}).strict()).max(40);
-  const notes = notesSchema.safeParse(requirementNotes ?? []);
+  const notes = notesSchema.safeParse(noteSources.flatMap(value => Array.isArray(value) ? value : [value]));
+  if (noteSources.some(value => !Array.isArray(value))) problems.push("Invalid requirement notes container.");
   const noteMap = new Map<string, {issue?:string; availability?: "identified"|"later-state"|"selector-uncertain"|"functional-mismatch"|"uncertain"}>();
   if (!notes.success) problems.push("Invalid requirement notes.");
   else for (const note of notes.data) {
