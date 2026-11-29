@@ -50,7 +50,11 @@ jobs:
             echo "::error::Configure the LIVE_REGRESSION_GROQ_API_KEY environment secret first."
             exit 1
           fi
-          npm run test:live -- --live --cases=F01,F02,F03,F04 --limit=4
+          # Keep raw process output off public logs; the next step emits only the collated report.
+          if ! npm run test:live -- --live --cases=F01,F02,F03,F04 --limit=4 > /tmp/live-regression-private.log 2>&1; then
+            echo "Live evaluation incomplete or failed; inspect the collated report in the next step."
+            exit 1
+          fi
       - name: Publish synthetic case diagnostics
         if: ${{ always() }}
         shell: bash
@@ -70,7 +74,7 @@ jobs:
             const {generatedSteps,failure,reason,...rest}=row;
             return {...rest,reasonCode:row.category??row.outcome,
               generatedActions:generatedSteps?.map(s=>({id:s.id,kind:s.action?.kind,locatorStrategy:s.action?.target?.by,role:s.action?.target?.role,locator:s.action?.target?.value??s.action?.target?.name,expected:s.action?.expected,comparison:s.action?.match,key:s.action?.key})),
-              failure:failure?{stepNumber:failure.stepNumber,status:failure.status,actionKind:failure.action?.kind,locatorStrategy:failure.action?.target?.by,locator:failure.action?.target?.value??failure.action?.target?.name,elementSearchAvailable:failure.elementSearchAvailable}:null,
+              failure:failure?{stepNumber:failure.stepNumber,status:failure.status,actionKind:failure.action?.kind,locatorStrategy:failure.action?.target?.by,locator:failure.action?.target?.value??failure.action?.target?.name,elementSearchAvailable:failure.elementSearchAvailable,error:failure.error,locatorAlternatives:failure.locatorAlternatives,assertionAlternatives:failure.assertionAlternatives}:null,
               responseShape:row.responseShape?.map(({validation,...shape})=>shape),
               validationProblems:undefined};
           })}));
