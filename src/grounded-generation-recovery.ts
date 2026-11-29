@@ -27,6 +27,43 @@ export function recoverGroundedGeneration(value: unknown, requirements: string, 
     repairs.push("grounded-link-text:steps["+index+"].action.target");
     return {...step, action:{...action,target:{by:"text",value:name}}};
   });
+  // Repair only a single, explicit verification clause and single assertion
+  // when no intermediate navigation could invalidate initial-page grounding.
+  const verificationClauses=clauses.filter(c=>/^(?:Verify|Assert|Check that|Confirm that)\b/i.test(c));
+  const assertionIndices=steps.flatMap((step:unknown,i:number)=>
+    record(step)&&record(step.action)&&typeof step.action.kind==="string"&&step.action.kind.startsWith("assert-")?[i]:[]);
+  const navigationCount=steps.filter((step:unknown)=>record(step)&&record(step.action)&&step.action.kind==="navigate").length;
+  if(verificationClauses.length===1&&assertionIndices.length===1&&navigationCount===1){
+    const index=assertionIndices[0];
+    const step=steps[index];
+    if(record(step)&&record(step.action)){
+      const action=step.action;
+      const target=action.target;
+      // A role without any name, scope or position does not specify the
+      // requested subject. Do not replace explicit targets or constraints.
+      if(record(target)&&target.by==="role"&&target.role==="status"&&Object.keys(target).length===2){
+        const clause=verificationClauses[0];
+        const equality=/^Verify the text of ([^.\r\n]+) equals ([^.\r\n]+)\.?$/.exec(clause);
+        const visibility=/^Verify (?:that )?([^.\r\n]+) is visible\.?$/.exec(clause);
+        if(equality&&action.kind==="assert-text"&&action.expected===equality[2]&&
+          (action.match===undefined||action.match==="exact")&&!Object.hasOwn(action,"scope")){
+          const name=equality[1];
+          const matches=snapshot.controls.filter(c=>c.kind==="status"&&c.name===name);
+          if(matches.length===1&&!matches[0].hidden){
+            repairs.push("explicit-status-subject:steps["+index+"].action.target");
+            steps[index]={...step,action:{...action,target:{by:"role",role:"status",name}}};
+          }
+        }else if(visibility&&action.kind==="assert-visible"){
+          const name=visibility[1];
+          // Do not assume visible text and a named control are interchangeable.
+          if(snapshot.sampleText.includes(name)&&!snapshot.controls.some(c=>c.name===name||c.visibleText===name)){
+            repairs.push("explicit-visible-text-subject:steps["+index+"].action.target");
+            steps[index]={...step,action:{...action,target:{by:"text",value:name}}};
+          }
+        }
+      }
+    }
+  }
   // A narrowly defined one-assertion request explicitly supplies both the
   // target text and substring. Do not infer an expected value from the DOM.
   // Reject compound or dynamic requests rather than changing their meaning.
