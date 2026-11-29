@@ -2,6 +2,7 @@ import {randomGenerationCases,generationChecks} from "./random-generation-cases.
 import {createServer} from "node:http";
 import {createCapabilityServer} from "./capability-site.mjs";
 import {capabilityCases,checkCapabilityDraft,auditCapabilityIdentity} from "./capability-generation-cases.mjs";
+import {extendedCapabilityCases} from "./extended-capability-generation-cases.mjs";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
 import {loadEnvFile} from "node:process";
@@ -124,11 +125,13 @@ async function api(base,path,body){const response=await fetch(base+path,{method:
 export function redact(value){const key=process.env.GROQ_API_KEY?.trim();return JSON.stringify(value,(k,v)=>typeof v==="string"&&key?v.split(key).join("[REDACTED]"):v,2);}
 export async function main(){
   const args=process.argv.slice(2);
-  const capability=args.includes("--capability");
+  const extended=args.includes("--capability-extended");
+  const capability=args.includes("--capability")||extended;
   const focused=args.includes("--focused");
-  if(focused&&!capability)throw Error("--focused requires --capability");
+  if(focused&&(!capability||extended))throw Error("--focused requires the original --capability profile");
+  if(extended&&args.includes("--capability"))throw Error("Choose one capability profile");
   const moduleByCase={C01:"locator",C02:"form",C03:"locator",C04:"locator",C05:"form",C06:"form",C07:"form",C08:"form",C09:"scope",C10:"scope",C11:"scope",C12:"scope",C13:"ambiguity",C14:"dynamic",C15:"assertion",C16:"ambiguity",C17:"navigation",C18:"workflow"};
-  const available=capability?capabilityCases:catalogue.cases;
+  const available=extended?extendedCapabilityCases:capability?capabilityCases:catalogue.cases;
   if(args.includes("--list")){console.table(available.map(({id,title,mode})=>({id,title,mode})));return;}
   const controls=args.includes("--controls");
   if(controls&&args.includes("--live"))throw Error("Choose --controls or --live, not both");
@@ -149,7 +152,7 @@ export async function main(){
   const output=join("regression-history","live-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomUUID().slice(0,8));
   await mkdir(output,{recursive:true});
   let sha="unknown";try{sha=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();}catch{}
-  const summary={sha,mode:controls?"deterministic-controls":generationOnly?"generation-only":"live",seed:randomArg?seed:null,capability,focused,responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:false,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
+  const summary={sha,mode:controls?"deterministic-controls":generationOnly?"generation-only":"live",seed:randomArg?seed:null,capability,focused,extended,responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:false,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
   const persist=()=>writeFile(join(output,"summary.json"),redact(summary)+"\n");
   const states=[];
   const html=await readFile(new URL("../demo/index.html",import.meta.url),"utf8");
@@ -188,7 +191,7 @@ export async function main(){
         if(!c.instructions||!c.url){row.reason="Manual variant or exact live controls must be frozen before generation";continue;}
         if(c.mode!=="local"&&!args.includes("--external-generation")){row.reason="External generation opt-in not selected";continue;}
         if(summary.providerOperations)await delay(interval);
-        const url=c.mode==="local"?(capabilityBase?(focused?new URL("focused?module="+moduleByCase[c.id],capabilityBase).href:capabilityBase):local):c.url;
+        const url=c.mode==="local"?(capabilityBase?(extended?new URL(c.fixturePath,capabilityBase).href:focused?new URL("focused?module="+moduleByCase[c.id],capabilityBase).href:capabilityBase):local):c.url;
         summary.providerOperations++;
         const {status,data}=await api(base,"/api/generate",{baseURL:url,requirements:c.instructions,provider:"groq",useApplicationMemory:false});
         row.httpStatus=status;row.generationAttempts=data.generationAttempts??data.attempts??null;
