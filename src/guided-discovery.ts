@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { browserRequestDecision } from "./browser-request-policy.js";
 import { ensureAllowedNavigation } from "./inspect.js";
-import { captureGuidedDiscovery, saveApplicationDiscovery } from "./application-discovery.js";
-import { newDiscoverySequence, appendDiscoveryCapture, saveDiscoverySequence, MAX_GUIDED_CAPTURES, type DiscoverySequence } from "./discovery-sequence.js";
+import { captureGuidedDiscovery, saveApplicationDiscovery, type ApplicationDiscovery } from "./application-discovery.js";
+import { newDiscoverySequence, appendDiscoveryCapture, attestDiscoveryClick, saveDiscoverySequence, MAX_GUIDED_CAPTURES, type DiscoverySequence } from "./discovery-sequence.js";
 
 const SESSION_MS=15*60*1000;
 const MAX_CAPTURES=MAX_GUIDED_CAPTURES;
 interface Session {
  id:string; origin:string; browser:Browser; ownsBrowser:boolean; context:BrowserContext; page:Page;
- timer:ReturnType<typeof setTimeout>; captures:number; sequence:DiscoverySequence; response?:{url:string;status:number};
+ timer:ReturnType<typeof setTimeout>; captures:number; sequence:DiscoverySequence; previous?:ApplicationDiscovery; pendingAttestation?:{before:ApplicationDiscovery;fromCapture:number;toCapture:number}; response?:{url:string;status:number};
 }
 
 /** A single short-lived browser session for explicit human navigation.
@@ -77,6 +77,7 @@ export function createGuidedDiscovery(workspace:string,suppliedBrowser?:Browser)
   if(current.captures>=MAX_CAPTURES)throw Error("Capture limit reached. Close this session and start another.");
   busy=true;
   try{
+   current.pendingAttestation=undefined;
    const url=current.page.url();
    const status=current.response?.url===url.split("#")[0]?current.response.status:null;
    const discovery=await captureGuidedDiscovery(current.page,current.origin,status);
@@ -89,14 +90,33 @@ export function createGuidedDiscovery(workspace:string,suppliedBrowser?:Browser)
     const next=appendDiscoveryCapture(current.sequence,discovery,current.captures);
     try{
      await saveDiscoverySequence(workspace,next);
-     current.sequence=next;sequenceSaved=true;
+     const edge=next.relationships.at(-1);
+     if(current.previous&&edge?.toCapture===current.captures)
+      current.pendingAttestation={before:current.previous,fromCapture:edge.fromCapture,toCapture:edge.toCapture};
+     current.sequence=next;current.previous=discovery;sequenceSaved=true;
     }catch{
      // The observation exists, but a failed sequence write creates a gap.
     }
    }
    return {discovery,saved,captures:current.captures,maxCaptures:MAX_CAPTURES,sequenceSaved,
-    observedRelationships:current.sequence.relationships.length};
+    observedRelationships:current.sequence.relationships.length,
+    attestation:current.pendingAttestation?{fromCapture:current.pendingAttestation.fromCapture,toCapture:current.pendingAttestation.toCapture}:undefined};
   }finally{busy=false;}
  }
- return {start,capture,close,isOpen:()=>!!session||busy};
+ async function attest(id:string,fromCapture:unknown,toCapture:unknown,controlName:unknown){
+  if(busy)throw Error("A guided operation is already running.");
+  const current=session;
+  if(!current||current.id!==id||current.page.isClosed())throw Error("Guided discovery session is closed or expired.");
+  const pending=current.pendingAttestation;
+  if(!pending||pending.fromCapture!==fromCapture||pending.toCapture!==toCapture)
+   throw Error("Capture the next distinct state before annotating its relationship.");
+  busy=true;
+  try{
+   const next=attestDiscoveryClick(current.sequence,pending.before,pending.fromCapture,pending.toCapture,controlName);
+   await saveDiscoverySequence(workspace,next);
+   current.sequence=next;current.pendingAttestation=undefined;
+   return {saved:true,provenance:"tester-attested"};
+  }finally{busy=false;}
+ }
+ return {start,capture,attest,close,isOpen:()=>!!session||busy};
 }
