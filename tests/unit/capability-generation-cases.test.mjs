@@ -73,3 +73,37 @@ test("C18 identity audit preserves the named task, scoped deletion and workflow 
  assert.equal(check(fill,add,complete,verify,remove),false);
  assert.equal(check(fill,add,{...complete,target:{...complete.target,name:"Complete Other task"}},verify,remove,empty),false);
 });
+
+test("C07 structural and identity checks accept the observed label click on a radio, not other controls",()=>{
+ const c=capabilityCases.find(c=>c.id==="C07");
+ const radio={kind:"click",target:{by:"label",value:"Express delivery"}};
+ const select={kind:"select-option",target:{by:"label",value:"Region"},value:"north"};
+ const visible={kind:"assert-visible",target:{by:"role",role:"button",name:"Submit details"}};
+ const valid=draft(radio,select,visible);
+ assert.ok(checkCapabilityDraft(valid,c.expected,base).passed);
+ assert.ok(auditCapabilityIdentity(c.id,valid).passed);
+ assert.equal(auditCapabilityIdentity(c.id,draft({...radio,target:{by:"text",value:"Express delivery"}},select,visible)).passed,false);
+ assert.equal(auditCapabilityIdentity(c.id,draft({...radio,target:{by:"role",role:"checkbox",name:"Express delivery"}},select,visible)).passed,false);
+});
+test("C17 rejects the observed link label but accepts exact link text",()=>{
+ const click={kind:"click",target:{by:"text",value:"Open details page"}};
+ const url={kind:"assert-url",expected:"/next?view=details#summary"};
+ const visible={kind:"assert-visible",target:{by:"text",value:"Details ready"}};
+ assert.ok(auditCapabilityIdentity("C17",draft(click,url,visible)).passed);
+ assert.equal(auditCapabilityIdentity("C17",draft({...click,target:{by:"label",value:"Open details page"}},url,visible)).passed,false);
+});
+test("C18 accepts item-scoped roles without inventing names for later controls",()=>{
+ const scope={role:"listitem",text:"Review report"};
+ const fill={kind:"fill",target:{by:"label",value:"Task name"},value:"Review report"};
+ const add={kind:"click",target:{by:"role",role:"button",name:"Add task"}};
+ const complete={kind:"check",target:{by:"role",role:"checkbox",within:scope}};
+ const remove={kind:"click",target:{by:"role",role:"button",within:scope}};
+ const verify={kind:"assert-text",target:{by:"role",role:"status"},expected:"1 task, 1 completed"};
+ const empty={...verify,expected:"0 tasks, 0 completed"};
+ const check=(a,b)=>auditCapabilityIdentity("C18",draft(fill,add,a,verify,b,empty)).passed;
+ assert.ok(check(complete,remove));
+ assert.equal(check({...complete,kind:"click"},remove),false);
+ assert.equal(check({...complete,target:{by:"role",role:"checkbox",hasText:"Review report"}},remove),false);
+ assert.equal(check(complete,{...remove,target:{...remove.target,name:"Delete"} }),false);
+ assert.equal(check(complete,{...remove,target:{...remove.target,within:{...scope,text:"Other task"}}}),false);
+});
