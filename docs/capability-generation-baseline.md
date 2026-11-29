@@ -20,3 +20,21 @@ Earlier diagnostic run 46230783873:
 - F09: role target text on assert-count; do not remove item constraint.
 
 Next: compare focused module snapshots with full laboratory; strengthen oracle to check target identity, not just action kind; retain negative cases and no automatic acknowledgement of coverage gaps. Record all fixes against reproducible defects. No generation success claim from schema validity alone.
+
+## Isolated module comparison — original inspection
+
+Run 46234906852; commit 95e6c13; same model, JSON policy, low reasoning, 2500 completion budget, memory disabled. All nine selected failures attempted; no rate limits. Nine deterministic controls passed. One GEN-VALID, three GF, five GEN-FIDELITY-FAIL. This is a selected failure subset, not an independent population or execution pass rate.
+
+| Case | Focused result | Evidence |
+|---|---|---|
+| C03 | Fidelity failure | Fill value changed to "Search records with Notebook"; visibility target shortened to "Reference" |
+| C06 | Schema failure | Missing assertion provenance repeated |
+| C07 | Fidelity failure | Radio click instead of check; actual select value "north" replaced by label "North"; submit button targeted by label |
+| C09 | Schema failure | Unsupported within placement in target |
+| C11 | Partial checks passed | Row scope preserved and expected assertion text correct |
+| C12 | Fidelity failure | Generic Activate button without Group Beta scope |
+| C15 | Fidelity failure | Changed expected text and omitted contains mode |
+| C17 | Schema failure | Invalid JSON |
+| C18 | Fidelity failure | Completion omitted entirely; delete target name does not match actual button |
+
+Original inspection diagnostics (run 46234961203, commit 9560313) confirmed missing link discovery, option values, container text and visible paragraphs. Enhanced inspection build, unit tests, fixture and inspection checks, sanity and targeted regression passed (run 46235477268, commit e958e3d). Enhanced combined generation is a separate pinned run 46235477267. Do not infer causation from single stochastic samples. Radio click can be a valid alternative; the initial structural oracle intentionally remains frozen for comparability while the identity audit checks alternate action and actual option value separately.
