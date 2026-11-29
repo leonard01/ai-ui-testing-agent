@@ -443,6 +443,14 @@ test("discovery memory benchmark seeds real observations and matches all three c
     expect(base?.endsWith(scenario.entry)).toBe(true);
     expect(request.prompt.includes("HISTORICAL APPLICATION DISCOVERY")).toBe(row.condition==="populated");
     if(row.caseId==="DM01"&&row.condition==="populated")expect(request.prompt).toContain('"precedingControls":["Open order","Review delivery"]');
+    if(row.caseId==="DM05"&&row.condition==="populated"){
+     const hints=request.prompt.split("\n").filter(line=>line.startsWith('{"control":')).map(line=>JSON.parse(line));
+     expect(hints.map((h:any)=>[h.control,h.context])).toEqual([
+      ["Open filters","historical entry state"],["Filter options","historical subsequent state"],
+      ["Category","historical subsequent state"],["Apply filters","historical subsequent state"]
+     ]);
+     expect(hints.slice(1).every((h:any)=>h.previousControl==="Open filters")).toBe(true);
+    }
     // Inject a fixed schema-valid draft only to exercise the harness. This
     // does not evaluate the quality of a live model or seed any knowledge.
     return JSON.stringify({schemaVersion:1,id:"benchmark-mock",title:"Synthetic draft",version:1,steps:[
