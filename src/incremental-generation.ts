@@ -3,6 +3,7 @@ import type { Browser } from "playwright";
 import { generateDraft, GeneratedDraftValidationError, type ModelProvider } from "./generation.js";
 import { ensureAllowedNavigation } from "./inspect.js";
 import { parseTestDefinition } from "./schema.js";
+import { unresolvedCredentialSteps } from "./credential-guard.js";
 import { sourceRequirements, instructionCoverageProblems } from "./requirement-preservation.js";
 import type { TestDefinition, TestStep } from "./domain.js";
 import type { ResponseDiagnosticObserver } from "./response-diagnostics.js";
@@ -170,6 +171,8 @@ export async function generateIncrementalProposal(options: IncrementalOptions, p
   if(instructionCoverageProblems(definition).length)
     warnings.push("Instruction-to-step mappings need review or explicit acknowledgement before saving or running.");
   if(suffix.length) warnings.push("Later steps are unchanged but may depend on the replaced step; review dependencies.");
+  const credentialSteps=unresolvedCredentialSteps(definition);
+  if(credentialSteps.length) warnings.push("Credential review placeholders must be replaced on step(s) "+credentialSteps.join(", ")+" before saving or executing an approved test.");
   if(accepted) options.observeResponse?.(...accepted);
   return {definition,replacement,fromIndex:index,removed,preservedApprovedStepIds:retainedSteps.filter(step=>approved.has(step.id)).map(step=>step.id),
     generationAttempts:generated.generationAttempts,warnings};
