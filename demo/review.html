@@ -430,7 +430,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         </div>
         <div id="site-memory-description" class="site-memory-description" hidden>
           <p><strong>Experimental site-specific knowledge.</strong> When enabled, the agent can use generic prerequisites learned from previous passing tests on the same website. For example, a successful login-before-shopping test may prompt it to suggest login when generating another shopping test.</p>
-          <p>Only the website origin, number of qualifying successful runs and observation time are stored. It does not remember passwords, form values, DOM snapshots, element selectors or complete workflows yet. Suggestions are advisory and still require your approval.</p>
+          <p>Memory stores limited successful-run evidence and fingerprints of simple verified controls. It does not retain raw credentials, form values or complete DOM snapshots. Discovery observations are separate from generation memory for now. Suggestions are advisory and still require your approval.</p>
           <button type="button" id="check-application-memory" class="secondary">Check known prerequisites</button>
           <p id="application-memory-status" class="muted" role="status"></p>
         </div>
@@ -446,6 +446,13 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <label for="recent-url">Recent websites</label>
         <select id="recent-url" aria-label="Choose a previously used website"><option value="">Choose a previous URL (optional)</option></select>
         <p id="url-source-status" class="muted" role="status">Using the URL entered above. Select a recent website to switch.</p>
+        <div class="note" style="margin:12px 0">
+          <strong>Application discovery · experimental</strong>
+          <p class="muted">Inventory the initial page before writing a test. No AI calls or automatic control interactions. Use an authorised test environment; loading a page may itself have effects.</p>
+          <button type="button" id="discover-application" class="secondary">Discover application</button>
+          <p id="discovery-status" class="muted" role="status"></p>
+          <pre id="discovery-summary" hidden style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+        </div>
         <label for="requirements">Your test instructions (working) <span class="required-marker">(required)</span></label>
         <textarea id="requirements" required placeholder="Required — Example: Add a new user called Bob. Check that Bob appears in the list. Then delete Bob and verify the list is empty." aria-describedby="instruction-help"></textarea>
         <p id="working-instructions-note" class="note" hidden><strong>Amendment history, not a consolidated specification.</strong> After incremental regeneration, the working instructions contain the original description plus later amendments. Some earlier instructions may have been superseded, replaced or discarded, so this text may contradict the current steps. The reviewed steps in Test Editor are the proposed executable test. The original instructions remain unchanged below; review the complete steps before saving.</p>
@@ -1138,7 +1145,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("url-source-status").textContent = "Enter an application URL or choose a previous website.";
       $("requirements-file").value = "";
       $("import-note").textContent = "File contents will be added to the instructions above. Max 12,000 characters total.";
-      for (const id of ["generation-status","generation-error","generation-review-status","application-memory-status","incremental-status","incremental-warnings"]) $(id).textContent = "";
+      for (const id of ["generation-status","generation-error","generation-review-status","application-memory-status","discovery-status","discovery-summary","incremental-status","incremental-warnings"]) $(id).textContent = "";
       $("incremental-instructions").value = "";
       $("incremental-panel").hidden = true;
       $("incremental-preview").hidden = true;
@@ -3873,11 +3880,13 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       }
     });
     $("base-url").addEventListener("input", () => {
+      $("discovery-status").textContent="";$("discovery-summary").hidden=true;
       $("recent-url").value = "";
       setActiveURLSource("manual");
       updateRunButton();
     });
     $("recent-url").addEventListener("change", () => {
+      $("discovery-status").textContent="";$("discovery-summary").hidden=true;
       if ($("recent-url").value) {
         $("base-url").value = $("recent-url").value;
         setActiveURLSource("recent");
@@ -4129,6 +4138,26 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const panel = $("site-memory-description");
       panel.hidden = !panel.hidden;
       $("site-memory-help-toggle").setAttribute("aria-expanded", String(!panel.hidden));
+    });
+    $("discover-application").addEventListener("click", async () => {
+      const button=$("discover-application"),status=$("discovery-status"),summary=$("discovery-summary");
+      const baseURL=$("base-url").value.trim();
+      summary.hidden=true;summary.textContent="";
+      if (!validRecentUrl(baseURL)) {status.textContent="Enter a valid application URL first.";return;}
+      button.disabled=true;status.textContent="Discovering the initial page...";
+      const revision=editorRevision;
+      try {
+        const result=await requestJSON("/api/discover-application",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({baseURL})});
+        if(revision!==editorRevision || $("base-url").value.trim()!==baseURL){status.textContent="";return;}
+        const d=result.discovery;
+        status.textContent="Discovery: "+d.status+" · "+d.controls.length+" controls · "+(result.saved?"Observation saved locally":"No observation saved");
+        const counts={};
+        for(const control of d.controls){const kind=control.kind;counts[kind]=(counts[kind]||0)+1;}
+        summary.textContent=Object.entries(counts).sort((a,b)=>a[0].localeCompare(b[0])).map(([kind,count])=>kind+": "+count).join("\n")+
+          "\n\n"+d.limitations.join("\n");
+        summary.hidden=false;
+      } catch(error){status.textContent=error.message||String(error);}
+      finally{button.disabled=false;}
     });
     $("check-application-memory").addEventListener("click", async () => {
       const status = $("application-memory-status");
