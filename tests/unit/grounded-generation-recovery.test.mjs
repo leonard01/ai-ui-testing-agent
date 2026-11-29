@@ -75,3 +75,33 @@ test("assertion subject recovery rejects conflicting, ambiguous and changed-page
   [{...statusDraft(action),steps:[...statusDraft(action).steps.slice(0,2),{id:"second-nav",description:"Navigate",action:{kind:"navigate",url:"/next"}},statusDraft(action).steps[2]]},instruction,statusSnapshot]
  ])assert.equal(recoverGroundedGeneration(candidate,req,snapshot).value,candidate);
 });
+
+test("observed schema-valid link label is recovered without changing navigation assertion",()=>{
+ const target={by:"label",value:"Open details page"};
+ const raw=draft(target);
+ const result=recoverGroundedGeneration(raw,instructions,base);
+ assert.deepEqual(result.repairs,["grounded-link-text:steps[1].action.target"]);
+ assert.deepEqual(parseTestDefinition(result.value).steps[1].action.target,{by:"text",value:"Open details page"});
+ assert.deepEqual(raw.steps[1].action.target,target);
+ assert.deepEqual(result.value.steps[2],assertion);
+ for(const snapshot of [
+  {...base,controls:[{kind:"textbox",name:target.value,label:target.value}]},
+  {...base,controls:[...base.controls,{kind:"textbox",name:target.value,label:target.value}]},
+  {...base,controls:[{...base.controls[0],disabled:true}]}
+ ])assert.equal(recoverGroundedGeneration(raw,instructions,snapshot).value,raw);
+});
+test("observed correct contains expectation with generic status acquires the explicit text subject",()=>{
+ const raw=containsDraft({by:"role",role:"status"});
+ raw.steps[1].action.expected=expected;raw.steps[1].action.match="contains";
+ const result=recoverGroundedGeneration(raw,containsInstruction,base);
+ assert.deepEqual(result.repairs,["explicit-contains-comparison:steps[1].action"]);
+ assert.deepEqual(parseTestDefinition(result.value).steps[1].action,{kind:"assert-text",target:{by:"text",value:subject},expected,match:"contains",provenance:"requirements"});
+ assert.deepEqual(raw.steps[1].action.target,{by:"role",role:"status"});
+ const alreadyCorrect=result.value;
+ assert.equal(recoverGroundedGeneration(alreadyCorrect,containsInstruction,base).value,alreadyCorrect);
+ for(const target of [{by:"role",role:"status",name:"Other"},{by:"role",role:"status",nth:0}]){
+  const conflicting={...raw,steps:[nav,{...raw.steps[1],action:{...raw.steps[1].action,target}}]};
+  assert.equal(recoverGroundedGeneration(conflicting,containsInstruction,base).value,conflicting);
+ }
+ assert.equal(recoverGroundedGeneration(raw,containsInstruction,{...base,sampleText:[]}).value,raw);
+});
