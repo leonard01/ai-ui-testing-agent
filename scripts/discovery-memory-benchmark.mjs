@@ -16,8 +16,19 @@ import {discoveryBenchmarkCases,discoveryBenchmarkVersion,scoreDiscoveryDraft} f
 export const conditions=Object.freeze(["off","empty","populated"]);
 const memoryDirs=["application-discovery","application-discovery-sequences","application-discovery-names"];
 const completed=new Set(["GEN-VALID","GEN-FIDELITY-FAIL","GEN-SCHEMA-FAIL"]);
+export function selectDiscoveryCases(ids){
+ if(ids===undefined)return discoveryBenchmarkCases;
+ const requested=ids.split(",");
+ if(!requested.length||new Set(requested).size!==requested.length||requested.some(id=>!discoveryBenchmarkCases.some(c=>c.id===id)))throw Error("Choose distinct frozen case IDs: DM01 through DM06");
+ return discoveryBenchmarkCases.filter(c=>requested.includes(c.id));
+}
 export function pairedSchedule(cases=discoveryBenchmarkCases){
- return cases.flatMap((c,i)=>conditions.map((_,j)=>({caseId:c.id,condition:conditions[(i+j)%conditions.length]})));
+ // Retain the original condition rotation even when running one case at a time.
+ return cases.flatMap(c=>{
+  const i=discoveryBenchmarkCases.findIndex(original=>original.id===c.id);
+  if(i<0)throw Error("Unknown discovery benchmark case");
+  return conditions.map((_,j)=>({caseId:c.id,condition:conditions[(i+j)%conditions.length]}));
+ });
 }
 export function summarizeComparison(rows,cases=discoveryBenchmarkCases){
  const byCondition=Object.fromEntries(conditions.map(condition=>{
@@ -60,7 +71,7 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
  const summary={benchmark:"discovery-memory",version:discoveryBenchmarkVersion,
   sha:"unknown",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",
   reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",
-  mode:provider?"injected-provider":"live",startedAt:new Date().toISOString(),providerOperations:0,rows};
+  mode:provider?"injected-provider":"live",selectedCases:cases.map(c=>c.id),fullCorpus:cases.length===discoveryBenchmarkCases.length,startedAt:new Date().toISOString(),providerOperations:0,rows};
  try{summary.sha=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();}catch{}
  const persist=async()=>{
   summary.comparison=summarizeComparison(rows,cases);
@@ -135,7 +146,8 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
 }
 async function main(){
  const args=process.argv.slice(2);
- if(!args.includes("--live")||args.some(a=>a!=="--live"&&!a.startsWith("--interval-ms=")))throw Error("Explicit --live required; optional --interval-ms=60000");
+ if(!args.includes("--live")||args.some(a=>a!=="--live"&&!a.startsWith("--interval-ms=")&&!a.startsWith("--cases="))||args.filter(a=>a.startsWith("--cases=")).length>1||args.filter(a=>a.startsWith("--interval-ms=")).length>1)throw Error("Explicit --live required; optional --cases=DM03 and --interval-ms=60000");
+ const cases=selectDiscoveryCases(args.find(a=>a.startsWith("--cases="))?.slice(8));
  if(existsSync(".env"))loadEnvFile(".env");
  if(!process.env.GROQ_API_KEY?.trim())throw Error("Configure GROQ_API_KEY locally or in the trusted workflow");
  process.env.GROQ_MODEL??="openai/gpt-oss-20b";
@@ -145,8 +157,8 @@ async function main(){
  const intervalMs=Number(args.find(a=>a.startsWith("--interval-ms="))?.slice(14)??60000);
  const root="regression-history";await mkdir(root,{recursive:true});
  const output=join(root,"live-discovery-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomUUID().slice(0,8));
- const summary=await runDiscoveryMemoryBenchmark({output,intervalMs});
- console.log(JSON.stringify({output,complete:summary.complete,comparison:summary.comparison},null,2));
+ const summary=await runDiscoveryMemoryBenchmark({output,intervalMs,cases});
+ console.log(JSON.stringify({output,selectedCases:summary.selectedCases,fullCorpus:summary.fullCorpus,complete:summary.complete,comparison:summary.comparison},null,2));
  // Model fidelity failures are measured outcomes, not harness infrastructure failures.
  if(!summary.complete)process.exitCode=1;
 }
