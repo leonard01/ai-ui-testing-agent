@@ -77,3 +77,9 @@ Run 46238147102, commit bc0095e: 12 GEN-VALID, three GF, three GEN-FIDITY-FAIL (
 - The corrected branch's complete CI passed on rerun (46238147105, attempt 2).
 - The extended baseline (46236625243) recorded 17/22 structural passes; four schema failures and one fidelity failure. All 14 keyboard actions matched the key expectations, but several assertion locators used stale status content. Unsupported widget roles and a wrapped select label were also observed.
 - Stable status names, wrapped select label extraction and conservative action/assertion mapping checks passed CI on 223572d (46239549993). Fast-forwarded the live harness to that verified implementation. A fresh comparison must distinguish these additional changes from the 12/18 result.
+
+## Bounded correction and rotated credential retest
+
+Run 46240327648 attempted 7 of 18 cases before a provider rate limit. Five structural passes, one missing-provenance schema failure, one rate-limit failure; eleven not attempted. Exclude the incomplete run from full-suite comparisons. All nine deterministic controls passed.
+
+CI 46241029220 passed for commit 82f9c73. This adds one opt-in same-mode correction of invalid completions and deterministic missing assertion provenance recovery as inferred (never human-confirmed). No generated actions executed. The next 18-case generation-only run uses the updated environment secret and reports first-attempt acceptance separately from recovery, provider operations, token usage and fidelity.
