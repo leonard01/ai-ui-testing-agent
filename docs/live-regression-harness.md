@@ -34,3 +34,5 @@ The remote discovery path is verified via the GitHub Actions REST API, followed 
 ### F01 recovery verification
 
 CI passed at `8a5a4b0` (run 46228086436). Repeat the four-case remote baseline with the targeted requirementNotes reconciliation change; compare with attempt 4 of run 46226380777. No locator fix included yet.
+
+F01 rerun at `4242695` produced root-level notes but still failed schema validation. The remote reporter now retains bounded validation messages. Repeat the baseline to diagnose the remaining failure; no new application fix in this run.
