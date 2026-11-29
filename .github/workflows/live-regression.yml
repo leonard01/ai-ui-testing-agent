@@ -53,6 +53,9 @@ jobs:
       - name: Verify capability laboratory independently
         if: github.event_name == 'workflow_dispatch' && (inputs.profile == 'capability' || inputs.profile == 'capability-focused') || contains(github.event.head_commit.message, '[run-capability-generation]') || contains(github.event.head_commit.message, '[run-capability-focused]')
         run: node scripts/check-capability-site.mjs
+      - name: Verify enhanced inspection before capability generation
+        if: github.event_name == 'workflow_dispatch' && (inputs.profile == 'capability' || inputs.profile == 'capability-focused') || contains(github.event.head_commit.message, '[run-capability-generation]') || contains(github.event.head_commit.message, '[run-capability-focused]')
+        run: node scripts/check-capability-inspection.mjs
       - name: Run selected synthetic live profile
         env:
           EVENT_NAME: ${{ github.event_name }}
