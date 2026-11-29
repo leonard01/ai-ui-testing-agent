@@ -63,6 +63,26 @@ test("independent discovery inventories a page, blocks writes and saves only str
   ]));
   expect(report.controls.some((c:any)=>c.inputType==="hidden")).toBe(false);
   await expect(page.locator("#discovery-summary")).toContainText("button: 2");
+  const saveControl=report.controls.find((c:any)=>c.kind==="button"&&!c.disabled);
+  expect(saveControl).toBeDefined();
+  const view=page.getByRole("button",{name:"View saved application knowledge"});
+  await view.click();
+  await expect(page.locator("#knowledge-name-editor")).toBeVisible();
+  await page.getByLabel("Captured control",{exact:true}).selectOption(String(saveControl.index));
+  const label=page.getByLabel("Exact control name",{exact:true});
+  await label.fill("Wrong");
+  await page.getByRole("button",{name:"Approve and save name"}).click();
+  await expect(page.locator("#knowledge-name-status")).toContainText("does not match");
+  await label.fill("Save");
+  await page.getByRole("button",{name:"Approve and save name"}).click();
+  await expect(page.locator("#knowledge-name-status")).toContainText("approved and saved locally");
+  await expect(page.locator("#knowledge-state-details")).toContainText("approved name: Save");
+  await view.click();
+  await expect(page.locator("#knowledge-state-details")).toContainText("approved name: Save");
+  await page.getByLabel("Captured control",{exact:true}).selectOption(String(saveControl.index));
+  await page.getByRole("button",{name:"Remove approved name"}).click();
+  await expect(page.locator("#knowledge-name-status")).toContainText("Approved name removed");
+  await expect(page.locator("#knowledge-state-details")).not.toContainText("approved name: Save");
   await page.locator("#base-url").fill("https://other.test/");
   await expect(page.locator("#discovery-summary")).toBeHidden();
  }finally{
