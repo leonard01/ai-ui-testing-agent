@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {capabilityCases,checkCapabilityDraft} from "../../scripts/capability-generation-cases.mjs";
+import {capabilityCases,checkCapabilityDraft,auditCapabilityIdentity} from "../../scripts/capability-generation-cases.mjs";
 const base="http://127.0.0.1:3200/";
 const draft=(...actions)=>({steps:actions.map(action=>({action}))});
 test("capability catalogue contains uniquely identified, independently specified cases",()=>{
@@ -31,4 +31,27 @@ test("URL expectations preserve origin, path, query and fragment",()=>{
  assert.ok(check(base+"next?view=details#summary"));
  assert.equal(check("https://example.com/next?view=details#summary"),false);
  assert.equal(check("/next?view=details"),false);
+});
+
+test("identity audit catches wrong named targets despite passing action/value checks",()=>{
+ const c=capabilityCases.find(c=>c.id==="C02");
+ const fill={kind:"fill",target:{by:"label",value:"Full name"},value:"Test person"};
+ const visible={kind:"assert-visible",target:{by:"role",role:"button",name:"Submit details"}};
+ assert.ok(auditCapabilityIdentity(c.id,draft(fill,visible)).passed);
+ const wrong={...fill,target:{by:"label",value:"Notes"}};
+ assert.ok(checkCapabilityDraft(draft(wrong,visible),c.expected,base).passed);
+ assert.equal(auditCapabilityIdentity(c.id,draft(wrong,visible)).passed,false);
+});
+test("identity audit verifies actual native option value and accepts radio click",()=>{
+ const radio={kind:"click",target:{by:"role",role:"radio",name:"Express delivery"}};
+ const select={kind:"select-option",target:{by:"label",value:"Region"},value:"north"};
+ const visible={kind:"assert-visible",target:{by:"role",role:"button",name:"Submit details"}};
+ assert.ok(auditCapabilityIdentity("C07",draft(radio,select,visible)).passed);
+ assert.equal(auditCapabilityIdentity("C07",draft(radio,{...select,value:"North"},visible)).passed,false);
+ assert.equal(auditCapabilityIdentity("C07",draft({...radio,target:{by:"role",role:"button",name:"Express delivery"}},select,visible)).passed,false);
+});
+test("identity audit does not treat a generic status assertion as specific visible text",()=>{
+ const fill={kind:"fill",target:{by:"placeholder",value:"Search records"},value:"Notebook"};
+ assert.equal(auditCapabilityIdentity("C03",draft(fill,{kind:"assert-visible",target:{by:"role",role:"status"}})).passed,false);
+ assert.ok(auditCapabilityIdentity("C03",draft(fill,{kind:"assert-visible",target:{by:"text",value:"Reference text"}})).passed);
 });
