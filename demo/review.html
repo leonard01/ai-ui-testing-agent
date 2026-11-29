@@ -452,7 +452,20 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <label for="discovery-urls">Additional pages (optional)</label>
           <textarea id="discovery-urls" rows="4" maxlength="8192" placeholder="/products&#10;/cart&#10;/checkout" aria-describedby="discovery-urls-help"></textarea>
           <p id="discovery-urls-help" class="muted">One full same-origin URL or root-relative path per line, up to four. The Application URL above is always included. Each page opens in a separate unauthenticated browser context.</p>
+          <label><input id="discovery-review-names" type="checkbox"> Offer control names for review</label>
+          <p class="muted">Optional: show candidate labels from the page in this local review interface. Select only non-sensitive labels to retain. Unapproved names are not saved or sent to AI.</p>
           <button type="button" id="discover-application" class="secondary">Discover application</button>
+          <div id="discovery-bulk-review" hidden>
+            <strong>Review candidate control names</strong>
+            <label for="discovery-review-state">Captured page or state</label>
+            <select id="discovery-review-state"></select>
+            <div id="discovery-candidate-list"></div>
+            <button type="button" id="discovery-select-all" class="secondary">Select all candidates</button>
+            <button type="button" id="discovery-deselect-all" class="secondary">Deselect all</button>
+            <button type="button" id="discovery-approve-names" class="secondary">Approve selected names</button>
+            <button type="button" id="discovery-discard-review" class="secondary">Discard unapproved names</button>
+            <p id="discovery-bulk-status" role="status" class="muted"></p>
+          </div>
           <p id="discovery-status" class="muted" role="status"></p>
           <pre id="discovery-summary" hidden style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
           <div style="border-top:1px solid #c8dce9;padding-top:12px;margin-top:12px">
@@ -858,6 +871,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     let editorRevision = 0;
     let discoveryRevision = 0;
     let knowledgeView=null;
+    let discoveryNameReviews=[];
+    let discoveryReviewBusy=false;
     let knowledgeNameBusy=false;
     let guidedSession=null;
     let guidedBusy=false;
@@ -4195,6 +4210,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("discovery-summary").textContent="";
       $("discovery-summary").hidden=true;
       clearKnowledgeView();
+      clearDiscoveryNameReview();
     }
     $("discovery-urls").addEventListener("input",clearDiscoveryResult);
     $("discover-application").addEventListener("click", async () => {
@@ -4213,7 +4229,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const revision=editorRevision, discoveryRequest=discoveryRevision;
       const current=()=>revision===editorRevision&&discoveryRequest===discoveryRevision&&$("base-url").value.trim()===baseURL;
       try {
-        const result=await requestJSON("/api/discover-pages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({baseURL,additionalURLs})});
+        const result=await requestJSON("/api/discover-pages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({baseURL,additionalURLs,reviewNames:$("discovery-review-names").checked})});
         if(!current())return;
         const pages=result.pages;
         const saved=pages.filter(row=>row.saved).length;
@@ -4232,8 +4248,70 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             "\n"+d.limitations.join("\n");
         }).join("\n\n");
         summary.hidden=false;
+        if($("discovery-review-names").checked)showDiscoveryNameReviews(pages.filter(row=>row.saved&&row.nameReview).map(row=>({...row.nameReview,baseURL,label:labels[row.index]||"Page "+(row.index+1)})));
       } catch(error){if(current())status.textContent=error.message||String(error);}
       finally{button.disabled=false;}
+    });
+    function clearDiscoveryNameReview(){
+      discoveryNameReviews=[];
+      $("discovery-bulk-review").hidden=true;
+      $("discovery-review-state").replaceChildren();
+      $("discovery-candidate-list").replaceChildren();
+      $("discovery-bulk-status").textContent="";
+    }
+    function showDiscoveryNameReviews(reviews){
+      clearDiscoveryNameReview();
+      discoveryNameReviews=reviews;
+      for(const [index,review] of reviews.entries()){
+        const option=document.createElement("option");
+        option.value=String(index);option.textContent=review.label+" · "+review.candidates.length+" candidates";
+        $("discovery-review-state").append(option);
+      }
+      $("discovery-bulk-review").hidden=!reviews.length;
+      renderDiscoveryNameCandidates();
+    }
+    function selectedDiscoveryReview(){return discoveryNameReviews[Number($("discovery-review-state").value)];}
+    function renderDiscoveryNameCandidates(){
+      const review=selectedDiscoveryReview(),list=$("discovery-candidate-list");
+      list.replaceChildren();
+      if(!review)return;
+      for(const candidate of review.candidates){
+        const label=document.createElement("label"),checkbox=document.createElement("input");
+        checkbox.type="checkbox";checkbox.value=String(candidate.controlIndex);
+        checkbox.checked=false;
+        label.style.display="block";
+        label.append(checkbox,document.createTextNode(" "+candidate.kind+" · "+candidate.name));
+        list.append(label);
+      }
+      $("discovery-bulk-status").textContent="Select non-sensitive labels to retain locally.";
+    }
+    $("discovery-review-state").addEventListener("change",renderDiscoveryNameCandidates);
+    for(const [id,checked] of [["discovery-select-all",true],["discovery-deselect-all",false]]){
+      $(id).addEventListener("click",()=>{if(!discoveryReviewBusy)for(const box of $("discovery-candidate-list").querySelectorAll("input[type=checkbox]"))box.checked=checked;});
+    }
+    $("discovery-discard-review").addEventListener("click",clearDiscoveryNameReview);
+    $("discovery-review-names").addEventListener("change",()=>{if(!$("discovery-review-names").checked)clearDiscoveryNameReview();});
+    $("discovery-approve-names").addEventListener("click",async()=>{
+      const review=selectedDiscoveryReview(),status=$("discovery-bulk-status");
+      if(!review||discoveryReviewBusy)return;
+      const chosen=new Set([...$("discovery-candidate-list").querySelectorAll("input:checked")].map(c=>Number(c.value)));
+      const edits=review.candidates.filter(c=>chosen.has(c.controlIndex)).map(c=>({controlIndex:c.controlIndex,name:c.name}));
+      if(!edits.length){status.textContent="Select at least one name.";return;}
+      discoveryReviewBusy=true;$("discovery-approve-names").disabled=true;$("discovery-review-state").disabled=true;
+      const reviews=discoveryNameReviews;
+      try{
+        await requestJSON("/api/discovery-knowledge/names",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+          baseURL:review.baseURL,stateId:review.stateId,stateFingerprint:review.stateFingerprint,edits,confirmed:true
+        })});
+        if(reviews!==discoveryNameReviews)return;
+        clearKnowledgeView();
+        const remaining=reviews.filter(r=>r!==review);
+        showDiscoveryNameReviews(remaining);
+        // Unselected names from this state are intentionally discarded.
+        if(remaining.length)status.textContent=edits.length+" selected names saved. Review the next state.";
+        else $("discovery-status").textContent+=" "+edits.length+" selected names approved and saved locally.";
+      }catch(error){if(reviews===discoveryNameReviews)status.textContent=error.message||String(error);}
+      finally{discoveryReviewBusy=false;$("discovery-approve-names").disabled=false;$("discovery-review-state").disabled=false;}
     });
     function clearKnowledgeView(){
       knowledgeView=null;
@@ -4370,9 +4448,11 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       guidedAttestation=null;$("guided-control-name").value="";$("guided-attest-status").textContent="";
       guidedBusy=true;updateGuidedButtons();status.textContent="Capturing current browser state...";
       try{
-        const result=await guidedRequest("capture",{sessionId:guidedSession.id});
+        const captureBase=guidedSession.baseURL;
+        const result=await guidedRequest("capture",{sessionId:guidedSession.id,reviewNames:$("discovery-review-names").checked});
         guidedAttestation=result.attestation||null;
         if(result.saved)clearKnowledgeView();
+        if(result.nameReview&&$("base-url").value.trim()===captureBase&&$("discovery-review-names").checked)showDiscoveryNameReviews([{...result.nameReview,baseURL:captureBase,label:"Guided capture "+result.captures}]);
         status.textContent="Guided capture: "+result.discovery.status+" · "+result.discovery.controls.length+" controls · "+
           (result.saved?"Observation saved locally":"No observation saved")+" · "+result.captures+"/"+result.maxCaptures+" captures. "+
           (result.sequenceSaved?"Observed state relationships: "+result.observedRelationships+". ":"Capture order was not saved. ")+
