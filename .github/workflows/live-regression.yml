@@ -47,7 +47,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: node --test tests/unit/live-regression.test.mjs tests/unit/random-generation-cases.test.mjs tests/unit/embedded-coverage-recovery.test.mjs tests/unit/misplaced-role-scope.test.mjs tests/unit/capability-matrix.test.mjs tests/unit/capability-generation-cases.test.mjs tests/unit/extended-capability-generation-cases.test.mjs tests/unit/web-domain-inventory.test.mjs tests/unit/capability-coverage.test.mjs tests/unit/generation-prompt.test.mjs
+      - run: npm run test:unit
       - run: npx playwright install --with-deps chromium
       - name: Verify deterministic controls
         run: npm run test:live -- --controls
