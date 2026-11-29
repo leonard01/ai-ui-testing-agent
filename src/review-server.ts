@@ -21,7 +21,7 @@ import { getApplicationMemory, getMemorySuggestions, observeSuccessfulRun } from
 import { getControlMemoryHints, recordVerifiedControls, type ControlObservation } from "./control-memory.js";
 import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDraft } from "./draft-storage.js";
 import { ensureAllowedNavigation } from "./inspect.js";
-import { discoverApplication, saveApplicationDiscovery } from "./application-discovery.js";
+import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages } from "./application-discovery.js";
 import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import { runTest } from "./runner.js";
 import { preflightSelectors } from "./preflight.js";
@@ -815,7 +815,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
-      if (req.method !== "POST" || !["/api/discover-application", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens"].includes(path)) {
+      if (req.method !== "POST" || !["/api/discover-application", "/api/discover-pages", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens"].includes(path)) {
         json(res, 404, { error: "Not found" });
         return;
       }
@@ -1049,6 +1049,27 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
+      if (path === "/api/discover-pages") {
+        if (activeRun || activePreflight || activeDeletion) {
+          json(res,409,{error:"Finish the active browser operation before discovering pages."});return;
+        }
+        let base: URL;
+        const input=body as {baseURL?:unknown;additionalURLs?:unknown}|null;
+        try {
+          base=validatedBaseURL(input?.baseURL);
+          discoveryPageURLs(base.href,input?.additionalURLs);
+        }catch(error){
+          json(res,400,{error:error instanceof Error?error.message:"Invalid discovery page list."});return;
+        }
+        activePreflight=true;
+        try{
+          const pages=await discoverApplicationPages(savedDir,base.href,input?.additionalURLs,suppliedBrowser);
+          json(res,200,{pages});
+        }catch{
+          json(res,422,{error:"Application page discovery could not start or complete."});
+        }finally{activePreflight=false;}
+        return;
+      }
       if (path === "/api/discover-application") {
         if (activeRun || activePreflight || activeDeletion) {
           json(res,409,{error:"Finish the active browser operation before discovering an application."});return;
@@ -1059,7 +1080,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         activePreflight=true;
         try {
           const discovery=await discoverApplication(base.href,suppliedBrowser);
-          const saved=discovery.status==="observed"||discovery.status==="partial";
+          const saved=discovery.requestedPageFingerprint===discovery.pageFingerprint && (discovery.status==="observed"||discovery.status==="partial");
           if(saved)await saveApplicationDiscovery(savedDir,discovery);
           json(res,200,{discovery,saved});
         }catch{
