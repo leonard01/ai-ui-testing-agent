@@ -5,7 +5,7 @@ import { chromium, type Browser } from "playwright";
 import { ensureAllowedNavigation } from "./inspect.js";
 import { browserRequestDecision } from "./browser-request-policy.js";
 
-export const discoveryLimits = { nodes: 2000, controls: 200, navigationMs: 10000 } as const;
+export const discoveryLimits = { nodes: 2000, controls: 200, navigationMs: 10000, pages: 5, urlChars: 2048 } as const;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export interface DiscoveredControl {
@@ -27,6 +27,8 @@ export interface ApplicationDiscovery {
   schemaVersion: 1;
   source: "read-only-dom-observation";
   siteOrigin: string;
+  /** Exact requested entry, distinct from an observed redirect destination. */
+  requestedPageFingerprint: string;
   pageFingerprint: string;
   observedAt: string;
   status: "observed" | "partial" | "blocked" | "unavailable";
@@ -50,7 +52,7 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
   const entry = ensureAllowedNavigation(baseURL, new URL(baseURL));
   const report: ApplicationDiscovery = {
     schemaVersion:1,source:"read-only-dom-observation",siteOrigin:entry.origin,
-    pageFingerprint:hash(entry.href),observedAt:new Date().toISOString(),
+    requestedPageFingerprint:hash(entry.href),pageFingerprint:hash(entry.href),observedAt:new Date().toISOString(),
     status:"unavailable",documentStatus:null,controls:[],scannedNodes:0,
     frameCount:0,openShadowRootCount:0,blockedRequests:0,pageErrors:0,
     limitations:["Single initial page/state only; links are inventoried, not followed.",
@@ -83,6 +85,8 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
         report.status="blocked";report.limitations.push("The document returned an HTTP error; no controls were learned.");return report;
       }
       report.pageFingerprint=hash(page.url());
+      const redirected=report.pageFingerprint!==report.requestedPageFingerprint;
+      if(redirected)report.limitations.push("The requested URL resolved to a different URL; the requested page was not directly observed.");
       const snapshot=await page.evaluate(({nodes,controls})=>{
         const knownRoles=new Set(["button","link","checkbox","radio","combobox","listbox","option","textbox","searchbox","slider","spinbutton","switch","tab","tabpanel","menu","menuitem","tree","treeitem","grid","gridcell","row","list","listitem","article","group","dialog","alertdialog","status","alert","tooltip","heading","progressbar","navigation","region","img","table"]);
         const selector="button,input:not([type=hidden]),select,textarea,a[href],area[href],summary,details,[role],[contenteditable]:not([contenteditable=false]),[tabindex],h1,h2,h3,h4,h5,h6,output,progress,meter";
@@ -150,7 +154,7 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
       if(snapshot.shadows)report.limitations.push("Open shadow roots are detected but not traversed; closed roots are not observable.");
       if(report.blockedRequests)report.limitations.push("Some browser requests were blocked by the discovery policy.");
       if(report.pageErrors)report.limitations.push("Page JavaScript errors were observed.");
-      report.status=snapshot.truncated||snapshot.frames||snapshot.shadows||report.blockedRequests||report.pageErrors?"partial":"observed";
+      report.status=redirected||snapshot.truncated||snapshot.frames||snapshot.shadows||report.blockedRequests||report.pageErrors?"partial":"observed";
       return report;
     } catch {
       report.limitations.push("Navigation or DOM inspection did not complete; no controls were learned.");
@@ -169,4 +173,67 @@ export async function saveApplicationDiscovery(workspace:string,report:Applicati
   try{await writeFile(temporary,JSON.stringify(report,null,2)+"\n",{mode:0o600});await rename(temporary,path);}
   finally{await unlink(temporary).catch(()=>{});}
   return path;
+}
+
+/** Validate the entire user-supplied list before any browser opens.
+ * Root-relative paths are literal site paths, including "/" (not the
+ * special test-script navigation shorthand). Preserve exact query/hash.
+ */
+export function discoveryPageURLs(baseURL: string, additionalURLs: unknown): string[] {
+  const base=ensureAllowedNavigation(baseURL,new URL(baseURL));
+  if(base.href.length>discoveryLimits.urlChars)throw new Error("Application URL is too long.");
+  if(!Array.isArray(additionalURLs)||additionalURLs.length>=discoveryLimits.pages)
+    throw new Error("Supply at most "+(discoveryLimits.pages-1)+" additional pages.");
+  const urls=[base.href];
+  for(const [index,raw] of additionalURLs.entries()){
+    if(typeof raw!=="string"||!raw.trim()||raw.length>discoveryLimits.urlChars)
+      throw new Error("Invalid additional URL at line "+(index+1)+".");
+    const value=raw.trim();
+    if(!/^https?:\/\//i.test(value)&&!/^\/(?!\/)/.test(value))
+      throw new Error("Use a full HTTP(S) URL or root-relative path at line "+(index+1)+".");
+    let destination:URL;
+    try{
+      destination=new URL(value,base);
+      ensureAllowedNavigation(destination.href,base);
+      if(destination.href.length>discoveryLimits.urlChars)throw Error("length");
+    }catch{
+      throw new Error("Additional URL at line "+(index+1)+" must remain on the same application origin without credentials.");
+    }
+    if(!urls.includes(destination.href))urls.push(destination.href);
+  }
+  return urls;
+}
+
+export interface DiscoveryPageResult {
+  /** Normalized, deduplicated request position; raw URLs are not returned or stored. */
+  index: number;
+  discovery?: ApplicationDiscovery;
+  saved: boolean;
+  redirected: boolean;
+  error?: "inspection-failed" | "persistence-failed";
+}
+
+/** Each requested page has a fresh isolated context. One failed page does
+ * not prevent discovery of the remaining explicitly supplied pages.
+ */
+export async function discoverApplicationPages(workspace:string,baseURL:string,additionalURLs:unknown,suppliedBrowser?:Browser):Promise<DiscoveryPageResult[]>{
+  const urls=discoveryPageURLs(baseURL,additionalURLs);
+  const browser=suppliedBrowser??await chromium.launch();
+  const results:DiscoveryPageResult[]=[];
+  try{
+    for(const [index,url] of urls.entries()){
+      const row:DiscoveryPageResult={index,saved:false,redirected:false};
+      results.push(row);
+      try{row.discovery=await discoverApplication(url,browser);}
+      catch{row.error="inspection-failed";continue;}
+      const report=row.discovery;
+      row.redirected=report.requestedPageFingerprint!==report.pageFingerprint;
+      // Do not silently replace the requested protected/canonical page with
+      // an observation of the landing page. The tester can supply it separately.
+      if(row.redirected||!["observed","partial"].includes(report.status))continue;
+      try{await saveApplicationDiscovery(workspace,report);row.saved=true;}
+      catch{row.error="persistence-failed";}
+    }
+  }finally{if(!suppliedBrowser)await browser.close();}
+  return results;
 }
