@@ -7,7 +7,7 @@ on:
     inputs:
       profile:
         type: choice
-        options: [baseline, generation, random, smoke, diagnostics, capability, capability-focused]
+        options: [baseline, generation, random, smoke, diagnostics, capability, capability-focused, capability-extended]
         default: generation
       seed:
         type: string
@@ -32,7 +32,8 @@ jobs:
        contains(github.event.head_commit.message, '[run-generation-smoke]') ||
        contains(github.event.head_commit.message, '[run-generation-diagnostics]') ||
        contains(github.event.head_commit.message, '[run-capability-generation]') ||
-       contains(github.event.head_commit.message, '[run-capability-focused]'))
+       contains(github.event.head_commit.message, '[run-capability-focused]') ||
+       contains(github.event.head_commit.message, '[run-capability-extended]'))
     runs-on: ubuntu-latest
     environment: live-regression
     timeout-minutes: 45
@@ -46,15 +47,15 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: node --test tests/unit/live-regression.test.mjs tests/unit/random-generation-cases.test.mjs tests/unit/embedded-coverage-recovery.test.mjs tests/unit/misplaced-role-scope.test.mjs tests/unit/capability-matrix.test.mjs tests/unit/capability-generation-cases.test.mjs
+      - run: node --test tests/unit/live-regression.test.mjs tests/unit/random-generation-cases.test.mjs tests/unit/embedded-coverage-recovery.test.mjs tests/unit/misplaced-role-scope.test.mjs tests/unit/capability-matrix.test.mjs tests/unit/capability-generation-cases.test.mjs tests/unit/extended-capability-generation-cases.test.mjs tests/unit/web-domain-inventory.test.mjs tests/unit/capability-coverage.test.mjs
       - run: npx playwright install --with-deps chromium
       - name: Verify deterministic controls
         run: npm run test:live -- --controls
       - name: Verify capability laboratory independently
-        if: github.event_name == 'workflow_dispatch' && (inputs.profile == 'capability' || inputs.profile == 'capability-focused') || contains(github.event.head_commit.message, '[run-capability-generation]') || contains(github.event.head_commit.message, '[run-capability-focused]')
+        if: github.event_name == 'workflow_dispatch' && (inputs.profile == 'capability' || inputs.profile == 'capability-focused' || inputs.profile == 'capability-extended') || contains(github.event.head_commit.message, '[run-capability-generation]') || contains(github.event.head_commit.message, '[run-capability-focused]') || contains(github.event.head_commit.message, '[run-capability-extended]')
         run: node scripts/check-capability-site.mjs
       - name: Verify enhanced inspection before capability generation
-        if: github.event_name == 'workflow_dispatch' && (inputs.profile == 'capability' || inputs.profile == 'capability-focused') || contains(github.event.head_commit.message, '[run-capability-generation]') || contains(github.event.head_commit.message, '[run-capability-focused]')
+        if: github.event_name == 'workflow_dispatch' && (inputs.profile == 'capability' || inputs.profile == 'capability-focused' || inputs.profile == 'capability-extended') || contains(github.event.head_commit.message, '[run-capability-generation]') || contains(github.event.head_commit.message, '[run-capability-focused]') || contains(github.event.head_commit.message, '[run-capability-extended]')
         run: node scripts/check-capability-inspection.mjs
       - name: Run selected synthetic live profile
         env:
@@ -87,6 +88,8 @@ jobs:
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             profile="$REQUESTED_PROFILE"
             seed="${REQUESTED_SEED:-42}"
+          elif [[ "$HEAD_MESSAGE" == *"[run-capability-extended]"* ]]; then
+            profile=capability-extended
           elif [[ "$HEAD_MESSAGE" == *"[run-capability-focused]"* ]]; then
             profile=capability-focused
           elif [[ "$HEAD_MESSAGE" == *"[run-capability-generation]"* ]]; then
@@ -106,6 +109,7 @@ jobs:
             diagnostics) args=(--live --generation-only --external-generation --cases=F01,F05,F09 --limit=3);;
             smoke) args=(--live --generation-only --external-generation --cases=F01,F02,F04,F05,F08,F09,F11,F13,F14 --limit=9);;
             capability) args=(--live --generation-only --capability --limit=18);;
+            capability-extended) args=(--live --generation-only --capability-extended --limit=22);;
             capability-focused) args=(--live --generation-only --capability --focused --cases=C03,C06,C07,C09,C11,C12,C15,C17,C18 --limit=9);;
             random) args=(--live --generation-only --random=10 "--seed=$seed" --limit=10);;
             *) echo "::error::Invalid live profile"; exit 1;;
