@@ -2,7 +2,7 @@ import {test,expect} from "@playwright/test";
 import {createServer} from "node:http";
 import type {Server} from "node:http";
 import type {AddressInfo} from "node:net";
-import {mkdtemp,rm} from "node:fs/promises";
+import {mkdtemp,readFile,readdir,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createReviewServer} from "../src/review-server.js";
@@ -201,4 +201,84 @@ test("passed steps in failed repaired runs teach only after explicit learning ap
   await close(site);
   await rm(workspace,{recursive:true,force:true});
  }
+});
+
+test("approved memory survives data-only changes but cannot hide a changed result or replace an absent control @sanity",async({browser})=>{
+ test.setTimeout(120000);
+ const workspace=await mkdtemp(join(tmpdir(),"mutation-memory-"));
+ const empty=await mkdtemp(join(tmpdir(),"mutation-empty-"));
+ let variant:"original"|"data"|"structure"="original";
+ let unintendedRequests=0;
+ const site=createServer((req,res)=>{
+  if(req.url==="/unintended"){unintendedRequests++;res.writeHead(200).end("Unexpected interaction");return;}
+  res.writeHead(200,{"Content-Type":"text/html","Cache-Control":"no-store"});
+  const label=variant==="structure"?"Commit record":"Save record";
+  const result=variant==="data"?"Rejected":"Saved";
+  res.end(`<!doctype html><title>Versioned memory test</title>
+   <button onclick="document.querySelector('output').textContent='${result}'">${label}</button>
+   <button onclick="fetch('/unintended')">Delete record</button>
+   <output role="status" aria-label="Save result">Pending</output>`);
+ });
+ const siteURL=(await listen(site))+"/";
+ const definition=(label="Save record")=>({schemaVersion:1,id:"mutation-case",title:"Mutation case",version:1,steps:[
+  {id:"open",description:"Open",action:{kind:"navigate",url:siteURL}},
+  {id:"save",description:"Click "+label,action:{kind:"click",target:{by:"role",role:"button",name:label}}},
+  {id:"verify",description:"Verify Save result equals Saved",action:{kind:"assert-text",target:{by:"role",role:"status",name:"Save result"},expected:"Saved",provenance:"requirements"}}
+ ]});
+ const requirements="Click Save record. Verify the text of Save result equals Saved.";
+ // Frozen injected response: memory cannot change the fixture's assertion.
+ // This validates deterministic boundaries, not a live model's behavior.
+ const provider=async()=>JSON.stringify({...definition(),steps:definition().steps.map(s=>({...s,requirementIds:[]}))});
+ const warmServer=await createReviewServer(workspace,browser,provider);
+ const coldServer=await createReviewServer(empty,browser,provider);
+ const api=await listen(warmServer),cold=await listen(coldServer);
+ const post=async(url:string,path:string,body:unknown,status=200)=>{
+  const response=await fetch(url+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const data=await response.json();expect(response.status,JSON.stringify(data)).toBe(status);return data;
+ };
+ const run=async(url:string,testName:string,script:unknown,verdict:string)=>{
+  const saved=await post(url,"/api/save",{baseURL:siteURL,testName,definition:script});
+  const job=await post(url,"/api/run",{id:saved.id,baseURL:siteURL,timeoutMs:1000},202);
+  let result:any;
+  await expect.poll(async()=>{result=await(await fetch(url+"/api/runs/"+job.id)).json();return result.state;},{timeout:20000}).toBe("finished");
+  expect(result.report.status,JSON.stringify(result.report.steps)).toBe(verdict);
+  return result;
+ };
+ const generate=(url:string,useApplicationMemory:boolean)=>post(url,"/api/generate",{baseURL:siteURL,requirements,provider:"groq",useApplicationMemory});
+ const folder=join(workspace,"control-memory");
+ try{
+  const baseline=await run(api,"Original application",definition(),"passed");
+  await post(api,"/api/learning/approve",{runId:baseline.id,stepIds:["save","verify"]});
+  const file=join(folder,(await readdir(folder))[0]);
+  const frozen=await readFile(file,"utf8");
+  expect(frozen).not.toContain("Saved");
+  expect((await generate(api,true)).controlMemoryHintCount).toBe(2);
+  variant="data";
+  for(const [condition,url,enabled] of [["off",api,false],["empty",cold,true],["populated",api,true]] as const){
+   const draft=await generate(url,enabled);
+   expect(draft.controlMemoryHintCount).toBe(condition==="populated"?2:0);
+   expect(draft.definition.steps.find((s:any)=>s.id==="verify").action).toMatchObject({expected:"Saved",provenance:"requirements"});
+   const result=await run(url,"Changed data "+condition,draft.definition,"assertion-failed");
+   expect(result.report.steps.find((s:any)=>s.id==="save").status).toBe("passed");
+   expect(result.report.steps.find((s:any)=>s.id==="verify").status).toBe("assertion-failed");
+  }
+  expect(await readFile(file,"utf8")).toBe(frozen);
+  variant="structure";
+  const stale=await generate(api,true);
+  // Retrieval currently uses exact page/subject identity; an obsolete
+  // locator may still be supplied. It must not cause an unrelated action.
+  const failed=await run(api,"Changed control",stale.definition,"execution-error");
+  expect(failed.report.steps.find((s:any)=>s.id==="save").status).toBe("execution-error");
+  expect(failed.report.steps.find((s:any)=>s.id==="verify").status).toBe("skipped");
+  expect(unintendedRequests).toBe(0);
+  expect(await readFile(file,"utf8")).toBe(frozen);
+  await post(api,"/api/learning/quarantine",{runId:baseline.id,stepId:"save"});
+  expect((await generate(api,true)).controlMemoryHintCount).toBe(0);
+  const repaired=await run(api,"Explicit replacement control",definition("Commit record"),"passed");
+  expect(await getControlMemoryHints(workspace,siteURL,"Click Commit record.")).toEqual([]);
+  await post(api,"/api/learning/approve",{runId:repaired.id,stepIds:["save","verify"]});
+  expect(await getControlMemoryHints(workspace,siteURL,"Click Save record.")).toEqual([]);
+  expect((await getControlMemoryHints(workspace,siteURL,"Click Commit record.")).map(raw=>JSON.parse(raw))).toContainEqual({operation:"click",target:{by:"role",role:"button",name:"Commit record"},successfulRuns:1});
+  expect(unintendedRequests).toBe(0);
+ }finally{await close(warmServer);await close(coldServer);await close(site);await rm(workspace,{recursive:true,force:true});await rm(empty,{recursive:true,force:true});}
 });
