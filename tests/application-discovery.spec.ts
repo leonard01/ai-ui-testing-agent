@@ -280,3 +280,60 @@ test("guided discovery observes manually authenticated pages and distinct same-U
   await expect(page.locator("#knowledge-panel")).toBeHidden();
  }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
 });
+
+test("discovery memory supplies relevant historical state hints to review-only generation and honors opt-out @sanity",async({browser})=>{
+ const workspace=await mkdtemp(join(tmpdir(),"discovery-generation-e2e-"));
+ const site=createServer((req,res)=>{
+  res.writeHead(200,{"Content-Type":"text/html"});
+  res.end(req.url==="/details"?'<h1>Details ready</h1>':'<button onclick="location.href=\'/details\'">Open details</button>');
+ });
+ const base=(await listen(site))+"/",prompts:string[]=[];
+ const review=await createReviewServer(workspace,browser,async request=>{
+  prompts.push(request.prompt);
+  return JSON.stringify({schemaVersion:1,id:"discovery-generated",title:"Discover details",version:1,steps:[
+   {id:"open",description:"Open application",action:{kind:"navigate",url:base},requirementIds:[]},
+   {id:"click",description:"Click Open details",action:{kind:"click",target:{by:"role",role:"button",name:"Open details"}},requirementIds:["R1"]},
+   {id:"verify",description:"Verify Details ready",action:{kind:"assert-visible",target:{by:"intent",value:"Details ready"},provenance:"requirements"},requirementIds:["R2"]}
+  ]});
+ });
+ const api=await listen(review);
+ const post=async(path:string,body:unknown)=>{
+  const response=await fetch(api+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const data=await response.json();expect(response.status,JSON.stringify(data)).toBe(200);return data;
+ };
+ const generate=(useApplicationMemory:boolean)=>post("/api/generate",{baseURL:base,requirements:"Click Open details. Verify Details ready is visible.",provider:"groq",useApplicationMemory});
+ try{
+  const cold=await generate(true);
+  expect(cold.discoveryMemoryHintCount).toBe(0);
+  expect(prompts.at(-1)).not.toContain("HISTORICAL APPLICATION DISCOVERY");
+  const session=await post("/api/guided-discovery/start",{baseURL:base});
+  const guided=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url()===base);
+  expect(guided).toBeDefined();
+  const capture=()=>post("/api/guided-discovery/capture",{sessionId:session.id});
+  const before=await capture();
+  expect(before.saved).toBe(true);
+  await guided!.getByRole("button",{name:"Open details"}).click();
+  await expect(guided!).toHaveURL(new URL("details",base).href);
+  const after=await capture();
+  expect(after.saved).toBe(true);
+  await post("/api/guided-discovery/attest",{sessionId:session.id,...after.attestation,controlName:"Open details"});
+  await post("/api/guided-discovery/close",{sessionId:session.id});
+  expect((await generate(true)).discoveryMemoryHintCount).toBe(0);
+  for(const [row,name,kind] of [[before,"Open details","button"],[after,"Details ready","heading"]] as const){
+   const report=row.discovery;
+   await post("/api/discovery-knowledge/name",{baseURL:base,stateId:report.pageFingerprint+"-guided-"+report.stateFingerprint,
+    stateFingerprint:report.stateFingerprint,controlIndex:report.controls.find((c:any)=>c.kind===kind).index,name,confirmed:true});
+  }
+  const off=await generate(false);
+  expect(off.discoveryMemoryHintCount).toBe(0);
+  expect(prompts.at(-1)).not.toContain("HISTORICAL APPLICATION DISCOVERY");
+  const warm=await generate(true);
+  expect(warm.discoveryMemoryHintCount).toBe(2);
+  expect(warm.needsReview).toBe(true);
+  expect(prompts.at(-1)).toContain("HISTORICAL APPLICATION DISCOVERY");
+  expect(prompts.at(-1)).toContain(JSON.stringify({control:"Details ready",observedKind:"heading",context:"historical subsequent state",previousControl:"Open details",previousInteraction:"tester-attested click",provenance:"tester-approved-name"}));
+  expect(prompts.at(-1)).toContain("Never introduce additional actions");
+  expect(warm.definition.steps).toHaveLength(3);
+  expect(warm.definition.steps.at(-1).action.provenance).toBe("requirements");
+ }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
+});
