@@ -65,3 +65,15 @@ Run 46235477267; commit e958e3d. All 18 cases attempted, no rate limits. Nine GE
 | C18 | Fidelity | Fidelity: incomplete workflow and incorrect status |
 
 Scoping improved from 1/4 to 4/4; overall structural score stayed 9/18. These are single stochastic observations. Root-level requirement ID recovery must never infer step mappings or suppress review warnings. Clarify provenance, visible versus text assertions, exact comparison and supported link locator strategy in the generation prompt. The queued extended run 46236625243 remains pinned to pre-fix commit 956584a and is a baseline for the 22 new scenarios, not validation of these fixes.
+
+## Targeted generation fixes benchmark
+
+Run 46238147102, commit bc0095e: 12 GEN-VALID, three GF, three GEN-FIDITY-FAIL (structural checks only), all 18 attempted with no rate limits and nine deterministic controls passed. (GEN-FIDELITY-FAIL is the harness outcome name.) 
+- C03: missing assertion, C07 and C17: invalid JSON.
+- C09: scoped click correct, expected text altered from "Project Beta: Archive" to "Project BetaArchive".
+- C15: requested substring and contains comparison replaced by exact full text.
+- C18: check and removal interactions replaced with visibility assertions.
+- C02: submit button targeted using a label; C08, C12 and C13: assertion uses stale status text as a locator. These escaped the structural pass metric.
+- The corrected branch's complete CI passed on rerun (46238147105, attempt 2).
+- The extended baseline (46236625243) recorded 17/22 structural passes; four schema failures and one fidelity failure. All 14 keyboard actions matched the key expectations, but several assertion locators used stale status content. Unsupported widget roles and a wrapped select label were also observed.
+- Stable status names, wrapped select label extraction and conservative action/assertion mapping checks passed CI on 223572d (46239549993). Fast-forwarded the live harness to that verified implementation. A fresh comparison must distinguish these additional changes from the 12/18 result.
