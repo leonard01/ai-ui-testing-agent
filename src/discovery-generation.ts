@@ -2,6 +2,7 @@ import {readDiscoveryKnowledge} from "./discovery-knowledge.js";
 
 const MAX_AGE=30*86400000;
 const MAX_HINTS=4;
+const MAX_HOPS=3,MAX_PATHS=256;
 const fresh=(date:string,now:number)=>Date.parse(date)<=now&&now-Date.parse(date)<=MAX_AGE;
 const kinds=new Set(["button","link","checkbox","radio","combobox","select","textbox","input","textarea","heading","status","searchbox","tab","switch"]);
 type Knowledge=Awaited<ReturnType<typeof readDiscoveryKnowledge>>;
@@ -22,7 +23,8 @@ function subjects(state:State,requirements:string,now:number){
 }
 
 /** Bounded advisory context, not executable locators or inferred steps.
- * Entry observations and one tester-attested outgoing relationship only.
+ * Entry observations and up to three consecutive, tester-attested relationships
+ * from a single capture sequence. Never stitch separate demonstrations.
  * Names must already occur exactly in the current tester instructions.
  * No raw URL, state fingerprint, arbitrary DOM content or assertion value.
  */
@@ -43,20 +45,46 @@ export async function getDiscoveryGenerationHints(workspace:string,siteURL:strin
    })});
   }
  }
- for(const edge of knowledge.relationships){
-  if(!edge.interaction||!fresh(edge.observedAt,now)||!fresh(edge.fromObservedAt,now))continue;
-  const before=byId.get(edge.from),after=byId.get(edge.to);
-  if(!before?.entryPage||!after)continue;
-  const trigger=bySubject.get(before.id)?.find(n=>n.index===edge.interaction!.controlIndex&&n.kind===edge.interaction!.controlKind);
-  if(!trigger)continue;
-  for(const n of bySubject.get(after.id)??[]){
-   if(n.name===trigger.name||!trigger.locations.some(i=>n.locations.some(j=>j>i+trigger.name.length-1)))continue;
-   candidates.push({key:"after:"+trigger.name+"\0"+n.name,kind:n.kind,order:n.locations[0],hint:JSON.stringify({
-    control:n.name,observedKind:n.kind,context:"historical subsequent state",previousControl:trigger.name,
-    previousInteraction:"tester-attested click",provenance:"tester-approved-name"
-   })});
-  }
+ // Capture IDs and original statuses prevent joining separate sessions or
+ // promoting an earlier partial observation after a later clean recapture.
+ const edges=knowledge.relationships.filter(e=>e.interaction&&e.fromStatus==="observed"&&e.toStatus==="observed"&&
+  fresh(e.observedAt,now)&&fresh(e.fromObservedAt,now)&&Date.parse(e.fromObservedAt)<=Date.parse(e.observedAt)&&byId.has(e.from)&&byId.has(e.to));
+ type Edge=typeof edges[number];
+ const byCapture=new Map<string,Edge[]>();
+ for(const edge of edges){
+  const key=edge.sequenceId+":"+edge.fromCapture;
+  byCapture.set(key,[...(byCapture.get(key)??[]),edge]);
  }
+ let explored=0,overflow=false;
+ function walk(edge:Edge,afterPosition:number,history:string[],visited:Set<string>){
+  if(overflow||history.length>=MAX_HOPS||visited.has(edge.to))return;
+  if(++explored>MAX_PATHS){overflow=true;return;}
+  const trigger=bySubject.get(edge.from)?.find(n=>n.index===edge.interaction!.controlIndex&&n.kind===edge.interaction!.controlKind);
+  if(!trigger)return;
+  // Match the earliest non-overlapping occurrence after the previous trigger.
+  const position=trigger.locations.find(i=>i>=afterPosition);
+  if(position===undefined)return;
+  const nextPosition=position+trigger.name.length,chain=[...history,trigger.name];
+  for(const n of bySubject.get(edge.to)??[]){
+   const order=n.locations.find(i=>i>=nextPosition);
+   if(n.name===trigger.name||order===undefined)continue;
+   const hint=JSON.stringify({control:n.name,observedKind:n.kind,context:"historical subsequent state",
+    previousControl:trigger.name,previousInteraction:"tester-attested click",provenance:"tester-approved-name",
+    ...(chain.length>1?{precedingControls:chain.slice(0,-1)}:{})});
+   // Never truncate a JSON hint in the prompt.
+   if(hint.length<=500)candidates.push({key:"after:"+JSON.stringify([chain,n.name]),kind:n.kind,order,hint});
+  }
+  const nextVisited=new Set(visited);nextVisited.add(edge.to);
+  const successors=byCapture.get(edge.sequenceId+":"+edge.toCapture)??[];
+  // Multiple edges for the same capture pair are inconsistent evidence.
+  if(successors.length===1&&successors[0].from===edge.to)walk(successors[0],nextPosition,chain,nextVisited);
+ }
+ for(const edge of edges){
+  if(!byId.get(edge.from)?.entryPage)continue;
+  if((byCapture.get(edge.sequenceId+":"+edge.fromCapture)?.length??0)!==1)continue;
+  walk(edge,0,[],new Set([edge.from]));
+ }
+ if(overflow)return [];
  const groups=new Map<string,typeof candidates>();
  for(const item of candidates)groups.set(item.key,[...(groups.get(item.key)??[]),item]);
  return [...groups.values()].filter(items=>new Set(items.map(i=>i.kind)).size===1)
