@@ -4,7 +4,7 @@ import {writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {inspectApplication} from "../dist/inspect.js";
 import {installBrowserRequestPolicy} from "../dist/browser-request-policy.js";
-import {externalSites,externalInspectionVariants,checkExternalSiteSnapshot} from "./external-generation-sites.mjs";
+import {externalSites,externalInspectionVariants,externalReserveSites,checkExternalSiteSnapshot} from "./external-generation-sites.mjs";
 
 // Independent diagnostic only: examine whether required controls are present
 // outside the bounded production snapshot. Do not change the browser policy,
@@ -43,7 +43,7 @@ async function diagnose(site,browser){
  finally{await context.close();}
 }
 const browser=await chromium.launch();
-const rows=[],diagnostics=[],variants=[];
+const rows=[],diagnostics=[],variants=[],reserves=[];
 async function inspect(site){
  try{return checkExternalSiteSnapshot(site,await inspectApplication(site.url,browser));}
  catch{return {id:site.id,outcome:"INSPECTION-ERROR",httpStatus:null};}
@@ -60,8 +60,13 @@ try{
   variants.push({...result,parentId:site.parentId});
   console.log(site.id,result.outcome);
  }
+ for(const site of externalReserveSites){
+  const result=await inspect(site);
+  reserves.push(result);
+  console.log(site.id,result.outcome);
+ }
 }finally{await browser.close();}
-const report={mode:"initial-inspection-only",rows,diagnostics,variants};
+const report={mode:"initial-inspection-only",rows,diagnostics,variants,reserves};
 await writeFile("external-site-preflight.json",JSON.stringify(report,null,2)+"\n");
 console.log(JSON.stringify(report,null,2));
 // A missing candidate is incomplete coverage, not a model failure.
