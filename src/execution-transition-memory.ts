@@ -23,7 +23,7 @@ const project=(r:ApplicationDiscovery)=>({page:r.pageFingerprint,state:r.stateFi
  * Both captures must be complete and from the same approved origin.
  */
 export function makeExecutionTransition(before:ApplicationDiscovery,after:ApplicationDiscovery,origin:string,name:string):ExecutionTransition|null{
- if(before.siteOrigin!==origin||after.siteOrigin!==origin||before.status!=="observed"||after.status!=="observed"||
+ if(before.source!=="execution-dom-observation"||after.source!=="execution-dom-observation"||before.siteOrigin!==origin||after.siteOrigin!==origin||before.status!=="observed"||after.status!=="observed"||
     before.requestedPageFingerprint!==before.pageFingerprint||after.requestedPageFingerprint!==after.pageFingerprint||
     (before.pageFingerprint===after.pageFingerprint&&before.stateFingerprint===after.stateFingerprint)||
     Date.parse(before.observedAt)>Date.parse(after.observedAt)||!name||name.length>80)return null;
