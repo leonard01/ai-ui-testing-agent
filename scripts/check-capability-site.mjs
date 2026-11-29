@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+import {createCapabilityServer} from "./capability-site.mjs";
+const server=createCapabilityServer();
+await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve)});
+const base="http://127.0.0.1:"+server.address().port;
+let browser;
+try{
+ browser=await chromium.launch();
+ const page=await browser.newPage();
+ await page.goto(base);
+ const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ const status=id=>page.locator("#"+id).innerText();
+ const save=page.getByRole("button",{name:"Save record",exact:true});
+ assert.equal(await save.count(),1);
+ for(const locator of [page.getByText("Save record",{exact:true}),page.getByTestId("save-record"),page.locator("#save-record"),page.locator("xpath=//button[@id='save-record']")])assert.equal(await locator.count(),1);
+ await save.click();assert.equal(await status("save-result"),"Saved");
+ await page.getByLabel("Full name",{exact:true}).fill("Test person");
+ await page.getByLabel("Notes",{exact:true}).fill("Example notes");
+ await page.getByPlaceholder("Search records",{exact:true}).fill("test");
+ await page.getByLabel("Subscribe",{exact:true}).check();
+ await page.getByLabel("Subscribe",{exact:true}).uncheck();
+ assert.equal(await page.getByLabel("Subscribe",{exact:true}).isChecked(),false);
+ await page.getByLabel("Express delivery",{exact:true}).check();
+ await page.getByLabel("Region",{exact:true}).selectOption("north");
+ await page.getByRole("button",{name:"Submit details"}).click();
+ assert.equal(await status("form-result"),"Details submitted");
+ await page.getByLabel("Keyboard field").press("Enter");assert.equal(await status("key-result"),"Enter");
+ for(const [role,name,button] of [["listitem","Project Beta","Archive"],["article","Article Beta","Bookmark"],["row","Order Beta","Inspect"],["group","Group Beta","Activate"]]){
+ await page.getByRole(role).filter({has:page.getByText(name,{exact:true})}).getByRole("button",{name:button,exact:true}).click();
+ assert.equal(await status("scope-result"),name+": "+button);
+ }
+ assert.equal(await page.getByRole("button",{name:"Duplicate action",exact:true}).count(),2);
+ await page.getByRole("button",{name:"Duplicate action",exact:true}).nth(1).click();
+ assert.equal(await status("ambiguity-result"),"Action 2");
+ assert.equal(await page.locator(".visibility-sample").count(),2);
+ assert.equal(await page.locator(".visibility-sample").filter({visible:true}).count(),1);
+ await page.getByRole("button",{name:"Reveal delayed control"}).click();
+ await page.getByRole("button",{name:"Delayed action",exact:true}).click();assert.equal(await status("dynamic-result"),"Delayed action completed");
+ await page.getByRole("button",{name:"Replace control",exact:true}).click();
+ await page.getByRole("button",{name:"Replacement control",exact:true}).click();assert.equal(await status("dynamic-result"),"Replacement clicked");
+ await page.locator("#hover-area").hover();await page.getByRole("button",{name:"Reveal action",exact:true}).click();assert.equal(await status("dynamic-result"),"Hover action clicked");
+ assert.equal(await page.locator(".count-sample").count(),3);
+ await page.getByLabel("Product search").fill("Notebook");await page.getByRole("button",{name:"Search products"}).click();
+ assert.deepEqual(await page.locator(".product-card").allTextContents(),["Notebook"]);
+ await page.getByLabel("Task name").fill("Review report");await page.getByRole("button",{name:"Add task"}).click();assert.equal(await status("task-status"),"1 task, 0 completed");
+ await page.getByLabel("Complete Review report").check();assert.equal(await status("task-status"),"1 task, 1 completed");
+ await page.getByRole("button",{name:"Delete task"}).click();assert.equal(await status("task-status"),"0 tasks, 0 completed");
+ await page.getByRole("link",{name:"Open details page"}).click();
+ assert.equal(page.url(),base+"/next?view=details#summary");
+ assert.equal(await page.locator("#summary").innerText(),"Details ready");
+ assert.deepEqual(errors,[]);
+ console.log("Capability laboratory: independent fixture smoke passed");
+}finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}
