@@ -17,7 +17,7 @@ import { ensureAllowedNavigation } from "./inspect.js";
 import { installBrowserRequestPolicy } from "./browser-request-policy.js";
 import { AmbiguousIntentError, discoverTarget, findLocatorAlternatives, findAssertionAlternatives, captureAssertionSearchIndex, captureElementSearchIndex, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import type { RunReport, TestAction, StepResult } from "./domain.js";
-import { makeControlObservation, type ControlObservation } from "./control-memory.js";
+import { makeControlObservation, resolvedIntentLocator, type ControlObservation } from "./control-memory.js";
 
 export interface RunOptions {
   baseURL: string;
@@ -236,7 +236,18 @@ export async function runTest(
           let controlObservation: ControlObservation | null = null;
           if (options.onVerifiedControl) {
             try {
-              const candidate = makeControlObservation(base.href, page.url(), action);
+              let candidate = makeControlObservation(base.href, page.url(), action);
+              if (!candidate && result.resolution && action.target.by === "intent") {
+                const canonical = resolvedIntentLocator(action, result.resolution);
+                if (canonical) {
+                  const exact = locate(page, canonical);
+                  // The live intent resolver uses operation eligibility filters.
+                  // Never learn a broader locator unless it uniquely identifies
+                  // that exact same element without those filters.
+                  if (await exact.count() === 1 && await target.and(exact).count() === 1)
+                    candidate = makeControlObservation(base.href, page.url(), {...action,target:canonical} as TestAction);
+                }
+              }
               if (candidate && await target.count() === 1 && await target.isVisible())
                 controlObservation = candidate;
             } catch { /* Learning must never change execution. */ }
