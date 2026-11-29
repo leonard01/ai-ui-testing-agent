@@ -32,13 +32,16 @@ export async function getDiscoveryGenerationHints(workspace:string,siteURL:strin
  let knowledge:Knowledge;
  try{knowledge=await readDiscoveryKnowledge(workspace,siteURL);}catch{return [];}
  // A truncated view can conceal conflicting evidence; fail closed.
- if(knowledge.truncated)return [];
+ if(knowledge.truncated||knowledge.invalid)return [];
  const now=Date.now(),source=requirements.slice(0,12000);
  const states=knowledge.states.filter(s=>fresh(s.observedAt,now)&&s.status==="observed");
  const byId=new Map(states.map(s=>[s.id,s]));
+ const initial=new Set(knowledge.initialGuidedStates),subsequent=new Set(knowledge.subsequentGuidedStates);
+ // A known later-only state is not an entry observation, even at the same URL.
+ const entryCandidate=(s:State)=>s.entryPage&&(!subsequent.has(s.id)||initial.has(s.id));
  const bySubject=new Map(states.map(s=>[s.id,subjects(s,source,now)]));
  const candidates:Array<{key:string;kind:string;hint:string;order:number}>=[];
- for(const state of states.filter(s=>s.entryPage)){
+ for(const state of states.filter(entryCandidate)){
   for(const n of bySubject.get(state.id)??[]){
    candidates.push({key:"entry:"+n.name,kind:n.kind,order:n.locations[0],hint:JSON.stringify({
     control:n.name,observedKind:n.kind,context:"historical entry state",provenance:"tester-approved-name"
@@ -80,7 +83,8 @@ export async function getDiscoveryGenerationHints(workspace:string,siteURL:strin
   if(successors.length===1&&successors[0].from===edge.to)walk(successors[0],nextPosition,chain,nextVisited);
  }
  for(const edge of edges){
-  if(!byId.get(edge.from)?.entryPage)continue;
+  const root=byId.get(edge.from);
+  if(!root||!entryCandidate(root)||edge.fromCapture!==1)continue;
   if((byCapture.get(edge.sequenceId+":"+edge.fromCapture)?.length??0)!==1)continue;
   walk(edge,0,[],new Set([edge.from]));
  }
