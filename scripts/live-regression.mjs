@@ -82,13 +82,34 @@ export function failureDetails(definition,report) {
     ambiguity:step.ambiguity??null,blockedClick:step.blockedClick??null,
     elementSearchAvailable:step.elementSearchAvailable??false};
 }
-export function responseShape(usage) {
+// Only fixed schema vocabulary and value types are safe for external diagnostics.
+const diagnosticFields=new Set(["schemaVersion","id","title","version","steps","requirementNotes","requirementIds","memoryPrerequisite","description","action","kind","target","by","role","name","value","within","text","hasText","nth","expected","match","scope","provenance","key","url","rolePolicy","instructionCoverage","requirements","sourceUrl","sourceInstructions","workingInstructions","intent","selector","comparison","availability","issue"]);
+const diagnosticEnum=(value,allowed)=>allowed.includes(value)?value:(value===undefined?null:"other");
+const valueType=v=>v===null?"null":Array.isArray(v)?"array":typeof v;
+const safeKeys=v=>v&&typeof v==="object"&&!Array.isArray(v)?Object.keys(v).slice(0,32).map(k=>diagnosticFields.has(k)?k:"[other]"):[];
+function safeValidation(value){
+  if(typeof value!=="string")return undefined;
+  if(value==="Passed generator validation; human review required.")return value;
+  return value.split("; ").slice(0,12).map(part=>{
+    const m=part.match(/^([A-Za-z0-9_.\[\]]{1,160}): (unrecognized_keys|invalid_type|invalid_value|invalid_union|too_small|too_big|custom|invalid_format|invalid_enum_value|invalid_literal)(.*)$/);
+    if(!m)return "[other validation]";
+    const path=m[1].replace(/[A-Za-z_][A-Za-z0-9_]*/g,k=>diagnosticFields.has(k)||k==="test"?k:"[other]");
+    const keys=m[2]==="unrecognized_keys"?m[3].match(/\(([^)]*)\)/)?.[1].split(", ").map(k=>diagnosticFields.has(k)?k:"[other]"):[];
+    return path+": "+m[2]+(keys?.length?" ("+keys.join(", ")+")":"");
+  }).join("; ");
+}
+export function responseShape(usage,{external=false}={}) {
   return (usage?.responseDiagnostics??[]).map(r=>{
     let parsed;try{parsed=JSON.parse(r.repairedJSON??r.raw??"");}catch{}
-    return {call:r.call,mode:r.mode,validation:r.validation,accepted:r.accepted,
-      finishReason:r.finishReason,repairs:r.repairs,
-      rootKeys:parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?Object.keys(parsed):[],
-      stepKeys:Array.isArray(parsed?.steps)?parsed.steps.map((s,i)=>({step:i+1,keys:s&&typeof s==="object"?Object.keys(s):[]})):[]};
+    const keys=external?safeKeys:v=>v&&typeof v==="object"&&!Array.isArray(v)?Object.keys(v):[];
+    const actions=["navigate","click","hover","check","uncheck","select-option","press","fill","assert-text","assert-visible","assert-url","assert-count"];
+    const strategies=["role","label","placeholder","text","intent","id","testid","css","xpath"];
+    const roles=["button","textbox","checkbox","radio","combobox","heading","status","listitem","article","row","group","textarea","link"];
+    const scopeShape=v=>({type:valueType(v),keys:keys(v),role:diagnosticEnum(v?.role,roles),textType:valueType(v?.text)});
+    return {call:r.call,mode:r.mode,validation:external?safeValidation(r.validation):r.validation,accepted:r.accepted,
+      finishReason:external?diagnosticEnum(r.finishReason,["stop","length","content_filter","tool_calls"]):r.finishReason,repairs:external?undefined:r.repairs,repairCount:r.repairs?.length??0,
+      rootKeys:keys(parsed),
+      stepKeys:Array.isArray(parsed?.steps)?parsed.steps.slice(0,100).map((s,i)=>({step:i+1,keys:keys(s),actionKind:diagnosticEnum(s?.action?.kind,actions),actionKeys:keys(s?.action),targetKeys:keys(s?.action?.target),targetBy:diagnosticEnum(s?.action?.target?.by,strategies),targetRole:diagnosticEnum(s?.action?.target?.role,roles),...("within" in (s?.action&&typeof s.action==="object"?s.action:{})?{actionScope:scopeShape(s.action.within)}:{}),...("within" in (s?.action?.target&&typeof s.action.target==="object"?s.action.target:{})?{targetScope:scopeShape(s.action.target.within)}:{})})):[]};
   });
 }
 
@@ -167,7 +188,8 @@ export async function main(){
         row.firstResponseClean=row.firstAttemptAccepted&&diagnostics.length===1&&diagnostics[0].accepted===true&&!(diagnostics[0].repairs?.length)&&!diagnostics[0].repairedJSON;row.providerCalls=data.aiUsage?.modelCalls??null;
         // Local-only evidence. External pages can contain arbitrary sensitive text:
         // retain summary metadata, not raw page/model payloads for external cases.
-        if(c.mode==="local"){row.responseShape=responseShape(data.aiUsage);row.generatedSteps=data.definition?.steps??null;row.coverageIssues=data.definition?.instructionCoverage?.entries?.filter(e=>e.issue||!e.stepIds?.length).map(e=>({id:e.id,issue:e.issue,availability:e.availability,stepIds:e.stepIds}))??null;row.validationProblems=data.problems??null;await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");}
+        row.responseShape=responseShape(data.aiUsage,{external:c.mode!=="local"});
+        if(c.mode==="local"){row.generatedSteps=data.definition?.steps??null;row.coverageIssues=data.definition?.instructionCoverage?.entries?.filter(e=>e.issue||!e.stepIds?.length).map(e=>({id:e.id,issue:e.issue,availability:e.availability,stepIds:e.stepIds}))??null;row.validationProblems=data.problems??null;await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");}
         if(status!==200||!data.definition){row.outcome=data.source==="inspection"?"UA":"GF";row.reason=c.mode==="local"?(data.error??"No definition"):"External generation failed; inspect privately in application";if(shouldStopProvider(data))stop=true;continue;}
         if(generationOnly){row.staticChecks=generationChecks(data.definition,c.expected);row.outcome=row.staticChecks&&!row.staticChecks.passed?"GEN-FIDELITY-FAIL":"GEN-VALID";row.reason="Schema accepted; runtime behaviour not evaluated";continue;}
         if(c.mode!=="local"){row.reason="Generated; external execution requires reviewed draft and independent oracle";continue;}
