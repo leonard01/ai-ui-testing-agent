@@ -149,3 +149,75 @@ test("user-supplied pages are discovered separately, without learning redirected
   await expect(summary).toBeHidden();
  }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
 });
+
+test("guided discovery observes manually authenticated pages and distinct same-URL states without persisting session data @sanity",async({browser,page})=>{
+ const workspace=await mkdtemp(join(tmpdir(),"guided-discovery-"));
+ const site=createServer((req,res)=>{
+  if(req.url==="/login"&&req.method==="POST"){
+   req.resume();
+   req.on("end",()=>{
+    res.writeHead(303,{Location:"/protected","Set-Cookie":"session=PRIVATE_GUIDED_SESSION; Path=/; HttpOnly"});
+    res.end();
+   });
+   return;
+  }
+  if(req.url==="/protected"||req.url==="/account"){
+   if(!req.headers.cookie?.includes("session=PRIVATE_GUIDED_SESSION")){
+    res.writeHead(302,{Location:"/"});res.end();return;
+   }
+   res.writeHead(200,{"Content-Type":"text/html"});
+   res.end(req.url==="/account"
+    ?'<h1>Account</h1><input aria-label="Private account label" value="PRIVATE_ACCOUNT_VALUE">'
+    :'<h1>Protected</h1><button onclick="document.querySelector(\'#panel\').hidden=false">Open panel</button><section id="panel" hidden><button>Save changes</button></section><a href="/account">Account</a>');
+   return;
+  }
+  res.writeHead(200,{"Content-Type":"text/html"});
+  res.end('<form action="/login" method="POST"><label>Password<input name="password" type="password"></label><button>Sign in</button></form>');
+ });
+ const url=await listen(site);
+ let providerCalls=0;
+ const review=await createReviewServer(workspace,browser,async()=>{providerCalls++;throw Error("No AI");});
+ const api=await listen(review);
+ try{
+  await page.goto(api);
+  await page.locator("#base-url").fill(url+"/");
+  await page.getByRole("button",{name:"Open guided browser",exact:true}).click();
+  await expect(page.locator("#guided-discovery-status")).toContainText("Browser open for",{timeout:20000});
+  const guided=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url()===url+"/");
+  expect(guided).toBeDefined();
+  const second=await page.request.post(api+"/api/guided-discovery/start",{data:{baseURL:url}});
+  expect(second.status()).toBe(409);
+  // Synthetic human interaction: credentials are entered only in the target application.
+  await guided!.getByLabel("Password").fill("PRIVATE_GUIDED_PASSWORD");
+  await guided!.getByRole("button",{name:"Sign in"}).click();
+  await expect(guided!).toHaveURL(url+"/protected");
+  const capture=page.getByRole("button",{name:"Capture current page",exact:true});
+  await capture.click();
+  await expect(page.locator("#guided-discovery-status")).toContainText("1/20 captures");
+  await guided!.getByRole("button",{name:"Open panel"}).click();
+  await capture.click();
+  await expect(page.locator("#guided-discovery-status")).toContainText("2/20 captures");
+  await guided!.getByRole("link",{name:"Account"}).click();
+  await expect(guided!).toHaveURL(url+"/account");
+  await capture.click();
+  await expect(page.locator("#guided-discovery-status")).toContainText("3/20 captures");
+  const root=join(workspace,"application-discovery"),[folder]=await readdir(root);
+  const files=await readdir(join(root,folder));
+  expect(files).toHaveLength(3);
+  const reports=[];
+  for(const file of files){
+    const raw=await readFile(join(root,folder,file),"utf8");
+    for(const value of ["PRIVATE_GUIDED_PASSWORD","PRIVATE_GUIDED_SESSION","PRIVATE_ACCOUNT_VALUE","Private account label","/protected","/account"])expect(raw).not.toContain(value);
+    const report=JSON.parse(raw);
+    expect(report.source).toBe("guided-dom-observation");
+    reports.push(report);
+  }
+  expect(new Set(reports.map(r=>r.pageFingerprint)).size).toBe(2);
+  expect(new Set(reports.map(r=>r.stateFingerprint)).size).toBe(3);
+  expect(providerCalls).toBe(0);
+  await page.getByRole("button",{name:"Close guided browser",exact:true}).click();
+  await expect(page.locator("#guided-discovery-status")).toContainText("Guided browser closed");
+  expect(guided!.isClosed()).toBe(true);
+  await expect(capture).toBeDisabled();
+ }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
+});
