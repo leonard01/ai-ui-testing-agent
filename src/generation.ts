@@ -3,6 +3,7 @@ import { ModelJSONSyntaxError, parseModelJSON } from "./model-json.js";
 import { normaliseMixedLocators } from "./locator-normalisation.js";
 import { recoverMissingAssertionProvenance } from "./assertion-provenance-recovery.js";
 import { recoverGroundedGeneration } from "./grounded-generation-recovery.js";
+import { recoverDiscoveryLinkRoles } from "./discovery-generation-recovery.js";
 import type { ResponseDiagnosticObserver } from "./response-diagnostics.js";
 import { groqResponsePolicy, isGroqJSONModeFailure } from "./hosted-providers.js";
 import { decodeEmbeddedCoverage, proposedCoverage, sourceRequirements } from "./requirement-preservation.js";
@@ -184,9 +185,10 @@ export async function generateDraft(
       const recovered = parseModelJSON(output);
       const normalised = normaliseMixedLocators(recovered.value, instructions);
       const grounded = recoverGroundedGeneration(normalised.value, instructions, snapshot);
-      const provenanceRecovery = recoverMissingAssertionProvenance(grounded.value);
+      const discoveryRecovery = continuation ? {value:grounded.value,repairs:[]} : recoverDiscoveryLinkRoles(grounded.value,instructions,snapshot,options.discoveryHints??[]);
+      const provenanceRecovery = recoverMissingAssertionProvenance(discoveryRecovery.value);
       parsed = provenanceRecovery.value;
-      options.observeResponse?.(attempt, {repairs: [...recovered.repairs, ...normalised.repairs, ...grounded.repairs, ...provenanceRecovery.repairs], parsed});
+      options.observeResponse?.(attempt, {repairs: [...recovered.repairs, ...normalised.repairs, ...grounded.repairs, ...discoveryRecovery.repairs, ...provenanceRecovery.repairs], parsed});
     } catch (error) {
       problems = [error instanceof ModelJSONSyntaxError
         ? "test: model output was not valid JSON (" + error.reason + ")"
