@@ -29,7 +29,7 @@ export interface DraftOptions {
   baseURL: string;
   requirements?: string;
   model: string;
-  /** Only for explicit hosted-AI generation; one extra call on malformed model JSON. */
+  /** Explicit hosted-AI opt-in: at most one extra call for rejected draft output. */
   retryMalformedOutput?: boolean;
   observeResponse?: ResponseDiagnosticObserver;
   /** Bounded, generic previously observed prerequisite hints; not test steps. */
@@ -101,6 +101,10 @@ function describeSchemaIssues(error: ZodError): string[] {
       const keys = issue.keys.slice(0, 8).map(key => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(key) ? key : "[unsupported property]");
       return path + ": " + issue.code + " (" + keys.join(", ") + ")";
     }
+    // Only application-authored refinement messages are safe to return verbatim.
+    if (issue.code === "custom" && ["A test must contain at least one assertion", "First step must navigate to the application", "Step IDs must be unique"].includes(issue.message)) {
+      return path + ": " + issue.message;
+    }
     return path + ": " + issue.code;
   });
 }
@@ -139,8 +143,9 @@ export async function generateDraft(
   const { system, prompt } = makeGenerationPrompt(instructions, snapshot, hints, coverageEnabled, continuation);
   const overridePrompt = options.proceedUnresolved ? "\nThe tester explicitly requests an attempt despite uncertain functionality. Retain EVERY instruction and provide executable intent actions for each, even if targets are not yet identifiable. Do not substitute unrelated assertions. Mark uncertainties honestly." : "";
   const policy = groqResponsePolicy();
-  // Preserve the bounded JSON-only retry contract for reinterpretation without changing initial generation.
-  const maxAttempts = options.retryMalformedOutput && (policy === "hybrid" || continuation) ? 2 : 1;
+  // A malformed completion or invalid draft can be corrected once in the same
+  // response mode. Explicit provider errors retain the existing fallback policy.
+  const maxAttempts = options.retryMalformedOutput ? 2 : 1;
   let problems: string[] = [];
   let textFallback = false;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -150,7 +155,7 @@ export async function generateDraft(
       "Regenerate the COMPLETE test definition from the original requirements and snapshot.",
       "EVERY element in the steps array MUST be an object {id,description,action}.",
       "Do NOT include text-only steps, strings, descriptions by themselves, or commentary.",
-      "Do not drop requirements or invent extra actions merely to satisfy the schema.",
+      "Preserve every requested action, target, literal value, assertion and comparison. Do not drop requirements or invent extra actions merely to satisfy the schema.",
       "Return a fresh valid JSON object with the same test intent.",
     ].join("\n");
     let output: string;
@@ -161,7 +166,7 @@ export async function generateDraft(
         ...(textFallback ? { responseMode: "text" as const } : {}),
       });
     } catch (error) {
-      if (attempt < maxAttempts && policy !== "text" && !textFallback && isGroqJSONModeFailure(error)) {
+      if (attempt < maxAttempts && (policy === "hybrid" || (policy === "json" && continuation)) && !textFallback && isGroqJSONModeFailure(error)) {
         textFallback = policy === "hybrid";
         problems = ["provider: JSON generation failed"];
         continue;
