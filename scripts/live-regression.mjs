@@ -17,6 +17,7 @@ export function classifyLocal(id,definition,report,states) {
   const expected=id==="F01"?[[["Review report"],[]],[["Review report"],["Review report"]],[[],[]]]:id==="F02"||id==="F03"?[[["Alpha"],[]]]:id==="F04"?[[[],[]]]:null;
   if(!expected)return {outcome:"IE",reason:"No independent oracle"};
   if(report.status!=="passed")return {outcome:"EF",reason:"Runner did not pass",states};
+  if(!states.length)return {outcome:"IE",reason:"No independent state evidence",states};
   const assertion=(text)=>actions.some(a=>a.kind==="assert-text"&&a.expected===text&&(a.match??"exact")==="exact");
   const visible=(text)=>actions.some(a=>a.kind==="assert-visible"&&a.target?.by==="text"&&a.target.value===text);
   const coverage=id==="F01"?assertion("1 task, 1 completed")&&assertion("0 tasks, 0 completed")&&visible("Review report"):id==="F04"?assertion("0 tasks, 0 completed"):visible("Alpha");
@@ -32,11 +33,14 @@ export function safeLocalPlan(definition,base) {
   });
 }
 
+export function shouldStopProvider(data) {
+  return [401,403,429].includes(data.providerStatus)||["rate-limit","authentication","quota"].includes(data.category);
+}
 async function listen(server,port=0){await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,"127.0.0.1",resolve);});return "http://127.0.0.1:"+server.address().port;}
 async function close(server){if(server?.listening)await new Promise(resolve=>server.close(resolve));}
 async function api(base,path,body){const response=await fetch(base+path,{method:body===undefined?"GET":"POST",...(body===undefined?{}:{headers:{"content-type":"application/json"},body:JSON.stringify(body)}),signal:AbortSignal.timeout(240000)});return {status:response.status,data:await response.json()};}
-function redact(value){const key=process.env.GROQ_API_KEY?.trim();return JSON.stringify(value,(k,v)=>typeof v==="string"&&key?v.split(key).join("[REDACTED]"):v,2);}
-async function main(){
+export function redact(value){const key=process.env.GROQ_API_KEY?.trim();return JSON.stringify(value,(k,v)=>typeof v==="string"&&key?v.split(key).join("[REDACTED]"):v,2);}
+export async function main(){
   const args=process.argv.slice(2);
   if(args.includes("--list")){console.table(catalogue.cases.map(({id,title,mode})=>({id,title,mode})));return;}
   if(!args.includes("--live"))throw Error("Explicit --live required; use --list to inspect catalogue");
@@ -84,18 +88,18 @@ async function main(){
         summary.providerOperations++;
         const {status,data}=await api(base,"/api/generate",{baseURL:url,requirements:c.instructions,provider:"groq",useApplicationMemory:false});
         row.httpStatus=status;row.generationAttempts=data.generationAttempts??data.attempts??null;
-        row.usage=data.aiUsage?.summary??null;row.category=data.category??null;
+        row.usage=data.aiUsage?.summary??null;row.category=data.category??null;row.firstAttemptAccepted=data.generationAttempts===1&&status===200;row.providerCalls=data.aiUsage?.modelCalls??null;
         // Local-only evidence. External pages can contain arbitrary sensitive text:
         // retain summary metadata, not raw page/model payloads for external cases.
         if(c.mode==="local")await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");
-        if(status!==200||!data.definition){row.outcome=data.source==="inspection"?"UA":"GF";row.reason=data.error??"No definition";if(data.providerStatus===429||[401,403].includes(data.providerStatus)||data.category==="rate-limit")stop=true;continue;}
+        if(status!==200||!data.definition){row.outcome=data.source==="inspection"?"UA":"GF";row.reason=c.mode==="local"?(data.error??"No definition"):"External generation failed; inspect privately in application";if(shouldStopProvider(data))stop=true;continue;}
         if(c.mode!=="local"){row.reason="Generated; external execution requires reviewed draft and independent oracle";continue;}
         if(data.diagnostics?.blockingCredentialSteps?.length||!safeLocalPlan(data.definition,url)){row.outcome="SR";row.reason="Unsafe or unsupported automated execution plan";continue;}
         try{assertInstructionCoverageReviewed(data.definition);}catch{row.outcome="SR";row.reason="Unresolved instruction coverage; no automatic acknowledgement";continue;}
         states.length=0;
         const report=await runTest(data.definition,{baseURL:url,outputDir:join(output,c.id),timeoutMs:5000});
         Object.assign(row,classifyLocal(c.id,data.definition,report,states.slice()));row.runnerStatus=report.status;
-      }catch(error){row.outcome="IE";row.reason=String(error?.message??error);stop=true;}
+      }catch(error){row.outcome="IE";row.reason=c.mode==="local"?String(error?.message??error):"External operation failed; inspect privately";stop=true;}
       finally{row.finishedAt=new Date().toISOString();await persist();console.log(c.id,row.outcome,row.reason??"");}
     }
   }finally{await close(review);await close(fixture);await persist();}
