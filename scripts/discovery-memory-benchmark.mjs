@@ -100,7 +100,7 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
    const c=cases.find(x=>x.id===row.caseId),baseURL=origin+c.entry,workspace=workspaces[row.condition];
    try{
     const hints=await getDiscoveryGenerationHints(workspace,baseURL,c.instructions);
-    if(row.condition==="empty"&&(hints.length||[...memoryDirs,"application-memory","control-memory"].some(dir=>existsSync(join(workspace,dir)))))throw Error("Empty condition contaminated");
+    if(row.condition==="empty"&&(hints.length||[...memoryDirs,"application-memory","control-memory","execution-transition-memory"].some(dir=>existsSync(join(workspace,dir)))))throw Error("Empty condition contaminated");
     if(row.condition!=="empty"&&!hints.length)throw Error("Seeded case has no relevant evidence");
     row.expectedDiscoveryHints=row.condition==="populated"?hints.length:0;
     if(summary.providerOperations)await delay(intervalMs);
@@ -120,11 +120,12 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
     row.outputTokens=row.totalTokens!==null?usage.outputTokens:null;
     row.discoveryHintCount=data.discoveryMemoryHintCount??null;
     row.controlHintCount=data.controlMemoryHintCount??null;
+    row.executionTransitionHintCount=data.executionTransitionHintCount??null;
     row.prerequisiteHintCount=Array.isArray(data.memorySuggestions)?data.memorySuggestions.length:null;
     row.schemaAccepted=status===200&&!!data.definition;
     row.firstAttemptAccepted=row.schemaAccepted&&row.generationAttempts===1;
     if(row.schemaAccepted){
-     if(row.discoveryHintCount!==row.expectedDiscoveryHints||row.controlHintCount!==0||row.prerequisiteHintCount!==0||data.needsReview!==true)throw Error("Memory condition mismatch");
+     if(row.discoveryHintCount!==row.expectedDiscoveryHints||row.controlHintCount!==0||row.executionTransitionHintCount!==0||row.prerequisiteHintCount!==0||data.needsReview!==true)throw Error("Memory condition mismatch");
      row.staticChecks=scoreDiscoveryDraft(data.definition,c,baseURL);
      row.outcome=row.staticChecks.passed?"GEN-VALID":"GEN-FIDELITY-FAIL";
     }else if(data.category==="schema-validation"){
