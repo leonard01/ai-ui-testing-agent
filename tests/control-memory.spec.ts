@@ -207,15 +207,18 @@ test("approved memory survives data-only changes but cannot hide a changed resul
  test.setTimeout(120000);
  const workspace=await mkdtemp(join(tmpdir(),"mutation-memory-"));
  const empty=await mkdtemp(join(tmpdir(),"mutation-empty-"));
- let variant:"original"|"data"|"structure"="original";
+ let variant:"original"|"data"|"structure"|"role"|"disabled"|"duplicate"="original";
  let unintendedRequests=0;
  const site=createServer((req,res)=>{
   if(req.url==="/unintended"){unintendedRequests++;res.writeHead(200).end("Unexpected interaction");return;}
   res.writeHead(200,{"Content-Type":"text/html","Cache-Control":"no-store"});
   const label=variant==="structure"?"Commit record":"Save record";
   const result=variant==="data"?"Rejected":"Saved";
+  const action="document.querySelector('output').textContent='"+result+"'";
+  const button='<button '+(variant==="disabled"?"disabled ":"")+'onclick="'+action+'">'+label+'</button>';
+  const control=variant==="role"?'<label><input type="checkbox" onchange="fetch(\'/unintended\')">Save record</label>':variant==="duplicate"?button+'<button onclick="fetch(\'/unintended\')">Save record</button>':button;
   res.end(`<!doctype html><title>Versioned memory test</title>
-   <button onclick="document.querySelector('output').textContent='${result}'">${label}</button>
+   ${control}
    <button onclick="fetch('/unintended')">Delete record</button>
    <output role="status" aria-label="Save result">Pending</output>`);
  });
@@ -228,7 +231,7 @@ test("approved memory survives data-only changes but cannot hide a changed resul
  const requirements="Click Save record. Verify the text of Save result equals Saved.";
  // Frozen injected response: memory cannot change the fixture's assertion.
  // This validates deterministic boundaries, not a live model's behavior.
- const provider=async()=>JSON.stringify({...definition(),steps:definition().steps.map(s=>({...s,requirementIds:[]}))});
+ const provider=async()=>JSON.stringify({...definition(),steps:definition().steps.map(s=>({...s,requirementIds:s.id==="save"?["R1"]:s.id==="verify"?["R2"]:[]}))});
  const warmServer=await createReviewServer(workspace,browser,provider);
  const coldServer=await createReviewServer(empty,browser,provider);
  const api=await listen(warmServer),cold=await listen(coldServer);
@@ -237,7 +240,11 @@ test("approved memory survives data-only changes but cannot hide a changed resul
   const data=await response.json();expect(response.status,JSON.stringify(data)).toBe(status);return data;
  };
  const run=async(url:string,testName:string,script:unknown,verdict:string)=>{
-  const saved=await post(url,"/api/save",{baseURL:siteURL,testName,definition:script});
+  const draft=script as ReturnType<typeof definition>&{instructionCoverage?:{proceedAccepted?:boolean}};
+  // Deliberate tester approval of a known failing draft, preserving the
+  // original mappings and warnings; never silently change its actions.
+  const reviewed=draft.instructionCoverage?{...draft,instructionCoverage:{...draft.instructionCoverage,proceedAccepted:true}}:draft;
+  const saved=await post(url,"/api/save",{baseURL:siteURL,testName,definition:reviewed});
   const job=await post(url,"/api/run",{id:saved.id,baseURL:siteURL,timeoutMs:1000},202);
   let result:any;
   await expect.poll(async()=>{result=await(await fetch(url+"/api/runs/"+job.id)).json();return result.state;},{timeout:20000}).toBe("finished");
@@ -263,15 +270,19 @@ test("approved memory survives data-only changes but cannot hide a changed resul
    expect(result.report.steps.find((s:any)=>s.id==="verify").status).toBe("assertion-failed");
   }
   expect(await readFile(file,"utf8")).toBe(frozen);
-  variant="structure";
-  const stale=await generate(api,true);
-  // Retrieval currently uses exact page/subject identity; an obsolete
-  // locator may still be supplied. It must not cause an unrelated action.
-  const failed=await run(api,"Changed control",stale.definition,"execution-error");
-  expect(failed.report.steps.find((s:any)=>s.id==="save").status).toBe("execution-error");
-  expect(failed.report.steps.find((s:any)=>s.id==="verify").status).toBe("skipped");
-  expect(unintendedRequests).toBe(0);
-  expect(await readFile(file,"utf8")).toBe(frozen);
+  for(const change of ["role","disabled","duplicate","structure"] as const){
+   variant=change;
+   for(const [condition,url,enabled] of [["off",api,false],["empty",cold,true],["populated",api,true]] as const){
+    const stale=await generate(url,enabled);
+    // Retrieval currently uses exact page/subject identity; an obsolete
+    // locator may still be supplied. It must not cause an unrelated action.
+    const failed=await run(url,"Changed "+change+" "+condition,stale.definition,"execution-error");
+    expect(failed.report.steps.find((s:any)=>s.id==="save").status).toBe("execution-error");
+    expect(failed.report.steps.find((s:any)=>s.id==="verify").status).toBe("skipped");
+    expect(unintendedRequests).toBe(0);
+    expect(await readFile(file,"utf8")).toBe(frozen);
+   }
+  }
   await post(api,"/api/learning/quarantine",{runId:baseline.id,stepId:"save"});
   expect((await generate(api,true)).controlMemoryHintCount).toBe(0);
   const repaired=await run(api,"Explicit replacement control",definition("Commit record"),"passed");
