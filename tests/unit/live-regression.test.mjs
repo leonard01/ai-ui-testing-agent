@@ -100,3 +100,18 @@ test("external drafts without a fidelity oracle are unassessed, not failed or pa
  assert.equal(classifyExternalGeneration({passed:false,issues:["missing action"]}),"GEN-FIDELITY-FAIL");
  assert.equal(classifyExternalGeneration({passed:null}),"GEN-UNASSESSED");
 });
+
+import {generationMemoryCondition} from "../../scripts/live-regression.mjs";
+test("generation memory conditions preserve memory-off default and explicitly opt into isolated empty mode",()=>{
+ assert.equal(generationMemoryCondition([]),"off");
+ assert.equal(generationMemoryCondition(["--live","--generation-only","--memory-condition=off"]),"off");
+ assert.equal(generationMemoryCondition(["--live","--generation-only","--memory-condition=empty"]),"empty");
+ for(const args of [
+  ["--memory-condition=empty"],
+  ["--live","--memory-condition=empty"],
+  ["--live","--generation-only","--controls","--memory-condition=empty"],
+  ["--live","--generation-only","--memory-condition=populated"],
+  ["--memory-condition=off","--memory-condition=empty"],
+  ["--memory-condition="]
+ ])assert.throws(()=>generationMemoryCondition(args));
+});
