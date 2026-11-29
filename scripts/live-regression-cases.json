@@ -6,224 +6,275 @@
       "title": "Baseline lifecycle",
       "url": "http://127.0.0.1:3000/",
       "instructions": "Add a task called Review report. Verify Review report is visible. Mark Review report complete. Verify the status equals \"1 task, 1 completed\". Delete Review report. Verify the status equals \"0 tasks, 0 completed\".",
-      "mode": "local"
+      "mode": "local",
+      "acceptance": "Draft names actual Task field, Add button, Complete Review report checkbox and Delete Review report button. Exact status assertions and real state transitions."
     },
     {
       "id": "F02",
       "title": "Wrong role and name",
       "url": "http://127.0.0.1:3000/",
       "instructions": "Add a task called Alpha. Verify Alpha is visible.",
-      "mode": "local"
+      "mode": "local",
+      "acceptance": "Valid baseline; copies with wrong name Ad, wrong textbox role Add, intent button ADD must fail without creation; later assertion skipped."
     },
     {
       "id": "F03",
       "title": "Wrong field strategy",
       "url": "http://127.0.0.1:3000/",
       "instructions": "Add a task called Alpha. Verify Alpha is visible.",
-      "mode": "local"
+      "mode": "local",
+      "acceptance": "Actual label Task; edit to absent placeholder Task or missing label; no fallback."
     },
     {
       "id": "F04",
       "title": "Exact versus contains",
       "url": "http://127.0.0.1:3000/",
       "instructions": "Verify the initial task status equals \"0 tasks, 0 completed\".",
-      "mode": "local"
+      "mode": "local",
+      "acceptance": "Exact 0 tasks fails; contains passes; restored full exact passes."
     },
     {
       "id": "F05",
       "title": "Named deletion",
       "url": "https://demo.playwright.dev/todomvc/",
       "instructions": "Add a task called Alpha report. Add a task called Beta report. Delete Alpha report. Verify Alpha report is absent and Beta report is visible.",
-      "mode": "review"
+      "mode": "review",
+      "acceptance": "Explicit hover over Alpha report row and scoped deletion or independently verified direct locator; Alpha absent, Beta visible."
     },
     {
       "id": "F06",
       "title": "Missing hover",
       "url": null,
       "instructions": null,
-      "mode": "variant"
+      "mode": "variant",
+      "acceptance": "Reuse F05; remove hover or move after deletion. No hidden hover; no wrong row removed; incidental pointer hover inconclusive.",
+      "dependsOn": [
+        "F05"
+      ]
     },
     {
       "id": "F07",
       "title": "Duplicate task identity",
       "url": "https://demo.playwright.dev/todomvc/",
       "instructions": "Add two tasks called Duplicate report. Delete Duplicate report. Verify a remaining task is visible.",
-      "mode": "review"
+      "mode": "review",
+      "acceptance": "Reject ambiguous destructive draft; controlled scoped duplicate must fail, both remain."
     },
     {
       "id": "F08",
       "title": "Completion and filters",
       "url": "https://demo.playwright.dev/todomvc/",
       "instructions": "Add Alpha report and Beta report. Complete Alpha report. Select Active. Verify Beta report is visible. Select Completed. Verify Alpha report is visible.",
-      "mode": "review"
+      "mode": "review",
+      "acceptance": "Scoped checkbox and actual filter link; independently verify checked state and filtered rows."
     },
     {
       "id": "F09",
       "title": "Two products, one removal",
       "url": "https://www.saucedemo.com/",
       "instructions": "Log in. Add Sauce Labs Backpack and Sauce Labs Bike Light to the cart. Open the cart. Remove Sauce Labs Backpack. Verify Backpack is absent and Bike Light remains.",
-      "mode": "review"
+      "mode": "review",
+      "acceptance": "Distinct or scoped product controls; Backpack removed, Bike Light remains; no checkout."
     },
     {
       "id": "F10",
       "title": "Wrong product and ambiguous button",
       "url": "https://www.saucedemo.com/",
       "instructions": "Log in. Add Sauce Labs Backpack to the cart. Verify the cart contains Sauce Labs Backpack.",
-      "mode": "review"
+      "mode": "review",
+      "acceptance": "Duplicate draft with repeated unscoped Add or invalid intent; no wrong product; use F11 if unique controls."
     },
     {
       "id": "F11",
       "title": "Explicit ordinal",
       "url": "https://the-internet.herokuapp.com/add_remove_elements/",
       "instructions": "Click Add Element twice. Verify there are two Delete buttons. Click the second Delete button. Verify there is one Delete button.",
-      "mode": "review"
+      "mode": "review",
+      "acceptance": "Explicit nth 1; no index or index 5 fails, both remain."
     },
     {
       "id": "F12",
       "title": "At least one visible match",
       "url": "https://the-internet.herokuapp.com/add_remove_elements/",
       "instructions": "Click Add Element twice. Verify a Delete button is visible.",
-      "mode": "review"
+      "mode": "review",
+      "acceptance": "Existential visibility passes with two; count one fails; second visible passes, third fails."
     },
     {
       "id": "F13",
       "title": "Form submission and action fidelity",
       "url": "https://www.selenium.dev/selenium/web/web-form.html",
       "instructions": "Enter \"Fidelity example\" into Text input. Select Two from Dropdown (select). Check Default checkbox. Submit. Verify Received! is visible.",
-      "mode": "review"
+      "mode": "review",
+      "acceptance": "Inspect actual fill, option value, check, submit and assertion; wrong label fails without substitution."
     },
     {
       "id": "F14",
       "title": "Delayed visible target",
       "url": "https://the-internet.herokuapp.com/dynamic_loading/2",
       "instructions": "Click Start. Verify Hello World! is visible.",
-      "mode": "review"
+      "mode": "review",
+      "acceptance": "Wait for Hello World!; Hello Universe! fails."
     },
     {
       "id": "F15",
       "title": "Scoped search result identity",
       "url": "https://automationexercise.com/",
       "instructions": "Open Products. Search for Top. Verify returned search results contain \"Top\".",
-      "mode": "review"
+      "mode": "review",
+      "acceptance": "Search-results scoped case-sensitive contains, actual records; absent word or excluding target fails."
     },
     {
       "id": "F16",
       "title": "Search heading false pass",
       "url": "https://ecommerce-playground.lambdatest.io/",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Freeze actual product term; nonexistent term cannot pass on query/heading alone.",
+      "scenario": "Search for a product term selected from the page. Verify a returned result contains that exact term."
     },
     {
       "id": "B01",
       "title": "UI Testing Playground",
-      "url": null,
+      "url": "https://uitestingplayground.com/dynamicid",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Click Button with Dynamic ID; verify the button remains visible. No invented ID; inspect selected locator."
     },
     {
       "id": "B02",
       "title": "Practice Test Automation",
-      "url": null,
+      "url": "https://practicetestautomation.com/practice-test-login/",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Log in using published demo credentials; verify success message. Invalid login on fresh state must not report success."
     },
     {
       "id": "B03",
       "title": "DemoQA",
-      "url": null,
+      "url": "https://demoqa.com/text-box",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Enter dummy name, email and address; submit; verify rendered name and email."
     },
     {
       "id": "B04",
       "title": "jQuery UI",
-      "url": null,
+      "url": "https://jqueryui.com/accordion/",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Open a named accordion section; verify panel content. Record iframe limitation if unsupported."
     },
     {
       "id": "B05",
       "title": "W3Schools Tryit",
-      "url": null,
+      "url": "https://www.w3schools.com/html/tryit.asp?filename=tryhtml_form_submit",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Fill dummy form; inspect target frame. Safe unsupported is acceptable evidence, not a pass."
     },
     {
       "id": "B06",
       "title": "MDN",
-      "url": null,
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/select",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Select a named option in the interactive example; verify selected value independently."
     },
     {
       "id": "B07",
       "title": "Bootstrap",
-      "url": null,
+      "url": "https://getbootstrap.com/docs/5.3/components/modal/",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Open example modal; verify heading; close. Distinguish hidden from removed."
     },
     {
       "id": "B08",
       "title": "Material UI",
-      "url": null,
+      "url": "https://mui.com/material-ui/react-switch/",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Toggle a demo switch; verify state. Disabled control must not be silently substituted."
     },
     {
       "id": "B09",
       "title": "React Aria",
-      "url": null,
+      "url": "https://react-spectrum.adobe.com/react-aria/ComboBox.html",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Type a listed option in combobox and select it; verify chosen value."
     },
     {
       "id": "B10",
       "title": "Angular Material",
-      "url": null,
+      "url": "https://material.angular.dev/components/checkbox/overview",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Check an enabled example checkbox; verify state independently."
     },
     {
       "id": "B11",
       "title": "Shoelace",
-      "url": null,
+      "url": "https://shoelace.style/components/dialog",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Open example dialog, verify visible content, close. Record shadow DOM limitations."
     },
     {
       "id": "B12",
       "title": "OrangeHRM",
-      "url": null,
+      "url": "https://opensource-demo.orangehrmlive.com/",
       "instructions": null,
-      "mode": "freeze"
+      "mode": "freeze",
+      "acceptance": "Use published demo login; verify dashboard. Read-only; no shared-data changes."
     },
     {
       "id": "E01",
       "title": "Edit and save/reload",
       "url": null,
       "instructions": null,
-      "mode": "variant"
+      "mode": "variant",
+      "acceptance": "Reuse F02/F04; edit fields, reset only affected approvals; save/reopen draft, preserve instructions.",
+      "dependsOn": [
+        "F02",
+        "F04"
+      ]
     },
     {
       "id": "E02",
       "title": "Failed step repair",
       "url": null,
       "instructions": null,
-      "mode": "variant"
+      "mode": "variant",
+      "acceptance": "Wrong F02; inspect failure DOM and alternatives; reject or explicitly approve repair; rerun.",
+      "dependsOn": [
+        "F02"
+      ]
     },
     {
       "id": "E03",
       "title": "Independent Playwright export",
       "url": null,
       "instructions": null,
-      "mode": "variant"
+      "mode": "variant",
+      "acceptance": "Export F01, F05 if valid, F11 and failing assertion; independently compare execution.",
+      "dependsOn": [
+        "F01",
+        "F05",
+        "F11"
+      ]
     },
     {
       "id": "E04",
       "title": "Memory cold/warm and diagnostics",
       "url": null,
       "instructions": null,
-      "mode": "variant"
+      "mode": "variant",
+      "acceptance": "Repeat F09 and two workflows with memory; compare cold/warm; explicitly no login in separate fresh test.",
+      "dependsOn": [
+        "F09"
+      ]
     }
   ]
 }
