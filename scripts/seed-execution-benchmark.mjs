@@ -6,14 +6,14 @@ import {setTimeout as delay} from "node:timers/promises";
 const click=name=>({kind:"click",target:{by:"role",role:"button",name}});
 const heading=name=>({kind:"assert-visible",target:{by:"role",role:"heading",name},provenance:"requirements"});
 const training=[
- {entry:"/orders",actions:[{kind:"click",target:{by:"role",role:"link",name:"Open order"}},click("Review delivery"),heading("Delivery details")]},
+ {entry:"/orders",actions:[{kind:"click",target:{by:"intent",value:"Open order"}},click("Review delivery"),heading("Delivery details")]},
  {entry:"/account",actions:[click("Open settings"),heading("Account settings")]},
  {entry:"/catalogue",actions:[heading("Product catalogue"),click("Open filters"),heading("Filter options")]}
 ];
 async function post(url,path,body,expected){
  const response=await fetch(url+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
  const data=await response.json();
- if(response.status!==expected)throw Error("Training API rejected "+path+" ("+response.status+")");
+ if(response.status!==expected)throw Error("Synthetic training API rejected "+path+" ("+response.status+"): "+JSON.stringify(data).slice(0,1500));
  return data;
 }
 export async function seedExecutionBenchmark(workspace,origin,browser){
@@ -26,7 +26,7 @@ export async function seedExecutionBenchmark(workspace,origin,browser){
    const baseURL=origin+flow.entry;
    const definition={schemaVersion:1,id:"training-"+i,title:"Independent training "+i,version:1,steps:[
     {id:"open",description:"Open training page",action:{kind:"navigate",url:baseURL}},
-    ...flow.actions.map((action,j)=>({id:"training-"+j,description:action.kind+" "+action.target.name,action}))
+    ...flow.actions.map((action,j)=>({id:"training-"+j,description:action.kind+" "+(action.target.name??action.target.value),action}))
    ]};
    const saved=await post(url,"/api/save",{baseURL,testName:definition.title,definition},200);
    const job=await post(url,"/api/run",{id:saved.id,baseURL,timeoutMs:5000},202);
@@ -38,7 +38,7 @@ export async function seedExecutionBenchmark(workspace,origin,browser){
     if(result.state!=="running")break;
     await delay(100);
    }
-   if(result?.state!=="finished"||result.report?.status!=="passed")throw Error("Independent training execution failed");
+   if(result?.state!=="finished"||result.report?.status!=="passed")throw Error("Independent synthetic training execution failed: "+JSON.stringify({state:result?.state,status:result?.report?.status,steps:result?.report?.steps?.map(s=>({id:s.id,status:s.status,error:s.error}))}).slice(0,2000));
    const candidates=(result.learningCandidates??[]).filter(c=>c.status==="new"||c.status==="stale");
    if(!candidates.length)throw Error("Training produced no eligible evidence");
    controls+=candidates.filter(c=>c.control&&c.controlStatus!=="known").length;
