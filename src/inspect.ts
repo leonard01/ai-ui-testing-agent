@@ -14,6 +14,8 @@ export interface PageSnapshot {
     label?: string;
     /** Initial text of a live region, not its accessible name. */
     currentText?: string;
+    /** Visible link text is distinct from its accessible name. */
+    visibleText?: string;
     options?: Array<{ label: string; value?: string; disabled?: boolean }>;
     container?: { role: "listitem" | "article" | "row" | "group"; texts: string[] };
     hidden?: boolean;
@@ -166,6 +168,7 @@ export async function inspectApplication(
           : undefined;
         return {
           kind, name: accessibleName(node),
+          ...(kind === "link" && isVisible(node) ? {visibleText: clip(node.innerText)} : {}),
           ...((kind === "status" || kind === "alert") ? { currentText: clip(node.textContent) } : {}),
           ...(type ? { type } : {}),
           ...(placeholder ? { placeholder } : {}),
