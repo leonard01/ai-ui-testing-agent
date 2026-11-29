@@ -118,6 +118,23 @@ export function attestDiscoveryClick(sequence:DiscoverySequence,before:Applicati
  return {...sequence,relationships:[...sequence.relationships.slice(0,-1),{...edge,interaction}]};
 }
 
+/** Explicit human confirmation of the latest recorded candidate, without
+ * retyping or retaining its label. Browser-reported evidence remains distinct.
+ */
+export function confirmRecordedClick(sequence:DiscoverySequence,before:ApplicationDiscovery,fromCapture:number,toCapture:number):DiscoverySequence{
+ const edge=sequence.relationships.at(-1),click=edge?.recordedClick;
+ if(!edge||!click||edge.interaction||edge.fromCapture!==fromCapture||edge.toCapture!==toCapture||
+    sequence.captures.at(-1)?.capture!==toCapture||before.siteOrigin!==sequence.siteOrigin||
+    before.pageFingerprint!==edge.from.pageFingerprint||before.stateFingerprint!==edge.from.stateFingerprint)
+  throw Error("The recorded relationship is unavailable or already confirmed.");
+ const matches=before.controls.filter(c=>c.visible&&!c.disabled&&c.nameFingerprint===click.nameFingerprint&&(c.kind==="button"||c.kind==="link"));
+ if(matches.length!==1||matches[0].index!==click.controlIndex||matches[0].kind!==click.controlKind)
+  throw Error("The recorded control is not uniquely identifiable.");
+ const interaction:ConfirmedInteraction={kind:"click",controlIndex:click.controlIndex,controlKind:click.controlKind,
+  nameFingerprint:click.nameFingerprint,provenance:"tester-attested"};
+ return {...sequence,relationships:[...sequence.relationships.slice(0,-1),{...edge,interaction}]};
+}
+
 /** One bounded, atomically replaced evidence file per guided sequence.
  * Kept separate from individual page observations and generation memory.
  */
