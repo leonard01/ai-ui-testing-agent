@@ -50,6 +50,13 @@ jobs:
             echo "::error::Configure the LIVE_REGRESSION_GROQ_API_KEY environment secret first."
             exit 1
           fi
+          # Verify authentication independently of application generation, without consuming inference tokens.
+          node --input-type=module <<'JS'
+          const key=process.env.GROQ_API_KEY.trim();
+          const response=await fetch('https://api.groq.com/openai/v1/models',{headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(30000)});
+          console.log('Groq models endpoint HTTP status:',response.status);
+          if(!response.ok){console.error('Provider credential or access check failed before inference.');process.exitCode=1;}
+          JS
           # Keep raw process output off public logs; the next step emits only the collated report.
           if ! npm run test:live -- --live --cases=F01,F02,F03,F04 --limit=4 > /tmp/live-regression-private.log 2>&1; then
             echo "Live evaluation incomplete or failed; inspect the collated report in the next step."
