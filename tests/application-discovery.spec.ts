@@ -473,3 +473,40 @@ test("discovery memory benchmark seeds real observations and matches all three c
   expect(summary.rows.every((r:any)=>r.totalTokens===null)).toBe(true);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+
+test("successful live intent execution teaches a reusable exact locator without learning expectations @sanity",async({browser})=>{
+ const {runTest}=await import("../src/runner.js");
+ const {recordVerifiedControls,getControlMemoryHints}=await import("../src/control-memory.js");
+ const root=await mkdtemp(join(tmpdir(),"intent-learning-"));
+ const site=createServer((_req,res)=>{
+  res.writeHead(200,{"Content-Type":"text/html"});
+  res.end('<!doctype html><button>Save preferences</button><h1>Settings ready</h1>');
+ });
+ const url=(await listen(site))+"/";
+ const definition={schemaVersion:1,id:"intent-learning",title:"Learn a locator",version:1,steps:[
+  {id:"open",description:"Open settings",action:{kind:"navigate",url}},
+  {id:"click",description:"Click Save preferences",action:{kind:"click",target:{by:"intent",value:"Save preferences"}}},
+  {id:"verify",description:"Verify Settings ready",action:{kind:"assert-visible",target:{by:"intent",value:"Settings ready"},provenance:"requirements"}}
+ ]};
+ try{
+  const observations:import("../src/control-memory.js").ControlObservation[]=[];
+  const report=await runTest(definition,{baseURL:url,outputDir:join(root,"pass"),onVerifiedControl:o=>observations.push(o)},browser);
+  expect(report.status).toBe("passed");
+  expect(observations.some(o=>o.operation==="click"&&o.role==="button")).toBe(true);
+  const failed={...definition,steps:definition.steps.map((s,i)=>i===2?{...s,action:{...s.action,target:{by:"intent",value:"Missing confirmation"}}}:s)};
+  const rejected:typeof observations=[];
+  const failure=await runTest(failed,{baseURL:url,outputDir:join(root,"fail"),timeoutMs:500,onVerifiedControl:o=>rejected.push(o)},browser);
+  expect(failure.status).not.toBe("passed");
+  expect(await recordVerifiedControls(root,url,failure,rejected)).toBe(0);
+  expect(await getControlMemoryHints(root,url,"Click Save preferences.")).toEqual([]);
+  expect(await recordVerifiedControls(root,url,report,observations)).toBeGreaterThan(0);
+  const hints=(await getControlMemoryHints(root,url,"Click Save preferences.")).map(s=>JSON.parse(s));
+  expect(hints).toContainEqual({operation:"click",target:{by:"role",role:"button",name:"Save preferences"},successfulRuns:1});
+  const folder=join(root,"control-memory");
+  const stored=await readFile(join(folder,(await readdir(folder))[0]),"utf8");
+  expect(stored).not.toContain("Save preferences");
+  expect(stored).not.toContain("Settings ready");
+  expect(stored).not.toContain(url);
+ }finally{await close(site);await rm(root,{recursive:true,force:true});}
+});
