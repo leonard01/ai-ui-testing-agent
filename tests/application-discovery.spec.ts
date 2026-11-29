@@ -244,5 +244,19 @@ test("guided discovery observes manually authenticated pages and distinct same-U
   await expect(page.locator("#guided-discovery-status")).toContainText("Guided browser closed");
   expect(guided!.isClosed()).toBe(true);
   await expect(capture).toBeDisabled();
+  const browserCount=browser.contexts().length;
+  await page.getByRole("button",{name:"View saved application knowledge"}).click();
+  await expect(page.locator("#knowledge-status")).toContainText("3 observations · 2 page identities · 2 relationships · 1 tester-attested clicks.");
+  await expect(page.locator("#knowledge-state option")).toHaveCount(3);
+  await expect(page.locator("#knowledge-relationships")).toContainText("tester-attested click on button");
+  await expect(page.locator("#knowledge-relationships")).toContainText("observation order only");
+  await page.locator("#knowledge-state").selectOption({index:1});
+  await expect(page.locator("#knowledge-state-details")).toContainText("State fingerprint:");
+  expect(browser.contexts().length).toBe(browserCount);
+  const other=await page.request.post(api+"/api/discovery-knowledge",{data:{baseURL:"https://other.test/"}});
+  expect(other.status()).toBe(200);
+  expect((await other.json()).states).toEqual([]);
+  await page.locator("#base-url").fill("https://other.test/");
+  await expect(page.locator("#knowledge-panel")).toBeHidden();
  }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
 });
