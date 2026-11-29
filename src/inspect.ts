@@ -6,7 +6,17 @@ export interface PageSnapshot {
   url: string;
   title: string;
   headings: string[];
-  controls: Array<{ kind: string; name: string; type?: string; placeholder?: string }>;
+  controls: Array<{
+    kind: string;
+    name: string;
+    type?: string;
+    placeholder?: string;
+    label?: string;
+    options?: Array<{ label: string; value?: string; disabled?: boolean }>;
+    container?: { role: "listitem" | "article" | "row" | "group"; texts: string[] };
+    hidden?: boolean;
+    disabled?: boolean;
+  }>;
   statusText: string[];
   sampleText: string[];
   /** Initial navigation/inspection evidence; no full DOM or cross-origin URLs. */
@@ -85,26 +95,71 @@ export async function inspectApplication(
         (value ?? "").replace(/\s+/g, " ").trim().slice(0, 180);
       const unique = (values: string[], max: number) =>
         [...new Set(values.filter(Boolean))].slice(0, max);
+      const associatedLabel = (element: HTMLElement) => clip(
+        Array.from((element as HTMLInputElement).labels ?? []).map(label => label.textContent).join(" "),
+      );
       const accessibleName = (element: HTMLElement) => {
-        const input = element as HTMLInputElement;
-        const label = input.labels?.[0]?.textContent;
-        return clip(element.getAttribute("aria-label") || label ||
+        const referenced = (element.getAttribute("aria-labelledby") ?? "").split(/\s+/)
+          .map(id => document.getElementById(id)?.textContent ?? "").join(" ");
+        const type = element.getAttribute("type")?.toLowerCase();
+        // Only button-like input values are visible labels. Never read user-entered
+        // input values, password contents, hidden-field values or raw link URLs.
+        const buttonValue = element.tagName === "INPUT" && ["button","submit","reset"].includes(type ?? "")
+          ? element.getAttribute("value") : undefined;
+        return clip(referenced || element.getAttribute("aria-label") || associatedLabel(element) ||
+          element.getAttribute("alt") || buttonValue ||
           element.getAttribute("placeholder") || element.textContent);
       };
+      const isVisible = (node: HTMLElement) => {
+        const style = getComputedStyle(node);
+        return node.getClientRects().length > 0 && style.visibility !== "hidden" &&
+          style.visibility !== "collapse";
+      };
+      const containerFor = (node: HTMLElement) => {
+        const scope = node.parentElement?.closest('li,article,tr,[role="listitem"],[role="article"],[role="row"],[role="group"]');
+        if (!scope) return undefined;
+        const role = scope.getAttribute("role") ??
+          ({LI:"listitem",ARTICLE:"article",TR:"row"} as const)[scope.tagName as "LI" | "ARTICLE" | "TR"];
+        if (role !== "listitem" && role !== "article" && role !== "row" && role !== "group") return undefined;
+        // Record possible exact descendant text anchors, not an invented accessible name.
+        const texts = unique(Array.from(scope.querySelectorAll("span,h1,h2,h3,h4,h5,h6,p,td,th"))
+          .filter(el => !el.contains(node) && isVisible(el as HTMLElement))
+          .map(el => clip(el.textContent)), 4).map(t => t.slice(0, 80));
+        if (!texts.length) return undefined;
+        return { role: role as "listitem" | "article" | "row" | "group", texts };
+      };
       const controls = Array.from(document.querySelectorAll(
-        "button,input,textarea,select,[role=button],[role=checkbox]",
+        'button,input:not([type="hidden"]),textarea,select,a[href],summary,[contenteditable="true"],[role="button"],[role="checkbox"],[role="radio"],[role="combobox"],[role="link"],[role="tab"],[role="switch"],[role="slider"],[role="spinbutton"],[role="menuitem"],[role="option"],[role="treeitem"],[role="status"],[role="alert"]',
       )).slice(0, 60).map((element) => {
         const node = element as HTMLElement;
         const type = node.getAttribute("type") ?? undefined;
         const placeholder = clip(node.getAttribute("placeholder"));
+        const label = associatedLabel(node);
         const kind = node.getAttribute("role") ||
-          (node.tagName === "INPUT"
-            ? (type === "checkbox" || type === "radio" ? type : "textbox")
+          (node.tagName === "A" ? "link" :
+          node.tagName === "INPUT"
+            ? (type === "checkbox" || type === "radio" ? type : ["button","submit","reset","image"].includes(type ?? "") ? "button" : "textbox")
             : node.tagName.toLowerCase());
+        const container = containerFor(node);
+        const options = node instanceof HTMLSelectElement
+          ? Array.from(node.options).slice(0, 12).map(option => {
+              // Exact option values are necessary for generation. Omit oversized
+              // or URL-like values instead of clipping them into incorrect values.
+              const value = option.value;
+              return { label: clip(option.label).slice(0, 80),
+                ...(value.length <= 80 && !/https?:\/\//i.test(value) ? { value } : {}),
+                ...(option.disabled || (option.parentElement instanceof HTMLOptGroupElement && option.parentElement.disabled) ? { disabled: true } : {}) };
+            })
+          : undefined;
         return {
           kind, name: accessibleName(node),
           ...(type ? { type } : {}),
           ...(placeholder ? { placeholder } : {}),
+          ...(label ? { label } : {}),
+          ...(options ? { options } : {}),
+          ...(container ? { container } : {}),
+          ...(!isVisible(node) ? { hidden: true } : {}),
+          ...(node.matches(":disabled,[aria-disabled=true]") ? { disabled: true } : {}),
         };
       });
       return {
@@ -115,7 +170,8 @@ export async function inspectApplication(
         controls,
         statusText: unique(Array.from(document.querySelectorAll("[role=status],[role=alert]"))
           .map((node) => clip(node.textContent)), 20),
-        sampleText: unique(Array.from(document.querySelectorAll("main p,main li,form label"))
+        sampleText: unique(Array.from(document.querySelectorAll("p,li,form label,td,th"))
+          .filter(node => isVisible(node as HTMLElement))
           .map((node) => clip(node.textContent)), 30),
       };
     });
