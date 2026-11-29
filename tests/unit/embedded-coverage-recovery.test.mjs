@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {decodeEmbeddedCoverage,proposedCoverage} from "../../dist/requirement-preservation.js";
-import {parseDefinition} from "../../dist/schema.js";
+import {parseTestDefinition} from "../../dist/schema.js";
 
 const instructions="Add a task called Alpha. Verify Alpha is visible.";
 const fixture=()=>({schemaVersion:1,id:"recovery",title:"Recovery",version:1,steps:[
@@ -13,7 +13,7 @@ const fixture=()=>({schemaVersion:1,id:"recovery",title:"Recovery",version:1,ste
 test("step-local notes from the observed wire format become review metadata without changing steps",()=>{
  const raw=fixture();
  const result=decodeEmbeddedCoverage(raw,instructions);
- const definition=parseDefinition(result.candidate);
+ const definition=parseTestDefinition(result.candidate);
  assert.deepEqual(definition.steps.map(s=>s.action),raw.steps.map(s=>s.action));
  assert.equal(definition.steps.length,raw.steps.length);
  assert.equal(result.proposal.entries[1].issue,"Target not yet visible");
@@ -25,7 +25,7 @@ test("duplicate conflicting or malformed notes remain uncertain, never silently 
  for(const notes of [[{id:"R2",availability:"identified"}],{id:"R2",availability:"identified"},[{id:"R999",availability:"identified"}]]){
   const raw=fixture();raw.requirementNotes=notes;
   const result=decodeEmbeddedCoverage(raw,instructions);
-  const definition=parseDefinition(result.candidate);
+  const definition=parseTestDefinition(result.candidate);
   assert.ok(result.proposal.entries.every(e=>e.issue&&e.availability==="uncertain"));
   const review=proposedCoverage(instructions,definition,result.proposal,false);
   assert.ok(review.entries.every(e=>!e.confirmed));
@@ -36,6 +36,6 @@ test("unknown action and step properties remain strictly invalid",()=>{
   const raw=fixture();
   if(field==="step")raw.steps[3].unexpected=true;
   else raw.steps[3].action.requirementNotes=[];
-  assert.throws(()=>parseDefinition(decodeEmbeddedCoverage(raw,instructions).candidate));
+  assert.throws(()=>parseTestDefinition(decodeEmbeddedCoverage(raw,instructions).candidate));
  }
 });
