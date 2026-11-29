@@ -1,4 +1,6 @@
 import {test,expect} from "@playwright/test";
+// Runner-owned tracing must not overlap with Playwright worker tracing.
+test.use({trace:"off"});
 import {createServer,type Server} from "node:http";
 import type {AddressInfo} from "node:net";
 import {mkdtemp,readFile,readdir,rm} from "node:fs/promises";
@@ -475,9 +477,6 @@ test("discovery memory benchmark seeds real observations and matches all three c
 });
 
 
-// The application runner owns tracing for its execution contexts.
-test.describe("execution learning",()=>{
- test.use({trace:"off"});
 test("successful live intent execution teaches a reusable exact locator without learning expectations @sanity",async({browser})=>{
  const {runTest}=await import("../src/runner.js");
  const {recordVerifiedControls,getControlMemoryHints}=await import("../src/control-memory.js");
@@ -512,6 +511,4 @@ test("successful live intent execution teaches a reusable exact locator without 
   expect(stored).not.toContain("Settings ready");
   expect(stored).not.toContain(url);
  }finally{await close(site);await rm(root,{recursive:true,force:true});}
-});
-
 });
