@@ -55,3 +55,21 @@ test("identity audit does not treat a generic status assertion as specific visib
  assert.equal(auditCapabilityIdentity("C03",draft(fill,{kind:"assert-visible",target:{by:"role",role:"status"}})).passed,false);
  assert.ok(auditCapabilityIdentity("C03",draft(fill,{kind:"assert-visible",target:{by:"text",value:"Reference text"}})).passed);
 });
+
+test("C18 identity audit preserves the named task, scoped deletion and workflow order",()=>{
+ const fill={kind:"fill",target:{by:"label",value:"Task name"},value:"Review report"};
+ const add={kind:"click",target:{by:"role",role:"button",name:"Add task"}};
+ const complete={kind:"check",target:{by:"role",role:"checkbox",name:"Complete Review report"}};
+ const status=expected=>({kind:"assert-text",target:{by:"role",role:"status"},expected,match:"exact"});
+ const verify=status("1 task, 1 completed"), empty=status("0 tasks, 0 completed");
+ const remove={kind:"click",target:{by:"role",role:"button",name:"Delete task",within:{role:"listitem",text:"Review report"}}};
+ const check=(...actions)=>auditCapabilityIdentity("C18",draft(...actions)).passed;
+ assert.equal(check(fill,add,complete,verify,remove,empty),true);
+ assert.equal(check({...fill,value:"Different task"},add,complete,verify,remove,empty),false);
+ assert.equal(check(fill,add,complete,verify,{...remove,target:{by:"role",role:"button",name:"Delete task"}},empty),false);
+ assert.equal(check(fill,add,complete,verify,{...remove,target:{...remove.target,within:{role:"listitem",text:"Other task"}}},empty),false);
+ assert.equal(check(fill,add,complete,remove,verify,empty),false);
+ assert.equal(check(fill,add,complete,verify,remove,{...empty,match:"contains"}),false);
+ assert.equal(check(fill,add,complete,verify,remove),false);
+ assert.equal(check(fill,add,{...complete,target:{...complete.target,name:"Complete Other task"}},verify,remove,empty),false);
+});
