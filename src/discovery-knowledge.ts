@@ -113,7 +113,7 @@ export async function readDiscoveryKnowledge(workspace:string,baseURL:string){
  }
  const byState=new Map(states.filter(v=>v.source==="guided-dom-observation").map(v=>[v.pageFingerprint+"-guided-"+v.stateFingerprint,v]));
  const key=(r:z.infer<typeof stateRef>)=>r.pageFingerprint+"-guided-"+r.stateFingerprint;
- const relationships:Array<{from:string;to:string;kind:"same-url-structural-change"|"different-url-observed";evidence:"consecutive-human-captures";observedAt:string;fromObservedAt:string;interaction?:{kind:"click";controlIndex:number;controlKind:"button"|"link";nameFingerprint:string;provenance:"tester-attested"};recordedClick?:{kind:"click";controlIndex:number;controlKind:"button"|"link";nameFingerprint:string;provenance:"browser-reported-click"}}>=[];
+ const relationships:Array<{from:string;to:string;kind:"same-url-structural-change"|"different-url-observed";evidence:"consecutive-human-captures";observedAt:string;fromObservedAt:string;sequenceId:string;fromCapture:number;toCapture:number;fromStatus:"observed"|"partial";toStatus:"observed"|"partial";interaction?:{kind:"click";controlIndex:number;controlKind:"button"|"link";nameFingerprint:string;provenance:"tester-attested"};recordedClick?:{kind:"click";controlIndex:number;controlKind:"button"|"link";nameFingerprint:string;provenance:"browser-reported-click"}}>=[];
  let validSequences=0;
  for(const row of sequences.rows){
   const parsed=sequenceSchema.safeParse(row.data);
@@ -134,7 +134,7 @@ export async function readDiscoveryKnowledge(workspace:string,baseURL:string){
     unavailableRelationships++;continue;
    }
    const recordedClick=edge.recordedClick&&before.controls.some(c=>c.index===edge.recordedClick!.controlIndex&&c.kind===edge.recordedClick!.controlKind&&c.nameFingerprint===edge.recordedClick!.nameFingerprint&&c.visible&&!c.disabled)?edge.recordedClick:undefined;
-   relationships.push({from,to,kind:edge.kind,evidence:edge.evidence,observedAt:second.observedAt,fromObservedAt:first.observedAt,...(interaction?{interaction}:{}),...(recordedClick?{recordedClick}:{})});
+   relationships.push({from,to,kind:edge.kind,evidence:edge.evidence,observedAt:second.observedAt,fromObservedAt:first.observedAt,sequenceId:s.evidenceId,fromCapture:edge.fromCapture,toCapture:edge.toCapture,fromStatus:first.status,toStatus:second.status,...(interaction?{interaction}:{}),...(recordedClick?{recordedClick}:{})});
   }
  }
  states.sort((a,b)=>b.observedAt.localeCompare(a.observedAt)||a.id.localeCompare(b.id));
