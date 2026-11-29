@@ -27,6 +27,29 @@ try{
   assert.equal(snapshot.inspection?.mainDocumentStatus,200,c.id);
   assert.equal(snapshot.inspection?.pageErrors,0,c.id);
   if(c.expectedControl)assert.ok(snapshot.controls.some(x=>x.name===c.expectedControl),c.id+" must expose "+c.expectedControl);
+  // Independent fixture requirements: check actual labels/values and scoped
+  // identity, not merely presence of a control with a plausible name.
+  if(c.id==="navigation"||c.id==="combined"){
+    assert.ok(snapshot.controls.some(x=>x.kind==="link"&&x.name==="Open details page"),"link evidence missing");
+  }
+  if(c.id==="form"||c.id==="combined"){
+    const select=snapshot.controls.find(x=>x.kind==="select"&&x.name==="Region");
+    assert.deepEqual(select?.options,[{label:"Choose region",value:""},{label:"North",value:"north"},{label:"South",value:"south"}]);
+    assert.equal(snapshot.controls.find(x=>x.name==="Full name")?.label,"Full name");
+  }
+  if(c.id==="scope"||c.id==="combined"){
+    for(const [name,role,anchor] of [["Archive","listitem","Project Beta"],["Bookmark","article","Article Beta"],["Inspect","row","Order Beta"],["Activate","group","Group Beta"]]){
+      assert.ok(snapshot.controls.some(x=>x.name===name&&x.container?.role===role&&x.container.texts.includes(anchor)),name+" missing container "+anchor);
+    }
+  }
+  if(c.id==="assertion"||c.id==="combined"){
+    assert.ok(snapshot.sampleText.includes("Order confirmed"));
+    assert.ok(snapshot.sampleText.includes("Order confirmed successfully"));
+    assert.ok(!snapshot.sampleText.includes("Hidden confirmation"));
+  }
+  if(c.id==="locator"||c.id==="combined"){
+    assert.ok(snapshot.sampleText.includes("Reference text"));
+  }
   // Bounded summaries of synthetic data only. Do not use with external sites.
   rows.push({module:c.id,controls:snapshot.controls.length,headings:snapshot.headings.length,
    statusText:snapshot.statusText.length,sampleText:snapshot.sampleText.length,
