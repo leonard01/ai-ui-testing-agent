@@ -7,7 +7,7 @@ on:
     inputs:
       profile:
         type: choice
-        options: [baseline, generation, random, smoke, diagnostics]
+        options: [baseline, generation, random, smoke, diagnostics, capability]
         default: generation
       seed:
         type: string
@@ -30,7 +30,8 @@ jobs:
        contains(github.event.head_commit.message, '[run-generation]') ||
        contains(github.event.head_commit.message, '[run-random-generation]') ||
        contains(github.event.head_commit.message, '[run-generation-smoke]') ||
-       contains(github.event.head_commit.message, '[run-generation-diagnostics]'))
+       contains(github.event.head_commit.message, '[run-generation-diagnostics]') ||
+       contains(github.event.head_commit.message, '[run-capability-generation]'))
     runs-on: ubuntu-latest
     environment: live-regression
     timeout-minutes: 45
@@ -44,10 +45,13 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: node --test tests/unit/live-regression.test.mjs tests/unit/random-generation-cases.test.mjs tests/unit/embedded-coverage-recovery.test.mjs tests/unit/misplaced-role-scope.test.mjs
+      - run: node --test tests/unit/live-regression.test.mjs tests/unit/random-generation-cases.test.mjs tests/unit/embedded-coverage-recovery.test.mjs tests/unit/misplaced-role-scope.test.mjs tests/unit/capability-matrix.test.mjs tests/unit/capability-generation-cases.test.mjs
       - run: npx playwright install --with-deps chromium
       - name: Verify deterministic controls
         run: npm run test:live -- --controls
+      - name: Verify capability laboratory independently
+        if: github.event_name == 'workflow_dispatch' && inputs.profile == 'capability' || contains(github.event.head_commit.message, '[run-capability-generation]')
+        run: node scripts/check-capability-site.mjs
       - name: Run selected synthetic live profile
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -79,6 +83,8 @@ jobs:
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             profile="$REQUESTED_PROFILE"
             seed="${REQUESTED_SEED:-42}"
+          elif [[ "$HEAD_MESSAGE" == *"[run-capability-generation]"* ]]; then
+            profile=capability
           elif [[ "$HEAD_MESSAGE" == *"[run-generation-diagnostics]"* ]]; then
             profile=diagnostics
           elif [[ "$HEAD_MESSAGE" == *"[run-generation-smoke]"* ]]; then
@@ -93,6 +99,7 @@ jobs:
             generation) args=(--live --generation-only --cases=F01,F02,F03,F04 --limit=4);;
             diagnostics) args=(--live --generation-only --external-generation --cases=F01,F05,F09 --limit=3);;
             smoke) args=(--live --generation-only --external-generation --cases=F01,F02,F04,F05,F08,F09,F11,F13,F14 --limit=9);;
+            capability) args=(--live --generation-only --capability --limit=18);;
             random) args=(--live --generation-only --random=10 "--seed=$seed" --limit=10);;
             *) echo "::error::Invalid live profile"; exit 1;;
           esac
@@ -119,7 +126,7 @@ jobs:
           const safe=rows.map(run=>({...run,rows:run.rows.map(row=>{
             const {generatedSteps,failure,reason,...rest}=row;
             return {...rest,reasonCode:row.category??row.outcome,
-              generatedActions:generatedSteps?.map(s=>({id:s.id,kind:s.action?.kind,locatorStrategy:s.action?.target?.by,role:s.action?.target?.role,locator:s.action?.target?.value??s.action?.target?.name,expected:s.action?.expected,comparison:s.action?.match,key:s.action?.key})),
+              generatedActions:generatedSteps?.map(s=>({id:s.id,kind:s.action?.kind,locatorStrategy:s.action?.target?.by,role:s.action?.target?.role,locator:s.action?.target?.value??s.action?.target?.name,expected:s.action?.expected,comparison:s.action?.match,key:s.action?.key,within:s.action?.target?.within,nth:s.action?.target?.nth,hasText:s.action?.target?.hasText,rolePolicy:s.action?.target?.rolePolicy,value:s.action?.kind==='fill'||s.action?.kind==='select-option'?s.action?.value:undefined})),
               failure:failure?{stepNumber:failure.stepNumber,status:failure.status,actionKind:failure.action?.kind,locatorStrategy:failure.action?.target?.by,locator:failure.action?.target?.value??failure.action?.target?.name,elementSearchAvailable:failure.elementSearchAvailable,error:failure.error,locatorAlternatives:failure.locatorAlternatives,assertionAlternatives:failure.assertionAlternatives}:null,
               responseShape:row.responseShape?.map(({validation,...shape})=>({...shape,validation:typeof validation==="string"?validation.slice(0,1000):undefined})),
               validationProblems:undefined};
