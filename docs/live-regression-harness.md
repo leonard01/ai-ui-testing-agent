@@ -28,3 +28,5 @@ One-time owner setup: Repository Settings > Environments > New environment, name
 ### First remote baseline
 
 Owner confirmed environment configuration. Trigger the initial four-case remote baseline; no application changes. Preserve the resulting CI report separately from local baseline at `493e201`.
+
+The remote discovery path is verified via the GitHub Actions REST API, followed by job log retrieval. The preflight now checks the provider models endpoint without inference before running the baseline.
