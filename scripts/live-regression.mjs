@@ -229,12 +229,13 @@ export async function main(){
         if(c.mode!=="local"&&!args.includes("--external-generation")){row.reason="External generation opt-in not selected";continue;}
         if(summary.providerOperations)await delay(interval);
         const url=c.mode==="local"?(capabilityBase?(extended?new URL(c.fixturePath,capabilityBase).href:focused?new URL("focused?module="+moduleByCase[c.id],capabilityBase).href:capabilityBase):local):c.url;
-        if(memoryCondition==="empty"&&(await getApplicationMemory(workspace,url)!==null||existsSync(join(workspace,"control-memory")))){row.reason="Unexpected persisted memory in empty condition";stop=true;continue;}
+        if(memoryCondition==="empty"&&(await getApplicationMemory(workspace,url)!==null||["control-memory","application-discovery","application-discovery-sequences","application-discovery-names"].some(dir=>existsSync(join(workspace,dir))))){row.reason="Unexpected persisted memory in empty condition";stop=true;continue;}
         summary.providerOperations++;
         const {status,data}=await api(base,"/api/generate",{baseURL:url,requirements:c.instructions,provider:"groq",useApplicationMemory:memoryCondition!=="off"});
         row.memorySuggestionCount=Array.isArray(data.memorySuggestions)?data.memorySuggestions.length:null;
         row.controlMemoryHintCount=Number.isInteger(data.controlMemoryHintCount)?data.controlMemoryHintCount:null;
-        if(row.memorySuggestionCount>0||row.controlMemoryHintCount>0){row.reason="Unexpected memory suggestion in off/empty condition";stop=true;continue;}
+        row.discoveryMemoryHintCount=Number.isInteger(data.discoveryMemoryHintCount)?data.discoveryMemoryHintCount:null;
+        if(row.memorySuggestionCount>0||row.controlMemoryHintCount>0||row.discoveryMemoryHintCount>0){row.reason="Unexpected memory suggestion in off/empty condition";stop=true;continue;}
         row.httpStatus=status;row.generationAttempts=data.generationAttempts??data.attempts??null;
         row.usage=data.aiUsage?.summary??null;row.category=data.category??null;row.firstAttemptAccepted=data.generationAttempts===1&&status===200;
         const diagnostics=data.aiUsage?.responseDiagnostics??[];
