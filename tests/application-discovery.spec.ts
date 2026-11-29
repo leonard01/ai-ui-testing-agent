@@ -608,3 +608,41 @@ test("approved locator repair requires explicit memory retention after rerun and
   expect(prompts[1]).not.toContain("HISTORICAL CONTROL LOCATORS");
  }finally{await close(review);await close(site);await rm(root,{recursive:true,force:true});}
 });
+
+test("execution memory benchmark isolates explicitly approved training evidence from the cold conditions @sanity",async({browser})=>{
+ test.setTimeout(120000);
+ const root=await mkdtemp(join(tmpdir(),"execution-benchmark-offline-"));
+ // @ts-expect-error Node ESM developer script.
+ const {runDiscoveryMemoryBenchmark,pairedSchedule}=await import("../scripts/discovery-memory-benchmark.mjs");
+ // @ts-expect-error Frozen Node ESM oracle.
+ const {discoveryBenchmarkCases}=await import("../scripts/discovery-benchmark-cases.mjs");
+ const cases=discoveryBenchmarkCases.filter((c:any)=>["DM01","DM03","DM05","DM06"].includes(c.id));
+ const schedule=pairedSchedule(cases);
+ let calls=0;
+ try{
+  const summary=await runDiscoveryMemoryBenchmark({output:join(root,"run"),browser,intervalMs:0,cases,memorySource:"execution",
+   provider:async(request:{prompt:string;system:string})=>{
+    const row=schedule[calls++];
+    const scenario=cases.find((c:any)=>c.id===row.caseId);
+    const base=request.system.match(/http:\/\/127\.0\.0\.1:\d+\/(?:orders|account|catalogue)(?=")/)?.[0];
+    expect(base?.endsWith(scenario.entry)).toBe(true);
+    const populated=row.condition==="populated";
+    expect(request.prompt.includes("HISTORICAL CONTROL LOCATORS")).toBe(populated&&row.caseId!=="DM01");
+    expect(request.prompt.includes("HISTORICAL APPLICATION DISCOVERY")).toBe(populated&&["DM03","DM05"].includes(row.caseId));
+    return JSON.stringify({schemaVersion:1,id:"execution-benchmark-mock",title:"Synthetic draft",version:1,steps:[
+     {id:"open",description:"Open",action:{kind:"navigate",url:base},requirementIds:[]},
+     ...scenario.expected.map((e:any,i:number)=>({id:"step-"+(i+1),description:e.kind+" "+e.name,
+      action:{kind:e.kind,target:{by:"intent",value:e.name},...(e.kind.startsWith("assert-")?{provenance:"requirements"}:{}),...("value" in e?{value:e.value}:{})},requirementIds:[]}))
+    ]});
+   }});
+  expect(summary.memorySource).toBe("execution");
+  expect(summary.memorySeed.runs).toBe(3);
+  expect(summary.memorySeed.approvedSteps).toBeGreaterThan(0);
+  expect(summary.memorySeed.transitions).toBeGreaterThan(0);
+  expect(summary.complete).toBe(true);
+  expect(summary.comparison.matchedTriplets).toBe(4);
+  expect(summary.providerOperations).toBe(12);
+  expect(summary.rows.filter((r:any)=>r.condition!=="populated").every((r:any)=>r.controlHintCount===0&&r.executionTransitionHintCount===0)).toBe(true);
+  expect(summary.rows.find((r:any)=>r.caseId==="DM01"&&r.condition==="populated").eligibleHintCoverage).toBe(false);
+ }finally{await rm(root,{recursive:true,force:true});}
+});

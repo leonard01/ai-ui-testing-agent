@@ -8,13 +8,17 @@ import {pathToFileURL} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
 import {chromium} from "playwright";
 import {createReviewServer} from "../dist/review-server.js";
-import {getDiscoveryGenerationHints} from "../dist/discovery-generation.js";
+import {getReconciledDiscoveryHints} from "../dist/discovery-generation.js";
+import {getControlMemoryHints} from "../dist/control-memory.js";
+import {seedExecutionBenchmark} from "./seed-execution-benchmark.mjs";
 import {createDiscoveryBenchmarkSite} from "./discovery-benchmark-site.mjs";
 import {seedDiscoveryBenchmark} from "./seed-discovery-benchmark.mjs";
 import {discoveryBenchmarkCases,discoveryBenchmarkVersion,scoreDiscoveryDraft} from "./discovery-benchmark-cases.mjs";
 
 export const conditions=Object.freeze(["off","empty","populated"]);
-const memoryDirs=["application-discovery","application-discovery-sequences","application-discovery-names"];
+const guidedDirs=["application-discovery","application-discovery-sequences","application-discovery-names"];
+const executionDirs=["control-memory","execution-transition-memory","execution-memory-quarantine"];
+const memoryDirs=[...guidedDirs,...executionDirs];
 const completed=new Set(["GEN-VALID","GEN-FIDELITY-FAIL","GEN-SCHEMA-FAIL"]);
 export function selectDiscoveryCases(ids){
  if(ids===undefined)return discoveryBenchmarkCases;
@@ -64,11 +68,12 @@ const providerStop=data=>[401,403,429].includes(data.providerStatus)||["authenti
 
 /** Matched generation only. Never executes a generated test or writes to the
  * user's real saved workspace. Optional injection is for deterministic CI. */
-export async function runDiscoveryMemoryBenchmark({output,browser,provider,intervalMs=60000,cases=discoveryBenchmarkCases}){
+export async function runDiscoveryMemoryBenchmark({output,browser,provider,intervalMs=60000,cases=discoveryBenchmarkCases,memorySource="guided"}){
  if(!Number.isFinite(intervalMs)||intervalMs<0)throw Error("Invalid interval");
+ if(!["guided","execution"].includes(memorySource))throw Error("Invalid memory source");
  await mkdir(output,{recursive:false});
  const rows=pairedSchedule(cases).map(r=>({...r,outcome:"NOT-ATTEMPTED"}));
- const summary={benchmark:"discovery-memory",version:discoveryBenchmarkVersion,
+ const summary={benchmark:"discovery-memory",version:discoveryBenchmarkVersion,memorySource,
   sha:"unknown",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",
   reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",
   mode:provider?"injected-provider":"live",selectedCases:cases.map(c=>c.id),fullCorpus:cases.length===discoveryBenchmarkCases.length,startedAt:new Date().toISOString(),providerOperations:0,rows};
@@ -86,9 +91,9 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
   const origin=await listen(site=createDiscoveryBenchmarkSite());
   const trainingBrowser=browser??(ownedBrowser=await chromium.launch());
   for(const path of Object.values(workspaces))await mkdir(path);
-  summary.memorySeed=await seedDiscoveryBenchmark(workspaces.populated,origin,trainingBrowser);
-  // Off contains the same captured knowledge, but generation opts out.
-  for(const dir of memoryDirs)await cp(join(workspaces.populated,dir),join(workspaces.off,dir),{recursive:true});
+  summary.memorySeed=memorySource==="guided"?await seedDiscoveryBenchmark(workspaces.populated,origin,trainingBrowser):await seedExecutionBenchmark(workspaces.populated,origin,trainingBrowser);
+  // Off contains the same approved knowledge, but generation opts out.
+  for(const dir of memoryDirs)if(existsSync(join(workspaces.populated,dir)))await cp(join(workspaces.populated,dir),join(workspaces.off,dir),{recursive:true});
   const urls={};
   for(const condition of conditions){
    servers[condition]=await createReviewServer(workspaces[condition],trainingBrowser,provider);
@@ -99,10 +104,17 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
    if(stop)break;
    const c=cases.find(x=>x.id===row.caseId),baseURL=origin+c.entry,workspace=workspaces[row.condition];
    try{
-    const hints=await getDiscoveryGenerationHints(workspace,baseURL,c.instructions);
-    if(row.condition==="empty"&&(hints.length||[...memoryDirs,"application-memory","control-memory","execution-transition-memory"].some(dir=>existsSync(join(workspace,dir)))))throw Error("Empty condition contaminated");
-    if(row.condition!=="empty"&&!hints.length)throw Error("Seeded case has no relevant evidence");
-    row.expectedDiscoveryHints=row.condition==="populated"?hints.length:0;
+    const state=await getReconciledDiscoveryHints(workspace,baseURL,c.instructions);
+    const controls=await getControlMemoryHints(workspace,baseURL,c.instructions);
+    if(row.condition==="empty"&&(state.hints.length||controls.length||[...memoryDirs,"application-memory"].some(dir=>existsSync(join(workspace,dir)))))throw Error("Empty condition contaminated");
+    if(memorySource==="guided"&&row.condition!=="empty"&&!state.hints.length)throw Error("Seeded case has no relevant evidence");
+    row.expectedDiscoveryHints=row.condition==="populated"?state.hints.length:0;
+    row.expectedControlHints=row.condition==="populated"?controls.length:0;
+    row.expectedExecutionTransitionHints=row.condition==="populated"?state.executionCount:0;
+    // Zero eligible hints are a measured coverage gap, not a failed generation.
+    row.eligibleHintCoverage=state.hints.length+controls.length>0;
+    if(memorySource==="guided"&&(controls.length||state.executionCount))throw Error("Memory condition mismatch");
+    if(memorySource==="execution"&&state.hints.length!==state.executionCount)throw Error("Memory condition mismatch");
     if(summary.providerOperations)await delay(intervalMs);
     summary.providerOperations++;
     const started=Date.now();
@@ -125,7 +137,7 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
     row.schemaAccepted=status===200&&!!data.definition;
     row.firstAttemptAccepted=row.schemaAccepted&&row.generationAttempts===1;
     if(row.schemaAccepted){
-     if(row.discoveryHintCount!==row.expectedDiscoveryHints||row.controlHintCount!==0||row.executionTransitionHintCount!==0||row.prerequisiteHintCount!==0||data.needsReview!==true)throw Error("Memory condition mismatch");
+     if(row.discoveryHintCount!==row.expectedDiscoveryHints||row.controlHintCount!==row.expectedControlHints||row.executionTransitionHintCount!==row.expectedExecutionTransitionHints||row.prerequisiteHintCount!==0||data.needsReview!==true)throw Error("Memory condition mismatch");
      row.staticChecks=scoreDiscoveryDraft(data.definition,c,baseURL);
      row.outcome=row.staticChecks.passed?"GEN-VALID":"GEN-FIDELITY-FAIL";
     }else if(data.category==="schema-validation"){
@@ -147,7 +159,7 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
 }
 async function main(){
  const args=process.argv.slice(2);
- if(!args.includes("--live")||args.some(a=>a!=="--live"&&!a.startsWith("--interval-ms=")&&!a.startsWith("--cases="))||args.filter(a=>a.startsWith("--cases=")).length>1||args.filter(a=>a.startsWith("--interval-ms=")).length>1)throw Error("Explicit --live required; optional --cases=DM03 and --interval-ms=60000");
+ if(!args.includes("--live")||args.some(a=>a!=="--live"&&!a.startsWith("--interval-ms=")&&!a.startsWith("--cases=")&&!a.startsWith("--memory-source="))||args.filter(a=>a.startsWith("--cases=")).length>1||args.filter(a=>a.startsWith("--interval-ms=")).length>1||args.filter(a=>a.startsWith("--memory-source=")).length>1)throw Error("Explicit --live required; optional --cases=DM03 --interval-ms=60000 --memory-source=guided|execution");
  const cases=selectDiscoveryCases(args.find(a=>a.startsWith("--cases="))?.slice(8));
  if(existsSync(".env"))loadEnvFile(".env");
  if(!process.env.GROQ_API_KEY?.trim())throw Error("Configure GROQ_API_KEY locally or in the trusted workflow");
@@ -158,8 +170,9 @@ async function main(){
  const intervalMs=Number(args.find(a=>a.startsWith("--interval-ms="))?.slice(14)??60000);
  const root="regression-history";await mkdir(root,{recursive:true});
  const output=join(root,"live-discovery-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomUUID().slice(0,8));
- const summary=await runDiscoveryMemoryBenchmark({output,intervalMs,cases});
- console.log(JSON.stringify({output,selectedCases:summary.selectedCases,fullCorpus:summary.fullCorpus,complete:summary.complete,comparison:summary.comparison},null,2));
+ const memorySource=args.find(a=>a.startsWith("--memory-source="))?.slice(16)??"guided";
+ const summary=await runDiscoveryMemoryBenchmark({output,intervalMs,cases,memorySource});
+ console.log(JSON.stringify({output,memorySource,selectedCases:summary.selectedCases,fullCorpus:summary.fullCorpus,complete:summary.complete,comparison:summary.comparison},null,2));
  // Model fidelity failures are measured outcomes, not harness infrastructure failures.
  if(!summary.complete)process.exitCode=1;
 }
