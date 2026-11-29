@@ -52,3 +52,16 @@ test("Groq response mode controls wire format and is recorded without extra HTTP
     if (oldPolicy === undefined) delete process.env.GROQ_RESPONSE_POLICY; else process.env.GROQ_RESPONSE_POLICY = oldPolicy;
   }
 });
+
+test("parser failure categories distinguish syntax errors without exposing raw values",()=>{
+ for(const [raw,reason] of [
+  ['{"steps":[',"unexpected-end"],
+  ['{"secret":"SYNTHETIC_PRIVATE" "next":2}',"expected-object-delimiter"],
+  ['{"a":[1 2]}',"expected-array-delimiter"],
+  ['{"a" 1}',"expected-colon"],
+  ['{"a":1,"a":2}',"duplicate-key"],
+  ['{"a": @}',"invalid-token"],
+  ['{} {}',"trailing-content"],
+  ['[]',"non-object-root"]
+ ])assert.throws(()=>parseModelJSON(raw),error=>error.reason===reason&&!error.message.includes("SYNTHETIC_PRIVATE"));
+});
