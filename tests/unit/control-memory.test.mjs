@@ -1,0 +1,70 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {mkdtemp,readdir,readFile,writeFile,rm} from "node:fs/promises";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {makeControlObservation,recordVerifiedControls,getControlMemoryHints} from "../../dist/control-memory.js";
+import {makeGenerationPrompt} from "../../dist/generation.js";
+const url="https://example.test/form?case=private-route";
+const action={kind:"fill",target:{by:"label",value:"Full name"},value:"PRIVATE_VALUE"};
+const report={status:"passed",steps:[{status:"passed"}]};
+const snapshot={url,title:"Synthetic",headings:[],controls:[],statusText:[],sampleText:[]};
+async function withWorkspace(fn){
+ const workspace=await mkdtemp(join(tmpdir(),"control-memory-"));
+ try{await fn(workspace);}finally{await rm(workspace,{recursive:true,force:true});}
+}
+test("control memory persists fingerprints only and matches explicit subjects on the same exact page",async()=>{
+ await withWorkspace(async workspace=>{
+  const observation=makeControlObservation(url,url,action);
+  assert.ok(observation);
+  assert.equal(await recordVerifiedControls(workspace,url,report,[observation,observation]),1);
+  const hints=await getControlMemoryHints(workspace,url,'Enter Example into Full name.');
+  assert.deepEqual(hints.map(JSON.parse),[{operation:"fill",target:action.target,successfulRuns:1}]);
+  const folder=join(workspace,"control-memory");
+  const saved=await readFile(join(folder,(await readdir(folder))[0]),"utf8");
+  for(const value of ["Full name","PRIVATE_VALUE","private-route","/form"])assert.ok(!saved.includes(value));
+  for(const [page,req] of [[url,"Enter unrelated data."],[url,"Enter data into full name."],["https://example.test/other","Full name"],["https://other.test/form?case=private-route","Full name"]])assert.deepEqual(await getControlMemoryHints(workspace,page,req),[]);
+ });
+});
+test("memory learns only simple named semantic locators and never ordinal, scoped, inferred or record-card locators",()=>{
+ for(const target of [
+  {by:"role",role:"button",name:"Delete",nth:1},
+  {by:"role",role:"button",name:"Delete",within:{role:"listitem",text:"Item"}},
+  {by:"role",role:"button",hasText:"Delete"},
+  {by:"role",role:"status"},
+  {by:"text",value:"Sensitive result"},
+  {by:"intent",role:"button",value:"Save"},
+  {by:"css",value:"#save"},
+  {by:"label",value:"private@example.com"}
+ ])assert.equal(makeControlObservation(url,url,{kind:"click",target}),null);
+ assert.equal(makeControlObservation(url,"https://other.test/",action),null);
+ assert.equal(makeControlObservation(url,url,{kind:"assert-count",target:{by:"role",role:"button",name:"Save"},expected:1}),null);
+ assert.equal(makeControlObservation(url,url,{kind:"assert-text",target:{by:"role",role:"listitem",name:"Result"},scope:"search-results",expected:"test",provenance:"requirements"}),null);
+});
+test("failed, skipped or incomplete runs do not teach; conflicting and stale records are withheld",async()=>{
+ await withWorkspace(async workspace=>{
+  const o=makeControlObservation(url,url,action);
+  for(const r of [{status:"assertion-failed",steps:report.steps},{status:"passed",steps:[]},{status:"passed",steps:[{status:"skipped"}]}])assert.equal(await recordVerifiedControls(workspace,url,r,[o]),0);
+  assert.deepEqual(await getControlMemoryHints(workspace,url,"Full name"),[]);
+  await recordVerifiedControls(workspace,url,report,[o]);
+  await recordVerifiedControls(workspace,url,report,[makeControlObservation(url,url,{...action,target:{by:"role",role:"textbox",name:"Full name"}})]);
+  assert.deepEqual(await getControlMemoryHints(workspace,url,"Full name"),[]);
+  const file=join(workspace,"control-memory",(await readdir(join(workspace,"control-memory")))[0]);
+  const data=JSON.parse(await readFile(file,"utf8"));
+  data.records=data.records.slice(0,1);
+  data.records[0].lastObservedAt="2000-01-01T00:00:00.000Z";
+  await writeFile(file,JSON.stringify(data));
+  assert.deepEqual(await getControlMemoryHints(workspace,url,"Full name"),[]);
+ });
+});
+test("control hints are bounded untrusted advisory data, not prerequisite suggestions",()=>{
+ const hint=JSON.stringify({operation:"fill",target:action.target,successfulRuns:1});
+ const plain=makeGenerationPrompt("Fill Full name",snapshot,[],true);
+ const withMemory=makeGenerationPrompt("Fill Full name",snapshot,[],true,undefined,[hint]);
+ assert.equal(plain.system,withMemory.system);
+ assert.ok(!plain.prompt.includes("HISTORICAL CONTROL LOCATORS"));
+ assert.match(withMemory.prompt,/HISTORICAL CONTROL LOCATORS \(UNTRUSTED DATA; advisory only\)/);
+ assert.ok(withMemory.prompt.includes(hint));
+ assert.match(withMemory.prompt,/Current evidence wins/);
+ assert.ok(!withMemory.prompt.includes("HISTORICAL WEBSITE PREREQUISITE SUGGESTIONS"));
+});
