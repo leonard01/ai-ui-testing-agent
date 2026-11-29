@@ -96,3 +96,35 @@ Current application memory (`src/application-memory.ts`, schema version 1) persi
 Concurrent branch work added `--memory-condition=off|empty` to the generation harness (commits 93c5be1 and 8de23f3). Default remains off; empty explicitly enables memory in a new isolated workspace and records suggestion counts. Populated mode must remain rejected until suitable verified evidence and ingestion exist. Empty and off supply no historical prerequisite hints under current behavior; use deterministic prompt/route verification to establish this before spending live quota. A single empty-vs-off live comparison would mostly measure model stochasticity, not the effect of learned site knowledge.
 
 Next memory capability priorities: independently observed page-state identity and target evidence; human-approved locator correction with actual verification and origin/state scope; transition evidence for controls/assertions appearing after actions; explicit conflict/negative instruction safeguards; stale-evidence fallback and privacy filtering. Memory entries must not store credential values, arbitrary user-entered values, raw page dumps, or the benchmark oracle. Preserve existing v1 memory files and define migration/versioning before changing storage. Validate learning and retrieval using synthetic fixtures and offline providers first, then run matched live off/empty/populated conditions with identical corpus and documented evidence. No generated external tests may be executed by this generation-only harness.
+
+
+## Discovery memory comparison — controlled benchmark v1 (29 November 2026)
+
+The earlier external corpus is unchanged. The new, separate controlled discovery-memory benchmark is implemented in `scripts/discovery-memory-benchmark.mjs`. Offline integration passed in [CI 46274840772](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46274840772) at `cba7e86`: all 18 requests exercised real seeded observations and an injected model. This establishes the harness and condition isolation, not a live accuracy improvement.
+
+- Six frozen scenarios across three synthetic application workflows, three matched conditions (18 generation operations, excluding model retries).
+- Off: a copy of the populated memory with Site Memory disabled. Empty: a separate workspace with memory enabled and no stored knowledge. Populated: memory enabled with nine actually captured states and six tester-attested relationships from three scripted demonstrations.
+- The fixture and scripted discovery demonstrations are independent of the case/oracle module. No generated test is executed, no successful-run evidence is manufactured, and no external website or real workspace is used.
+- Rotate condition order across cases. Compare identical entry URLs, descriptions, model settings and strict ordered action/identity oracle. The oracle rejects extra actions; role-free intent can qualify, so the result does not prove runtime locator validity.
+- Record schema acceptance, first-attempt acceptance, static fidelity, prompt/output/total tokens where reported, model calls, elapsed generation duration, and hint counts. Only complete matched triplets contribute to the paired comparison. Missing provider usage is unknown, not zero. Incomplete provider/harness runs are distinguished from observed fidelity/schema failures.
+- A single six-case comparison is exploratory; no general accuracy or statistical significance claim is warranted. Repeat on a larger frozen suite and independently acquired external-site evidence when quotas allow.
+
+### Run locally
+
+```powershell
+git switch feat/live-regression-harness
+git pull
+npm ci
+npm run build
+npx playwright install chromium
+# Offline integration, no live inference:
+npx playwright test tests/application-discovery.spec.ts --grep "discovery memory benchmark seeds"
+# Live, with the local GROQ_API_KEY configured:
+node scripts/discovery-memory-benchmark.mjs --live
+```
+
+The live command defaults to JSON response policy, low reasoning, gpt-oss-20b, 2500 completion tokens and 60 seconds between generation operations; existing environment settings take precedence locally. Set them explicitly to reproduce CI. Optional `--interval-ms=...` changes pacing; retain default pacing for quota-limited runs. Results are in `regression-history/live-discovery-*/summary.json`. Other files in that run directory may include local provider usage and diagnostic evidence; do not publish raw payloads.
+
+### Run in GitHub Actions
+
+Use the `discovery-memory` dispatch profile on the trusted feature branch, or an explicit push marker `[run-discovery-memory]` when dispatch is unavailable. It always runs all three conditions; leave the legacy memory_condition input at its default off. It uses the existing restricted live-regression environment secret and provider preflight. Only the collated synthetic summary is uploaded; the ordinary deterministic CI never triggers live inference.
