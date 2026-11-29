@@ -214,6 +214,19 @@ test("guided discovery observes manually authenticated pages and distinct same-U
   }
   expect(new Set(reports.map(r=>r.pageFingerprint)).size).toBe(2);
   expect(new Set(reports.map(r=>r.stateFingerprint)).size).toBe(3);
+  const sequenceRoot=join(workspace,"application-discovery-sequences");
+  const [sequenceFolder]=await readdir(sequenceRoot);
+  const sequenceFiles=await readdir(join(sequenceRoot,sequenceFolder));
+  expect(sequenceFiles).toHaveLength(1);
+  const rawSequence=await readFile(join(sequenceRoot,sequenceFolder,sequenceFiles[0]),"utf8");
+  for(const value of ["PRIVATE_GUIDED_PASSWORD","PRIVATE_GUIDED_SESSION","PRIVATE_ACCOUNT_VALUE","Private account label","/protected","/account"])expect(rawSequence).not.toContain(value);
+  const sequence=JSON.parse(rawSequence);
+  expect(sequence.source).toBe("guided-capture-order");
+  expect(sequence.captures.map((r:any)=>r.capture)).toEqual([1,2,3]);
+  expect(sequence.relationships.map((r:any)=>r.kind)).toEqual(["same-url-structural-change","different-url-observed"]);
+  expect(sequence.relationships.every((r:any)=>r.evidence==="consecutive-human-captures")).toBe(true);
+  for(const reference of sequence.captures)expect(reports.some(r=>r.pageFingerprint===reference.pageFingerprint&&r.stateFingerprint===reference.stateFingerprint)).toBe(true);
+  await expect(page.locator("#guided-discovery-status")).toContainText("Observed state relationships: 2.");
   expect(providerCalls).toBe(0);
   await page.getByRole("button",{name:"Close guided browser",exact:true}).click();
   await expect(page.locator("#guided-discovery-status")).toContainText("Guided browser closed");
