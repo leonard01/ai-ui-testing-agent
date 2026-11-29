@@ -29,6 +29,7 @@ export function checkCapabilityDraft(definition,expected,base){
   if(actual.kind!==required.kind&&!required.alternativeKinds?.includes(actual.kind))return false;
   for(const field of ["value","key","expected"])if(field in required&&actual[field]!==required[field])return false;
   if(required.match&&(actual.match??"exact")!==required.match)return false;
+  if(required.scope!==undefined&&actual.scope!==required.scope)return false;
   if(required.targetBy&&actual.target?.by!==required.targetBy)return false;
   if(required.targetValue&&actual.target?.value!==required.targetValue)return false;
   if(required.targetName){
