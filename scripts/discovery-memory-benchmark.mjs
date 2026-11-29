@@ -24,7 +24,11 @@ export function summarizeComparison(rows,cases=discoveryBenchmarkCases){
   const r=rows.filter(x=>x.condition===condition),done=r.filter(x=>completed.has(x.outcome));
   const tokens=r.filter(x=>Number.isFinite(x.totalTokens));
   return [condition,{planned:cases.length,assessed:done.length,passed:done.filter(x=>x.outcome==="GEN-VALID").length,
-   schemaAccepted:done.filter(x=>x.schemaAccepted).length,tokenMeasured:tokens.length,
+   schemaAccepted:done.filter(x=>x.schemaAccepted).length,
+   firstAttemptAccepted:done.filter(x=>x.firstAttemptAccepted===true).length,
+   firstPassFidelity:done.filter(x=>x.outcome==="GEN-VALID"&&x.firstAttemptAccepted===true&&x.modelCalls===1).length,
+   cleanFirstPassFidelity:done.filter(x=>x.outcome==="GEN-VALID"&&x.firstAttemptAccepted===true&&x.modelCalls===1&&Array.isArray(x.responseDiagnostics)&&x.responseDiagnostics.length===1&&x.responseDiagnostics[0].accepted===true&&x.responseDiagnostics[0].repairCount===0&&!x.responseDiagnostics[0].repairedJSON).length,
+   tokenMeasured:tokens.length,
    totalTokens:tokens.length?tokens.reduce((sum,x)=>sum+x.totalTokens,0):null}];
  }));
  const pairs=cases.flatMap(c=>{
