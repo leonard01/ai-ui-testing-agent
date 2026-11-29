@@ -1574,145 +1574,145 @@
       "fixture": "unverified"
     },
     {
-      "id": "visible",
+      "id": "state:visible",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "hidden",
+      "id": "state:hidden",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "detached",
+      "id": "state:detached",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "disabled",
+      "id": "state:disabled",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "readonly",
+      "id": "state:readonly",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "inert",
+      "id": "state:inert",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "covered",
+      "id": "state:covered",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "offscreen",
+      "id": "state:offscreen",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "moving",
+      "id": "state:moving",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "delayed",
+      "id": "state:delayed",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "replaced",
+      "id": "state:replaced",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "duplicate",
+      "id": "state:duplicate",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "ambiguous",
+      "id": "state:ambiguous",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "stale",
+      "id": "state:stale",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "dynamic",
+      "id": "state:dynamic",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "accessible-name-only",
+      "id": "state:accessible-name-only",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "label-associated",
+      "id": "state:label-associated",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "placeholder-only",
+      "id": "state:placeholder-only",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "icon-only",
+      "id": "state:icon-only",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "nested",
+      "id": "state:nested",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "localized",
+      "id": "state:localized",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "whitespace",
+      "id": "state:whitespace",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "unicode",
+      "id": "state:unicode",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
     },
     {
-      "id": "validation-error",
+      "id": "state:validation-error",
       "category": "state",
       "agentStatus": "unassessed",
       "fixture": "unverified"
