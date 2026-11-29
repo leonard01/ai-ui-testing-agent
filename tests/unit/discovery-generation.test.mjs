@@ -210,3 +210,20 @@ test("execution hints cannot bypass a contradictory unapproved guided state",asy
   assert.deepEqual(result.hints.map(JSON.parse).map(h=>h.control),["Open settings"]);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test("reconciliation withholds contradictory entry roles and dependent execution hints",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"reconciled-entry-conflict-"));
+ const a=state(entry,"Open settings","button"),b=state(next,"Manage notifications","link");
+ const requirements="Click Open settings. Click Manage notifications.";
+ try{
+  const transition=makeExecutionTransition({...a,source:"execution-dom-observation"},{...b,source:"execution-dom-observation"},origin,"Open settings");
+  assert.ok(transition);
+  await recordExecutionTransitions(root,entry,{status:"passed",steps:[{status:"passed"}]},[transition]);
+  const get=async()=>{const r=await getReconciledDiscoveryHints(root,entry,requirements);return r.hints.map(JSON.parse).map(h=>h.control);};
+  assert.deepEqual(await get(),["Manage notifications"]);
+  await approve(root,a,"Open settings");
+  assert.deepEqual(await get(),["Open settings","Manage notifications"]);
+  await saveApplicationDiscovery(root,state(entry,"Open settings","link"));
+  assert.deepEqual(await get(),[]);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
