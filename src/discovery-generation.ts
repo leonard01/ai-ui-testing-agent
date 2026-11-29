@@ -140,12 +140,27 @@ export async function getReconciledDiscoveryHints(workspace:string,siteURL:strin
   const matches=controls.filter(c=>c.nameFingerprint===fingerprint(name)&&c.visible);
   return matches.length===1&&!matches[0].disabled&&matches[0].kind===kind;
  }
+ // The first executed click is also evidence about the entry state. A
+ // contradictory observed trigger cannot safely anchor either source's
+ // downstream hints. Unrelated entry states without that name are not a
+ // positive contradiction; preserve the existing historical-state boundary.
+ const triggerConflict=execution.trigger!==null&&[...(guided.contexts.get("entry")??[])].some(state=>
+  state.controls.some(c=>c.nameFingerprint===fingerprint(execution.trigger!))&&
+  !supports(state.controls,execution.trigger!,"button"));
  const retained=guided.hints.filter(raw=>{
   const hint=JSON.parse(raw);
-  if(!execution.trigger||hint.previousControl!==execution.trigger||hint.precedingControls?.length)return true;
+  if(!execution.trigger)return true;
+  if(!hint.previousControl){
+   return execution.observations.every(t=>
+    !t.before.controls.some(c=>c.nameFingerprint===fingerprint(hint.control))||
+    supports(t.before.controls,hint.control,hint.observedKind));
+  }
+  if(triggerConflict&&(hint.precedingControls?.[0]??hint.previousControl)===execution.trigger)return false;
+  if(hint.previousControl!==execution.trigger||hint.precedingControls?.length)return true;
   return execution.observations.every(t=>supports(t.after.controls,hint.control,hint.observedKind));
  });
  const additions=execution.hints.filter(raw=>{
+  if(triggerConflict)return false;
   const hint=JSON.parse(raw);
   const context=guided.contexts.get("after:"+JSON.stringify([hint.previousControl]));
   if(context&&![...context].every(state=>supports(state.controls,hint.control,hint.observedKind)))return false;
