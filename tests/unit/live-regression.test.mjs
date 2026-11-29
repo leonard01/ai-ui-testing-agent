@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {classifyLocal,safeLocalPlan,shouldStopProvider,redact,localControlCases,classifyControl,failureDetails,responseShape} from "../../scripts/live-regression.mjs";
+import {classifyLocal,safeLocalPlan,shouldStopProvider,redact,localControlCases,classifyControl,failureDetails,responseShape,classifyGeneration} from "../../scripts/live-regression.mjs";
 const action=(kind,extra={})=>({action:{kind,...extra}});
 const visible=value=>action("assert-visible",{target:{by:"text",value}});
 const status=expected=>action("assert-text",{expected});
@@ -79,4 +79,16 @@ test("external response diagnostics expose schema shapes but not arbitrary value
  assert.deepEqual(step.actionScope,{type:"object",keys:["role","text"],role:"listitem",textType:"string"});
  assert.equal(row.repairCount,1);
  assert.ok(!JSON.stringify(rows).includes(privateText));
+});
+
+test("generation verdict requires both structural fidelity and the capability identity audit",()=>{
+ const pass={passed:true,issues:[]}, fail={passed:false,issues:["wrong target"]};
+ assert.equal(classifyGeneration(pass,pass,true),"GEN-VALID");
+ assert.equal(classifyGeneration(pass,fail,true),"GEN-FIDELITY-FAIL");
+ assert.equal(classifyGeneration(fail,pass,true),"GEN-FIDELITY-FAIL");
+ assert.equal(classifyGeneration(pass,null,true),"GEN-FIDELITY-FAIL");
+ assert.equal(classifyGeneration(null,pass,true),"GEN-FIDELITY-FAIL");
+ assert.equal(classifyGeneration(pass,null,false),"GEN-VALID");
+ assert.equal(classifyGeneration(fail,null,false),"GEN-FIDELITY-FAIL");
+ assert.equal(classifyGeneration(null,null,false),"GEN-FIDELITY-FAIL");
 });
