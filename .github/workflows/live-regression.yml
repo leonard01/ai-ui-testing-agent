@@ -4,6 +4,14 @@ on:
   push:
     branches: [feat/live-regression-harness]
   workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [baseline, generation, random]
+        default: generation
+      seed:
+        type: string
+        default: '42'
 
 permissions:
   contents: read
@@ -18,10 +26,12 @@ jobs:
       github.repository == 'leonard01/ai-ui-testing-agent' &&
       github.ref == 'refs/heads/feat/live-regression-harness' &&
       (github.event_name == 'workflow_dispatch' ||
-       contains(github.event.head_commit.message, '[run-live-baseline]'))
+       contains(github.event.head_commit.message, '[run-live-baseline]') ||
+       contains(github.event.head_commit.message, '[run-generation]') ||
+       contains(github.event.head_commit.message, '[run-random-generation]'))
     runs-on: ubuntu-latest
     environment: live-regression
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
@@ -32,12 +42,16 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: node --test tests/unit/live-regression.test.mjs
+      - run: node --test tests/unit/live-regression.test.mjs tests/unit/random-generation-cases.test.mjs tests/unit/embedded-coverage-recovery.test.mjs tests/unit/misplaced-role-scope.test.mjs
       - run: npx playwright install --with-deps chromium
       - name: Verify deterministic controls
         run: npm run test:live -- --controls
-      - name: Run four synthetic local live cases
+      - name: Run selected synthetic live profile
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+          REQUESTED_PROFILE: ${{ inputs.profile }}
+          REQUESTED_SEED: ${{ inputs.seed }}
           GROQ_API_KEY: ${{ secrets.LIVE_REGRESSION_GROQ_API_KEY }}
           GROQ_MODEL: openai/gpt-oss-20b
           GROQ_RESPONSE_POLICY: json
@@ -58,7 +72,24 @@ jobs:
           if(!response.ok){console.error('Provider credential or access check failed before inference.');process.exitCode=1;}
           JS
           # Keep raw process output off public logs; the next step emits only the collated report.
-          if ! npm run test:live -- --live --cases=F01,F02,F03,F04 --limit=4 > /tmp/live-regression-private.log 2>&1; then
+          profile=baseline
+          seed=42
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            profile="$REQUESTED_PROFILE"
+            seed="${REQUESTED_SEED:-42}"
+          elif [[ "$HEAD_MESSAGE" == *"[run-random-generation]"* ]]; then
+            profile=random
+          elif [[ "$HEAD_MESSAGE" == *"[run-generation]"* ]]; then
+            profile=generation
+          fi
+          case "$profile" in
+            baseline) args=(--live --cases=F01,F02,F03,F04 --limit=4);;
+            generation) args=(--live --generation-only --cases=F01,F02,F03,F04 --limit=4);;
+            random) args=(--live --generation-only --random=10 "--seed=$seed" --limit=10);;
+            *) echo "::error::Invalid live profile"; exit 1;;
+          esac
+          echo "Live profile: $profile"
+          if ! npm run test:live -- "${args[@]}" > /tmp/live-regression-private.log 2>&1; then
             echo "Live evaluation incomplete or failed; inspect the collated report in the next step."
             exit 1
           fi
