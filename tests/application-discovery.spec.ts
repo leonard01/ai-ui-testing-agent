@@ -514,7 +514,7 @@ test("successful live intent execution teaches a reusable exact locator without 
 });
 
 
-test("approved locator repair teaches only after a successful rerun and is reused by generation @sanity",async({browser,request})=>{
+test("approved locator repair requires explicit memory retention after rerun and is reused by generation @sanity",async({browser,request})=>{
  const {getControlMemoryHints}=await import("../src/control-memory.js");
  const root=await mkdtemp(join(tmpdir(),"repair-learning-"));
  const site=createServer((_req,res)=>{
@@ -567,6 +567,12 @@ test("approved locator repair teaches only after a successful rerun and is reuse
   expect(stored.definition.steps[2]).toEqual(original.steps[2]);
   const passed=await run(corrected.id);
   expect(passed.report.status,JSON.stringify(passed.report.steps)).toBe("passed");
+  expect(await hints()).toEqual([]);
+  await expect(readdir(join(root,"execution-transition-memory"))).rejects.toMatchObject({code:"ENOENT"});
+  expect(passed.learningCandidates).toEqual(expect.arrayContaining([
+    {stepId:"click",control:true,transition:true,retained:false}
+  ]));
+  await post("/api/learning/approve",{runId:passed.id,stepIds:["click","verify"]},200);
   const transitionFolder=join(root,"execution-transition-memory");
   const raw=await readFile(join(transitionFolder,(await readdir(transitionFolder))[0]),"utf8");
   const evidence=JSON.parse(raw);
