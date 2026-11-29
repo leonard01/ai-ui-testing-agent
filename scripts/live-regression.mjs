@@ -143,8 +143,19 @@ export function summarizeExternalChecks(checks,expected){
   return {passed:checks.passed,missingCount:checks.issues.length,missingChecks:checks.issues.map(issue=>expected.indexOf(issue.missing)+1).filter(index=>index>0),scope:"Ordered expected actions and target descriptions; no runtime verification"};
 }
 
+// Do not simulate populated memory by manufacturing successful-run records.
+export function generationMemoryCondition(args){
+  const flags=args.filter(arg=>arg.startsWith("--memory-condition="));
+  if(flags.length>1)throw Error("Choose exactly one memory condition");
+  const condition=flags[0]?.slice("--memory-condition=".length)??"off";
+  if(!["off","empty"].includes(condition))throw Error("Supported memory conditions: off, empty; populated requires verified memory evidence");
+  if(condition==="empty"&&(!args.includes("--live")||!args.includes("--generation-only")||args.includes("--controls")))throw Error("Empty memory comparison requires generation-only live mode");
+  return condition;
+}
+
 export async function main(){
   const args=process.argv.slice(2);
+  const memoryCondition=generationMemoryCondition(args);
   const extended=args.includes("--capability-extended");
   const capability=args.includes("--capability")||extended;
   const focused=args.includes("--focused");
@@ -176,7 +187,7 @@ export async function main(){
   const output=join("regression-history","live-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomUUID().slice(0,8));
   await mkdir(output,{recursive:true});
   let sha="unknown";try{sha=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();}catch{}
-  const summary={sha,mode:controls?"deterministic-controls":generationOnly?"generation-only":"live",seed:randomArg||externalRandomArg?seed:null,externalRandomCorpusVersion:externalRandomArg?externalRandomCorpusVersion:null,capability,focused,extended,responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:false,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
+  const summary={sha,mode:controls?"deterministic-controls":generationOnly?"generation-only":"live",seed:randomArg||externalRandomArg?seed:null,externalRandomCorpusVersion:externalRandomArg?externalRandomCorpusVersion:null,capability,focused,extended,responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:memoryCondition!=="off",memoryCondition,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
   const persist=()=>writeFile(join(output,"summary.json"),redact(summary)+"\n");
   const states=[];
   const html=await readFile(new URL("../demo/index.html",import.meta.url),"utf8");
@@ -204,7 +215,9 @@ export async function main(){
       }
       console.log("Evidence:",output);if(summary.rows.some(r=>r.outcome!=="CONTROL-PASS"))process.exitCode=1;return;
     }
-    review=await createReviewServer(join(output,"workspace"));
+    const workspace=join(output,"workspace");
+    const {getApplicationMemory}=await import("../dist/application-memory.js");
+    review=await createReviewServer(workspace);
     const base=await listen(review);
     let stop=false;
     for(const c of selected){
@@ -216,8 +229,11 @@ export async function main(){
         if(c.mode!=="local"&&!args.includes("--external-generation")){row.reason="External generation opt-in not selected";continue;}
         if(summary.providerOperations)await delay(interval);
         const url=c.mode==="local"?(capabilityBase?(extended?new URL(c.fixturePath,capabilityBase).href:focused?new URL("focused?module="+moduleByCase[c.id],capabilityBase).href:capabilityBase):local):c.url;
+        if(memoryCondition==="empty"&&await getApplicationMemory(workspace,url)!==null){row.reason="Unexpected persisted memory in empty condition";stop=true;continue;}
         summary.providerOperations++;
-        const {status,data}=await api(base,"/api/generate",{baseURL:url,requirements:c.instructions,provider:"groq",useApplicationMemory:false});
+        const {status,data}=await api(base,"/api/generate",{baseURL:url,requirements:c.instructions,provider:"groq",useApplicationMemory:memoryCondition!=="off"});
+        row.memorySuggestionCount=Array.isArray(data.memorySuggestions)?data.memorySuggestions.length:null;
+        if(row.memorySuggestionCount>0){row.reason="Unexpected memory suggestion in off/empty condition";stop=true;continue;}
         row.httpStatus=status;row.generationAttempts=data.generationAttempts??data.attempts??null;
         row.usage=data.aiUsage?.summary??null;row.category=data.category??null;row.firstAttemptAccepted=data.generationAttempts===1&&status===200;
         const diagnostics=data.aiUsage?.responseDiagnostics??[];
