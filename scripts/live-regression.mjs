@@ -1,3 +1,4 @@
+import {randomGenerationCases,generationChecks} from "./random-generation-cases.mjs";
 import {createServer} from "node:http";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
@@ -111,11 +112,15 @@ export async function main(){
   const interval=Number(args.find(a=>a.startsWith("--interval-ms="))?.slice(14)??60000);
   if(!Number.isInteger(limit)||limit<1||limit>32||!Number.isFinite(interval)||interval<0)throw Error("Invalid limit/interval");
   if(ids?.some(id=>!catalogue.cases.some(c=>c.id===id)))throw Error("Unknown case ID");
-  const selected=catalogue.cases.filter(c=>!ids||ids.includes(c.id));
+  const generationOnly=args.includes("--generation-only");
+  const randomArg=args.find(a=>a.startsWith("--random="));
+  const seed=Number(args.find(a=>a.startsWith("--seed="))?.slice(7)??42);
+  if(randomArg&&(!generationOnly||controls||ids))throw Error("Random cases require --live --generation-only without --cases");
+  const selected=randomArg?randomGenerationCases(seed,Number(randomArg.slice(9))):catalogue.cases.filter(c=>!ids||ids.includes(c.id));
   const output=join("regression-history","live-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomUUID().slice(0,8));
   await mkdir(output,{recursive:true});
   let sha="unknown";try{sha=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();}catch{}
-  const summary={sha,mode:controls?"deterministic-controls":"live",responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:false,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
+  const summary={sha,mode:controls?"deterministic-controls":generationOnly?"generation-only":"live",seed:randomArg?seed:null,responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:false,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
   const persist=()=>writeFile(join(output,"summary.json"),redact(summary)+"\n");
   const states=[];
   const html=await readFile(new URL("../demo/index.html",import.meta.url),"utf8");
@@ -146,7 +151,7 @@ export async function main(){
     const base=await listen(review);
     let stop=false;
     for(const c of selected){
-      const row={id:c.id,title:c.title,outcome:"IE",startedAt:new Date().toISOString()};
+      const row={id:c.id,title:c.title,...(c.mode==="local"?{instructions:c.instructions,expected:c.expected??null}:{}),outcome:"IE",startedAt:new Date().toISOString()};
       summary.rows.push(row);
       try{
         if(stop||summary.providerOperations>=limit){row.reason="Not attempted: provider stop or operation limit";continue;}
@@ -162,6 +167,7 @@ export async function main(){
         // retain summary metadata, not raw page/model payloads for external cases.
         if(c.mode==="local"){row.responseShape=responseShape(data.aiUsage);row.generatedSteps=data.definition?.steps??null;row.validationProblems=data.problems??null;await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");}
         if(status!==200||!data.definition){row.outcome=data.source==="inspection"?"UA":"GF";row.reason=c.mode==="local"?(data.error??"No definition"):"External generation failed; inspect privately in application";if(shouldStopProvider(data))stop=true;continue;}
+        if(generationOnly){row.staticChecks=generationChecks(data.definition,c.expected);row.outcome=row.staticChecks&&!row.staticChecks.passed?"GEN-FIDELITY-FAIL":"GEN-VALID";row.reason="Schema accepted; runtime behaviour not evaluated";continue;}
         if(c.mode!=="local"){row.reason="Generated; external execution requires reviewed draft and independent oracle";continue;}
         if(data.diagnostics?.blockingCredentialSteps?.length||!safeLocalPlan(data.definition,url)){row.outcome="SR";row.reason="Unsafe or unsupported automated execution plan";continue;}
         try{assertInstructionCoverageReviewed(data.definition);}catch{row.outcome="SR";row.reason="Unresolved instruction coverage; no automatic acknowledgement";continue;}
@@ -173,6 +179,6 @@ export async function main(){
     }
   }finally{await close(review);await close(fixture);await persist();}
   console.log("Evidence:",output);
-  if(summary.rows.some(r=>r.outcome!=="UP"))process.exitCode=1;
+  if(summary.rows.some(r=>r.outcome!==(generationOnly?"GEN-VALID":"UP")))process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error(e.message);process.exitCode=2;});
