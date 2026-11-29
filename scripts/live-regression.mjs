@@ -162,10 +162,12 @@ export async function main(){
         summary.providerOperations++;
         const {status,data}=await api(base,"/api/generate",{baseURL:url,requirements:c.instructions,provider:"groq",useApplicationMemory:false});
         row.httpStatus=status;row.generationAttempts=data.generationAttempts??data.attempts??null;
-        row.usage=data.aiUsage?.summary??null;row.category=data.category??null;row.firstAttemptAccepted=data.generationAttempts===1&&status===200;row.providerCalls=data.aiUsage?.modelCalls??null;
+        row.usage=data.aiUsage?.summary??null;row.category=data.category??null;row.firstAttemptAccepted=data.generationAttempts===1&&status===200;
+        const diagnostics=data.aiUsage?.responseDiagnostics??[];
+        row.firstResponseClean=row.firstAttemptAccepted&&diagnostics.length===1&&diagnostics[0].accepted===true&&!(diagnostics[0].repairs?.length)&&!diagnostics[0].repairedJSON;row.providerCalls=data.aiUsage?.modelCalls??null;
         // Local-only evidence. External pages can contain arbitrary sensitive text:
         // retain summary metadata, not raw page/model payloads for external cases.
-        if(c.mode==="local"){row.responseShape=responseShape(data.aiUsage);row.generatedSteps=data.definition?.steps??null;row.validationProblems=data.problems??null;await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");}
+        if(c.mode==="local"){row.responseShape=responseShape(data.aiUsage);row.generatedSteps=data.definition?.steps??null;row.coverageIssues=data.definition?.instructionCoverage?.entries?.filter(e=>e.issue||!e.stepIds?.length).map(e=>({id:e.id,issue:e.issue,availability:e.availability,stepIds:e.stepIds}))??null;row.validationProblems=data.problems??null;await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");}
         if(status!==200||!data.definition){row.outcome=data.source==="inspection"?"UA":"GF";row.reason=c.mode==="local"?(data.error??"No definition"):"External generation failed; inspect privately in application";if(shouldStopProvider(data))stop=true;continue;}
         if(generationOnly){row.staticChecks=generationChecks(data.definition,c.expected);row.outcome=row.staticChecks&&!row.staticChecks.passed?"GEN-FIDELITY-FAIL":"GEN-VALID";row.reason="Schema accepted; runtime behaviour not evaluated";continue;}
         if(c.mode!=="local"){row.reason="Generated; external execution requires reviewed draft and independent oracle";continue;}
