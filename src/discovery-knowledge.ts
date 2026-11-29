@@ -115,12 +115,21 @@ export async function readDiscoveryKnowledge(workspace:string,baseURL:string){
  const key=(r:z.infer<typeof stateRef>)=>r.pageFingerprint+"-guided-"+r.stateFingerprint;
  const relationships:Array<{from:string;to:string;kind:"same-url-structural-change"|"different-url-observed";evidence:"consecutive-human-captures";observedAt:string;fromObservedAt:string;sequenceId:string;fromCapture:number;toCapture:number;fromStatus:"observed"|"partial";toStatus:"observed"|"partial";interaction?:{kind:"click";controlIndex:number;controlKind:"button"|"link";nameFingerprint:string;provenance:"tester-attested"};recordedClick?:{kind:"click";controlIndex:number;controlKind:"button"|"link";nameFingerprint:string;provenance:"browser-reported-click"}}>=[];
  let validSequences=0;
+ // Entry URL equality alone does not identify the initial state of an SPA.
+ // Preserve whether a guided state was ever the first or a subsequent capture.
+ const initialGuidedStates=new Set<string>(),subsequentGuidedStates=new Set<string>();
  for(const row of sequences.rows){
   const parsed=sequenceSchema.safeParse(row.data);
   if(!parsed.success||parsed.data.siteOrigin!==base.origin||row.name!==parsed.data.evidenceId+".json"){invalid++;continue;}
   const s=parsed.data;
   if(s.captures.some((c,i)=>i>0&&c.capture<=s.captures[i-1].capture)){invalid++;continue;}
   validSequences++;
+  for(const capture of s.captures){
+   const id=key(capture);
+   if(!byState.has(id))continue;
+   if(capture.capture===1&&capture.status==="observed")initialGuidedStates.add(id);
+   else if(capture.capture>1)subsequentGuidedStates.add(id);
+  }
   for(const edge of s.relationships){
    const from=key(edge.from),to=key(edge.to),before=byState.get(from),after=byState.get(to);
    const first=s.captures.find(c=>c.capture===edge.fromCapture),second=s.captures.find(c=>c.capture===edge.toCapture);
@@ -139,6 +148,7 @@ export async function readDiscoveryKnowledge(workspace:string,baseURL:string){
  }
  states.sort((a,b)=>b.observedAt.localeCompare(a.observedAt)||a.id.localeCompare(b.id));
  return {siteOrigin:base.origin,states,relationships,validSequences,invalid,unavailableRelationships,
+  initialGuidedStates:[...initialGuidedStates].sort(),subsequentGuidedStates:[...subsequentGuidedStates].sort(),
   unavailableNames,truncated:observations.truncated||sequences.truncated||names.truncated,limitPerFileType:MAX_FILES};
 }
 
@@ -158,6 +168,7 @@ export async function updateDiscoveryNames(workspace:string,baseURL:string,input
  const data=request.data;
  if(new Set(data.edits.map(e=>e.controlIndex)).size!==data.edits.length)throw Error("Duplicate control edits.");
  const knowledge=await readDiscoveryKnowledge(workspace,baseURL);
+ if(knowledge.truncated)throw Error("Discovery knowledge exceeds the review limit. No annotations were changed.");
  const state=knowledge.states.find(v=>v.id===data.stateId);
  if(!state||state.stateFingerprint!==data.stateFingerprint)throw Error("The saved state changed or is unavailable. Refresh discovery knowledge.");
  const approvedNames=state.approvedNames.filter(n=>!data.edits.some(e=>e.controlIndex===n.controlIndex));
