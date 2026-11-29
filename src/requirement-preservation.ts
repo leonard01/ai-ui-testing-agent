@@ -97,11 +97,11 @@ export function mappedActionKindProblem(instruction:string, kinds:readonly strin
   if (!kinds.length) return undefined;
   const assertions=kinds.some(kind=>kind.startsWith("assert-"));
   const interactions=kinds.some(kind=>!kind.startsWith("assert-") && kind!=="navigate");
-  if (/^(?:verify|assert|ensure|confirm\s+that|check\s+that)\b/i.test(text) && !assertions) {
+  if (/^(?:verify|assert|confirm\s+that|check\s+that)\b/i.test(text) && !assertions) {
     return "The mapped steps do not include an assertion for this verification instruction.";
   }
   if (/^(?:click|press|fill|enter|uncheck|delete|remove|submit|mark)\b/i.test(text) &&
-      !/^(?:remove|delete)\s+(?:any\s+)?(?:mention|reference|instruction|step)\b/i.test(text) &&
+      !/^(?:remove|delete)\s+(?:(?:any|the|a|an)\s+)?(?:mention|reference|instruction|step)\b/i.test(text) &&
       !interactions) {
     return "The mapped steps do not include an interaction for this action instruction.";
   }
