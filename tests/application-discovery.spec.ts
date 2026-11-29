@@ -379,3 +379,47 @@ test("automatic name candidates are transient and bulk approval saves only selec
   expect(calls).toBe(0);
  }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
 });
+
+test("opt-in guided recorder proposes one click and requires explicit confirmation before generation @sanity",async({browser,page})=>{
+ const workspace=await mkdtemp(join(tmpdir(),"guided-recorder-"));
+ const site=createServer((_req,res)=>{
+  res.writeHead(200,{"Content-Type":"text/html"});
+  res.end('<button onclick="document.querySelector(\'#panel\').hidden=false">Open panel</button><section id="panel" hidden><h1>Panel ready</h1><button onclick="document.querySelector(\'#next\').hidden=false">Open next</button><input aria-label="Text"></section><section id="next" hidden><h1>Next ready</h1></section>');
+ });
+ const base=(await listen(site))+"/";
+ const review=await createReviewServer(workspace,browser,async()=>{throw Error("No model expected");});
+ const api=await listen(review);
+ const post=async(path:string,body:unknown)=>{const response=await page.request.post(api+path,{data:body});expect(response.status()).toBe(200);return response.json();};
+ try{
+  await page.goto(api);
+  await page.locator("#base-url").fill(base);
+  await page.getByRole("checkbox",{name:"Record candidate clicks between captures"}).check();
+  await page.getByRole("button",{name:"Open guided browser",exact:true}).click();
+  await expect(page.locator("#guided-discovery-status")).toContainText("Browser open for",{timeout:20000});
+  const guided=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url()===base);
+  expect(guided).toBeDefined();
+  const capture=page.getByRole("button",{name:"Capture current page",exact:true});
+  await capture.click();await expect(page.locator("#guided-discovery-status")).toContainText("1/20 captures");
+  await guided!.getByRole("button",{name:"Open panel"}).click();
+  await capture.click();await expect(page.locator("#guided-discovery-status")).toContainText("2/20 captures");
+  const confirm=page.getByRole("button",{name:"Confirm recorded click",exact:true});
+  await expect(confirm).toBeVisible();
+  const knowledge=async()=>post("/api/discovery-knowledge",{baseURL:base});
+  let result=await knowledge();
+  expect(result.relationships[0].recordedClick.provenance).toBe("browser-reported-click");
+  expect(result.relationships[0].interaction).toBeUndefined();
+  await confirm.click();
+  await expect(page.locator("#guided-discovery-status")).toContainText("Recorded click confirmed as tester-attested");
+  result=await knowledge();
+  expect(result.relationships[0].interaction.provenance).toBe("tester-attested");
+  await guided!.getByRole("textbox",{name:"Text"}).fill("PRIVATE_TYPED_VALUE");
+  await guided!.getByRole("button",{name:"Open next"}).click();
+  await capture.click();await expect(page.locator("#guided-discovery-status")).toContainText("3/20 captures");
+  await expect(confirm).toBeHidden();
+  result=await knowledge();
+  expect(result.relationships[1].recordedClick).toBeUndefined();
+  expect(JSON.stringify(result)).not.toContain("PRIVATE_TYPED_VALUE");
+  await page.getByRole("button",{name:"Close guided browser",exact:true}).click();
+  await expect(page.locator("#guided-discovery-status")).toContainText("Guided browser closed");
+ }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
+});
