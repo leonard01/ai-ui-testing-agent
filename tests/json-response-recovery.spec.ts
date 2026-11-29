@@ -162,3 +162,44 @@ test("JSON-only incremental retry repairs captured mixed locator shape and prese
   expect(proposal.definition.steps.slice(2)).toEqual(definition.steps.slice(2));
   expect(proposal.replacement[0].action).toEqual({kind:"click",target:{by:"intent",role:"button",value:"Delete Draft report"}});
 });
+
+test("JSON-only initial generation corrects malformed completion once with original requirements @sanity", async ({browser}) => {
+  const source=await original();
+  for(const step of source.steps) if("provenance" in step.action) step.action.provenance="requirements";
+  const instructions="Add and verify a task";
+  const calls:ModelRequest[]=[];
+  const draft=await generateDraft({baseURL,model:"fixture",requirements:instructions,retryMalformedOutput:true},async req=>{
+    calls.push(req);
+    return calls.length===1?'{"steps":[':JSON.stringify(source);
+  },browser);
+  expect(calls).toHaveLength(2);
+  expect(calls.every(c=>(c.responseMode??"json")==="json")).toBe(true);
+  expect(calls[1].prompt).toContain(calls[0].prompt);
+  expect(calls[1].prompt).toContain("model output was not valid JSON");
+  expect(calls[1].prompt).toContain("Preserve every requested action");
+  expect(draft.generationAttempts).toBe(2);
+  expect(draft.needsReview).toBe(true);
+  expect(draft.definition.steps).toEqual(source.steps);
+});
+test("JSON-only initial generation corrects missing assertion with actionable feedback", async ({browser}) => {
+  const source=await original();
+  for(const step of source.steps) if("provenance" in step.action) step.action.provenance="requirements";
+  const invalid={...source,steps:source.steps.filter((step:any)=>!step.action.kind.startsWith("assert-"))};
+  const calls:ModelRequest[]=[];
+  const draft=await generateDraft({baseURL,model:"fixture",requirements:"Add and verify a task",retryMalformedOutput:true},async req=>{
+    calls.push(req);
+    return JSON.stringify(calls.length===1?invalid:source);
+  },browser);
+  expect(calls).toHaveLength(2);
+  expect(calls[1].prompt).toContain("A test must contain at least one assertion");
+  expect(draft.definition.steps).toEqual(source.steps);
+});
+test("initial correction is bounded and requires explicit opt-in", async ({browser}) => {
+  for(const enabled of [false,true]){
+    let calls=0;
+    await expect(generateDraft({baseURL,model:"fixture",requirements:"Verify status",retryMalformedOutput:enabled},async()=>{
+      calls++;return '{"steps":[';
+    },browser)).rejects.toMatchObject({attempts:enabled?2:1});
+    expect(calls).toBe(enabled?2:1);
+  }
+});
