@@ -49,7 +49,7 @@ export async function classifyTransitionObservation(workspace:string,siteURL:str
   if(!parsed.success||parsed.data.siteOrigin!==origin)return "unavailable";
   const matching=parsed.data.transitions.filter(t=>t.before.page===observation.before.page&&t.before.state===observation.before.state&&t.control===observation.control);
   const now=Date.now();
-  const fresh=matching.filter(t=>!isExecutionQuarantined(quarantine,t.approval)&&[t.before.observedAt,t.after.observedAt].every(date=>Date.parse(date)<=now&&now-Date.parse(date)<=30*86400000));
+  const fresh=matching.filter(t=>!!t.approval&&!isExecutionQuarantined(quarantine,t.approval)&&[t.before.observedAt,t.after.observedAt].every(date=>Date.parse(date)<=now&&now-Date.parse(date)<=30*86400000));
   if(fresh.some(t=>key(t)!==key(observation)))return "conflict";
   if(fresh.some(t=>key(t)===key(observation)))return "known";
   return matching.some(t=>key(t)===key(observation))?"stale":"new";
@@ -77,7 +77,8 @@ export async function retainApprovedTransitions(workspace:string,siteURL:string,
   if(!data.success||data.data.siteOrigin!==origin)return 0;
   old=data.data.transitions;
  }catch(error){if((error as NodeJS.ErrnoException).code!=="ENOENT")return 0;}
- const merged=new Map([...valid,...old].reverse().map(t=>[key(t),t]));
+ const merged=new Map(old.map(t=>[key(t),t]));
+ for(const t of valid){if(!t.approval&&merged.get(key(t))?.approval)continue;merged.set(key(t),t);}
  const transitions=[...merged.values()].sort((a,b)=>b.after.observedAt.localeCompare(a.after.observedAt)).slice(0,32);
  await mkdir(folder,{recursive:true});
  const temporary=path+"."+randomUUID()+".tmp";
@@ -111,7 +112,7 @@ export async function getExecutionTransitionContext(workspace:string,siteURL:str
  const first=/^Click ([\p{L}][\p{L}\p{N} _'-]{0,79})$/iu.exec(clauses[0]??"");
  if(!first)return empty;
  const trigger=first[1],control=hash(origin+"\0"+trigger);
- const evidence=transitions.filter(t=>!isExecutionQuarantined(quarantine,t.approval)&&t.before.page===page&&t.control===control&&fresh(t.before.observedAt)&&fresh(t.after.observedAt)&&
+ const evidence=transitions.filter(t=>!!t.approval&&!isExecutionQuarantined(quarantine,t.approval)&&t.before.page===page&&t.control===control&&fresh(t.before.observedAt)&&fresh(t.after.observedAt)&&
   Date.parse(t.before.observedAt)<=Date.parse(t.after.observedAt));
  if(!evidence.length)return empty;
  const kinds=new Set(["button","link","checkbox","radio","combobox","select","textbox","input","textarea","heading","status","searchbox","tab","switch"]);

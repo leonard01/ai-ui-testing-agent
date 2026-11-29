@@ -429,7 +429,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             aria-expanded="false" title="About Site Memory">?</button>
         </div>
         <div id="site-memory-description" class="site-memory-description" hidden>
-          <p><strong>Experimental site-specific knowledge.</strong> When enabled, the agent can use generic prerequisites learned from previous passing tests on the same website. For example, a successful login-before-shopping test may prompt it to suggest login when generating another shopping test.</p>
+          <p><strong>Human-approved site knowledge.</strong> Only approved discovery and execution observations may inform generation. Legacy login-before-shopping suggestions and unapproved execution records are withheld. Re-run and review evidence before retaining replacement knowledge.</p>
           <p>Use Site Memory controls retrieval during generation. New execution evidence is temporary until explicitly retained in Test Results; only individually passed interactions with sufficient evidence qualify. Already learned evidence needs no repeat approval. You can quarantine an incorrect passed interaction and later knowledge from its source run. Locator fingerprints are retained without raw form values or credentials.</p>
           <button type="button" id="check-application-memory" class="secondary">Check known prerequisites</button>
           <p id="application-memory-status" class="muted" role="status"></p>
@@ -4622,7 +4622,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if (revision !== editorRevision) return;
         status.textContent = result.suggestions?.length
           ? result.suggestions.map(item => item.text).join(" ")
-          : "No matching prerequisite has been learned from successful tests on this website.";
+          : data.legacyPrerequisiteWithheld ? "Legacy login prerequisite withheld: it was not explicitly approved." : "No matching prerequisite is available.";
       } catch (error) {
         status.textContent = error.message || String(error);
       }

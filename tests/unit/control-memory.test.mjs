@@ -8,7 +8,8 @@ import {makeControlObservation,resolvedIntentLocator,recordVerifiedControls,getC
 import {makeGenerationPrompt} from "../../dist/generation.js";
 const url="https://example.test/form?case=private-route";
 const action={kind:"fill",target:{by:"label",value:"Full name"},value:"PRIVATE_VALUE"};
-const report={status:"passed",steps:[{status:"passed"}]};
+const report={status:"passed",steps:[{id:"control",status:"passed"}]};
+const approved=()=>makeExecutionApproval("8f22b9ae-9d52-4bca-8293-8b9bc87025df",report,"control");
 const snapshot={url,title:"Synthetic",headings:[],controls:[],statusText:[],sampleText:[]};
 async function withWorkspace(fn){
  const workspace=await mkdtemp(join(tmpdir(),"control-memory-"));
@@ -19,6 +20,9 @@ test("control memory persists fingerprints only and matches explicit subjects on
   const observation=makeControlObservation(url,url,action);
   assert.ok(observation);
   assert.equal(await recordVerifiedControls(workspace,url,report,[observation,observation]),1);
+  assert.deepEqual(await getControlMemoryHints(workspace,url,"Full name"),[]);
+  assert.equal(await classifyControlObservation(workspace,url,observation),"stale");
+  assert.equal(await retainApprovedControls(workspace,url,[observation,observation],approved()),1);
   const hints=await getControlMemoryHints(workspace,url,'Enter Example into Full name.');
   assert.deepEqual(hints.map(JSON.parse),[{operation:"fill",target:action.target,successfulRuns:1}]);
   const folder=join(workspace,"control-memory");
@@ -47,8 +51,8 @@ test("failed, skipped or incomplete runs do not teach; conflicting and stale rec
   const o=makeControlObservation(url,url,action);
   for(const r of [{status:"assertion-failed",steps:report.steps},{status:"passed",steps:[]},{status:"passed",steps:[{status:"skipped"}]}])assert.equal(await recordVerifiedControls(workspace,url,r,[o]),0);
   assert.deepEqual(await getControlMemoryHints(workspace,url,"Full name"),[]);
-  await recordVerifiedControls(workspace,url,report,[o]);
-  await recordVerifiedControls(workspace,url,report,[makeControlObservation(url,url,{...action,target:{by:"role",role:"textbox",name:"Full name"}})]);
+  await retainApprovedControls(workspace,url,[o],approved());
+  await retainApprovedControls(workspace,url,[makeControlObservation(url,url,{...action,target:{by:"role",role:"textbox",name:"Full name"}})],approved());
   assert.deepEqual(await getControlMemoryHints(workspace,url,"Full name"),[]);
   const file=join(workspace,"control-memory",(await readdir(join(workspace,"control-memory")))[0]);
   const data=JSON.parse(await readFile(file,"utf8"));
@@ -87,7 +91,7 @@ test("candidate classification distinguishes new, known, conflicting, stale and 
   const classify=(value=o)=>classifyControlObservation(workspace,url,value);
   assert.equal(await classify(),"new");
   await assert.rejects(readdir(join(workspace,"control-memory")),{code:"ENOENT"});
-  await retainApprovedControls(workspace,url,[o]);
+  await retainApprovedControls(workspace,url,[o],approved());
   assert.equal(await classify(),"known");
   assert.equal(await classify(alternative),"conflict");
   assert.equal(await classify(makeControlObservation(url,url,{...action,target:{by:"label",value:"Other name"}})),"new");

@@ -17,7 +17,7 @@ import { createResponseCapture } from "./response-diagnostics.js";
 import { parseTestDefinition } from "./schema.js";
 import { requiresExactText } from "./assertion-repair-policy.js";
 import { assertCredentialsReviewed, unresolvedCredentialSteps } from "./credential-guard.js";
-import { getApplicationMemory, getMemorySuggestions } from "./application-memory.js";
+import { getApplicationMemory, type MemorySuggestion } from "./application-memory.js";
 import { getControlMemoryContext, retainApprovedControls, classifyControlObservation, type ControlObservation } from "./control-memory.js";
 import { retainApprovedTransitions, classifyTransitionObservation, type ExecutionTransition } from "./execution-transition-memory.js";
 import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDraft } from "./draft-storage.js";
@@ -764,10 +764,10 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           const site = query.get("baseURL");
           if (!site) throw new Error("Application URL is required");
           const memory = await getApplicationMemory(savedDir, site);
-          const instructions = (query.get("instructions") ?? "").slice(0, MAX_REQUIREMENTS_CHARS);
           json(res, 200, {
             siteOrigin: websiteOrigin(site),
-            suggestions: getMemorySuggestions(memory, instructions),
+            suggestions: [],
+            legacyPrerequisiteWithheld: !!memory?.observations.authenticationBeforeShopping,
           });
         } catch {
           json(res, 400, { error: "Invalid application URL or memory request" });
@@ -2055,9 +2055,9 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         } : input.provider === "groq" ? tracked.provider : fixtureProvider();
         const model = input.provider === "groq" ? process.env.GROQ_MODEL ?? "openai/gpt-oss-20b" : "deterministic-fixture";
         try {
-          const memory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
-            ? await getApplicationMemory(savedDir, input.baseURL) : null;
-          const suggestions = getMemorySuggestions(memory, input.requirements);
+          // Legacy heuristic lacks human approval and reliable provenance.
+          // Keep old files intact but never send their suggestions to a model.
+          const suggestions:MemorySuggestion[]=[];
           const controlMemory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
             ? await getControlMemoryContext(savedDir, input.baseURL, input.requirements) : {hints:[],trace:[]};
           const controlHints=controlMemory.hints;

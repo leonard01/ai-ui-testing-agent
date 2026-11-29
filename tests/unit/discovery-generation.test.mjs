@@ -8,7 +8,9 @@ import {saveApplicationDiscovery} from "../../dist/application-discovery.js";
 import {newDiscoverySequence,appendDiscoveryCapture,attestDiscoveryClick,saveDiscoverySequence} from "../../dist/discovery-sequence.js";
 import {updateDiscoveryName} from "../../dist/discovery-knowledge.js";
 import {getDiscoveryGenerationHints,getReconciledDiscoveryHints} from "../../dist/discovery-generation.js";
-import {makeExecutionTransition,recordExecutionTransitions} from "../../dist/execution-transition-memory.js";
+import {makeExecutionTransition,retainApprovedTransitions} from "../../dist/execution-transition-memory.js";
+import {makeExecutionApproval} from "../../dist/execution-approval.js";
+const approved=()=>makeExecutionApproval("8f22b9ae-9d52-4bca-8293-8b9bc87025df",{status:"passed",steps:[{id:"click",status:"passed"}]},"click");
 
 const hash=v=>createHash("sha256").update(v).digest("hex");
 const origin="https://example.test",entry=origin+"/",next=origin+"/details";
@@ -174,7 +176,7 @@ test("reconciliation preserves agreed provenance, adds execution-only evidence a
  const record=async(after)=>{
   const transition=makeExecutionTransition({...a,source:"execution-dom-observation"},{...after,source:"execution-dom-observation"},origin,"Open settings");
   assert.ok(transition);
-  await recordExecutionTransitions(root,entry,report,[transition]);
+  await retainApprovedTransitions(root,entry,[transition],approved());
  };
  try{
   await record(b);
@@ -204,7 +206,7 @@ test("execution hints cannot bypass a contradictory unapproved guided state",asy
   await saveDiscoverySequence(root,seq(b));await saveDiscoverySequence(root,seq(c));
   const transition=makeExecutionTransition({...a,source:"execution-dom-observation"},{...b,source:"execution-dom-observation"},origin,"Open settings");
   assert.ok(transition);
-  await recordExecutionTransitions(root,entry,{status:"passed",steps:[{status:"passed"}]},[transition]);
+  await retainApprovedTransitions(root,entry,[transition],approved());
   const result=await getReconciledDiscoveryHints(root,entry,requirements);
   assert.equal(result.executionCount,0);
   assert.deepEqual(result.hints.map(JSON.parse).map(h=>h.control),["Open settings"]);
@@ -218,7 +220,7 @@ test("reconciliation withholds contradictory entry roles and dependent execution
  try{
   const transition=makeExecutionTransition({...a,source:"execution-dom-observation"},{...b,source:"execution-dom-observation"},origin,"Open settings");
   assert.ok(transition);
-  await recordExecutionTransitions(root,entry,{status:"passed",steps:[{status:"passed"}]},[transition]);
+  await retainApprovedTransitions(root,entry,[transition],approved());
   const get=async()=>{const r=await getReconciledDiscoveryHints(root,entry,requirements);return r.hints.map(JSON.parse).map(h=>h.control);};
   assert.deepEqual(await get(),["Manage notifications"]);
   await approve(root,a,"Open settings");

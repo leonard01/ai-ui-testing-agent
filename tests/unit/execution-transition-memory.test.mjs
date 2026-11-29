@@ -8,6 +8,7 @@ import {join} from "node:path";
 import {makeExecutionTransition,recordExecutionTransitions,getExecutionTransitionHints,classifyTransitionObservation,retainApprovedTransitions} from "../../dist/execution-transition-memory.js";
 const origin="https://example.test",hash=s=>createHash("sha256").update(s).digest("hex");
 const now=new Date().toISOString();
+const approved=()=>makeExecutionApproval("8f22b9ae-9d52-4bca-8293-8b9bc87025df",{status:"passed",steps:[{id:"click",status:"passed"}]},"click");
 const state=(name,kind="button")=>{
  const controls=[{index:0,kind,visible:true,disabled:false,nameFingerprint:hash(origin+"\0"+name)}];
  return {source:"execution-dom-observation",siteOrigin:origin,status:"observed",
@@ -48,10 +49,13 @@ test("execution retrieval requires a matching first click, new visible requested
  const get=(text="Click Open settings. Click Manage notifications.",url=origin+"/")=>getExecutionTransitionHints(root,url,text);
  try{
   await recordExecutionTransitions(root,origin,report,[makeExecutionTransition(before,after,origin,"Open settings")]);
+  assert.deepEqual(await get(),[]);
+  assert.equal(await classifyTransitionObservation(root,origin,makeExecutionTransition(before,after,origin,"Open settings")),"stale");
+  await retainApprovedTransitions(root,origin,[makeExecutionTransition(before,after,origin,"Open settings")],approved());
   assert.deepEqual((await get()).map(JSON.parse),[{control:"Manage notifications",observedKind:"link",context:"historical observed subsequent state",previousControl:"Open settings",previousInteraction:"observed successful button click",provenance:"successful-run-observation"}]);
   for(const text of ["Click Manage notifications.","Click Open settings. Do not click Manage notifications.","Verify Open settings. Click Manage notifications.","Click Open settings. Click Something else. Click Manage notifications.","Click open settings. Click Manage notifications."])assert.deepEqual(await get(text),[]);
   assert.deepEqual(await get(undefined,origin+"/other"),[]);
-  await recordExecutionTransitions(root,origin,report,[makeExecutionTransition(before,state("Manage notifications","button"),origin,"Open settings")]);
+  await retainApprovedTransitions(root,origin,[makeExecutionTransition(before,state("Manage notifications","button"),origin,"Open settings")],approved());
   assert.deepEqual(await get(),[]);
  }finally{await rm(root,{recursive:true,force:true});}
 });
@@ -66,7 +70,7 @@ test("transition candidates compare exact starting state and trigger without ret
   const classify=(value=observation)=>classifyTransitionObservation(root,origin,value);
   assert.equal(await classify(),"new");
   await assert.rejects(readdir(join(root,"execution-transition-memory")),{code:"ENOENT"});
-  await retainApprovedTransitions(root,origin,[observation]);
+  await retainApprovedTransitions(root,origin,[observation],approved());
   assert.equal(await classify(),"known");
   assert.equal(await classify(alternative),"conflict");
   const folder=join(root,"execution-transition-memory");

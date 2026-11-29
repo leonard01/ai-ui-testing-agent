@@ -479,7 +479,8 @@ test("discovery memory benchmark seeds real observations and matches all three c
 
 test("successful live intent execution teaches a reusable exact locator without learning expectations @sanity",async({browser})=>{
  const {runTest}=await import("../src/runner.js");
- const {recordVerifiedControls,getControlMemoryHints}=await import("../src/control-memory.js");
+ const {recordVerifiedControls,retainApprovedControls,getControlMemoryHints}=await import("../src/control-memory.js");
+ const {makeExecutionApproval}=await import("../src/execution-approval.js");
  const root=await mkdtemp(join(tmpdir(),"intent-learning-"));
  const site=createServer((_req,res)=>{
   res.writeHead(200,{"Content-Type":"text/html"});
@@ -503,6 +504,11 @@ test("successful live intent execution teaches a reusable exact locator without 
   expect(await recordVerifiedControls(root,url,failure,rejected)).toBe(0);
   expect(await getControlMemoryHints(root,url,"Click Save preferences.")).toEqual([]);
   expect(await recordVerifiedControls(root,url,report,observations)).toBeGreaterThan(0);
+  expect(await getControlMemoryHints(root,url,"Click Save preferences.")).toEqual([]);
+  for(const observation of observations){
+   const stepId=observation.operation==="click"?"click":"verify";
+   await retainApprovedControls(root,url,[observation],makeExecutionApproval("8f22b9ae-9d52-4bca-8293-8b9bc87025df",report,stepId));
+  }
   const hints=(await getControlMemoryHints(root,url,"Click Save preferences.")).map(s=>JSON.parse(s));
   expect(hints).toContainEqual({operation:"click",target:{by:"role",role:"button",name:"Save preferences"},successfulRuns:1});
   const folder=join(root,"control-memory");

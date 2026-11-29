@@ -101,7 +101,7 @@ export async function classifyControlObservation(workspace:string,siteURL:string
     const now=Date.now();
     const quarantine=await readExecutionQuarantine(workspace,siteURL);
     const matches=(await records(workspace,websiteOrigin(siteURL),true)).filter(r=>r.page===observation.page&&r.subject===observation.subject&&r.operation===observation.operation);
-    const fresh=matches.filter(r=>!isExecutionQuarantined(quarantine,r.approval)&&Date.parse(r.lastObservedAt)<=now&&now-Date.parse(r.lastObservedAt)<=30*86400000);
+    const fresh=matches.filter(r=>!!r.approval&&!isExecutionQuarantined(quarantine,r.approval)&&Date.parse(r.lastObservedAt)<=now&&now-Date.parse(r.lastObservedAt)<=30*86400000);
     if(fresh.some(r=>key(r)!==key(observation)))return "conflict";
     if(fresh.some(r=>key(r)===key(observation)))return "known";
     return matches.some(r=>key(r)===key(observation))?"stale":"new";
@@ -122,9 +122,11 @@ export async function retainApprovedControls(workspace:string,siteURL:string,obs
   const previous=new Map((await records(workspace,origin,!!reviewed)).map(r=>[key(r),r]));
   const lastObservedAt=new Date().toISOString();
   for(const [k,o] of unique){
+    // Legacy writers cannot overwrite explicitly reviewed evidence.
+    if(!reviewed&&previous.get(k)?.approval)continue;
     previous.set(k,{page:o.page,subject:o.subject,operation:o.operation,strategy:o.strategy,...(o.role?{role:o.role}:{}),
-      successfulRuns:Math.min(1000000,(previous.get(k)?.successfulRuns??0)+1),lastObservedAt,
-      ...(reviewed?{approval:reviewed}:previous.get(k)?.approval?{approval:previous.get(k)!.approval}:{})});
+      successfulRuns:Math.min(1000000,(reviewed&&!previous.get(k)?.approval?0:previous.get(k)?.successfulRuns??0)+1),lastObservedAt,
+      ...(reviewed?{approval:reviewed}:{})});
   }
   const latest=[...previous.values()].sort((a,b)=>b.lastObservedAt.localeCompare(a.lastObservedAt)).slice(0,128);
   await mkdir(dir(workspace),{recursive:true});
@@ -160,7 +162,7 @@ export async function getControlMemoryContext(workspace: string,siteURL: string,
   const now=Date.now();
   let quarantine:ReadonlySet<string>;
   try{quarantine=await readExecutionQuarantine(workspace,siteURL);}catch{return {hints:[],trace:[]};}
-  const stored=(await records(workspace,origin)).filter(r=>!isExecutionQuarantined(quarantine,r.approval)&&r.page===page&&Date.parse(r.lastObservedAt)<=now&&now-Date.parse(r.lastObservedAt)<=30*86400000);
+  const stored=(await records(workspace,origin)).filter(r=>!!r.approval&&!isExecutionQuarantined(quarantine,r.approval)&&r.page===page&&Date.parse(r.lastObservedAt)<=now&&now-Date.parse(r.lastObservedAt)<=30*86400000);
   if(!stored.length)return {hints:[],trace:[]};
   const names=new Map(requestSubjects(requirements).map(n=>[subjectKey(origin,n),n]));
   const groups=new Map<string,ControlRecord[]>();
