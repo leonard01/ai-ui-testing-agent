@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { parseModelJSON } from "./model-json.js";
+import { ModelJSONSyntaxError, parseModelJSON } from "./model-json.js";
 import { normaliseMixedLocators } from "./locator-normalisation.js";
 import { recoverMissingAssertionProvenance } from "./assertion-provenance-recovery.js";
 import { recoverGroundedGeneration } from "./grounded-generation-recovery.js";
@@ -183,8 +183,10 @@ export async function generateDraft(
       const provenanceRecovery = recoverMissingAssertionProvenance(grounded.value);
       parsed = provenanceRecovery.value;
       options.observeResponse?.(attempt, {repairs: [...recovered.repairs, ...normalised.repairs, ...grounded.repairs, ...provenanceRecovery.repairs], parsed});
-    } catch {
-      problems = ["test: model output was not valid JSON"];
+    } catch (error) {
+      problems = [error instanceof ModelJSONSyntaxError
+        ? "test: model output was not valid JSON (" + error.reason + ")"
+        : "test: model output was not valid JSON"];
       options.observeResponse?.(attempt, {validation: problems.join("; ")});
       if (attempt < maxAttempts) continue;
       throw new GeneratedDraftValidationError(attempt, problems);
