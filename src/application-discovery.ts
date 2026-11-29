@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { ensureAllowedNavigation } from "./inspect.js";
 import { browserRequestDecision } from "./browser-request-policy.js";
 
@@ -25,7 +25,9 @@ export interface DiscoveredControl {
 }
 export interface ApplicationDiscovery {
   schemaVersion: 1;
-  source: "read-only-dom-observation";
+  source: "read-only-dom-observation" | "guided-dom-observation";
+  /** Structural observation identity, not a proof of semantic state equality. */
+  stateFingerprint?: string;
   siteOrigin: string;
   /** Exact requested entry, distinct from an observed redirect destination. */
   requestedPageFingerprint: string;
@@ -87,6 +89,17 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
       report.pageFingerprint=hash(page.url());
       const redirected=report.pageFingerprint!==report.requestedPageFingerprint;
       if(redirected)report.limitations.push("The requested URL resolved to a different URL; the requested page was not directly observed.");
+      await inventoryPage(page,report,page.url());
+      return report;
+    } catch {
+      report.limitations.push("Navigation or DOM inspection did not complete; no controls were learned.");
+      report.controls=[];report.status="unavailable";return report;
+    } finally {await context.close();}
+  } finally {if(!suppliedBrowser)await browser.close();}
+}
+
+/** Shared bounded structural inventory; no DOM interaction or model call. */
+async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:string):Promise<void>{
       const snapshot=await page.evaluate(({nodes,controls})=>{
         const knownRoles=new Set(["button","link","checkbox","radio","combobox","listbox","option","textbox","searchbox","slider","spinbutton","switch","tab","tabpanel","menu","menuitem","tree","treeitem","grid","gridcell","row","list","listitem","article","group","dialog","alertdialog","status","alert","tooltip","heading","progressbar","navigation","region","img","table"]);
         const selector="button,input:not([type=hidden]),select,textarea,a[href],area[href],summary,details,[role],[contenteditable]:not([contenteditable=false]),[tabindex],h1,h2,h3,h4,h5,h6,output,progress,meter";
@@ -135,8 +148,9 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
           }
           node=walker.nextNode();
         }
-        return {controls:out,count,frames,shadows,truncated:!!node||overflow};
+        return {url:location.href,controls:out,count,frames,shadows,truncated:!!node||overflow};
       },{nodes:discoveryLimits.nodes,controls:discoveryLimits.controls});
+      if(snapshot.url!==expectedURL||page.url()!==expectedURL)throw Error("Page changed during discovery.");
       report.scannedNodes=snapshot.count;report.frameCount=snapshot.frames;report.openShadowRootCount=snapshot.shadows;
       report.controls=snapshot.controls.map(({name,href,...control},index)=>{
         let link:DiscoveredControl["link"];
@@ -144,23 +158,51 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
           try{
             const url=new URL(href);
             link=!["http:","https:"].includes(url.protocol)||url.username||url.password?{scope:"unsupported"}:
-              url.origin===entry.origin?{scope:"same-origin",destinationFingerprint:hash(url.href)}:{scope:"external"};
+              url.origin===report.siteOrigin?{scope:"same-origin",destinationFingerprint:hash(url.href)}:{scope:"external"};
           }catch{link={scope:"unsupported"};}
         }
-        return {index,...control,...(name?{nameFingerprint:hash(entry.origin+"\0"+name)}:{}),...(link?{link}:{})};
+        return {index,...control,...(name?{nameFingerprint:hash(report.siteOrigin+"\0"+name)}:{}),...(link?{link}:{})};
       });
       if(snapshot.truncated)report.limitations.push("Inventory limit reached; additional elements may exist.");
       if(snapshot.frames)report.limitations.push("Child frames are not traversed.");
       if(snapshot.shadows)report.limitations.push("Open shadow roots are detected but not traversed; closed roots are not observable.");
       if(report.blockedRequests)report.limitations.push("Some browser requests were blocked by the discovery policy.");
       if(report.pageErrors)report.limitations.push("Page JavaScript errors were observed.");
-      report.status=redirected||snapshot.truncated||snapshot.frames||snapshot.shadows||report.blockedRequests||report.pageErrors?"partial":"observed";
-      return report;
-    } catch {
-      report.limitations.push("Navigation or DOM inspection did not complete; no controls were learned.");
-      report.controls=[];report.status="unavailable";return report;
-    } finally {await context.close();}
-  } finally {if(!suppliedBrowser)await browser.close();}
+      report.stateFingerprint=hash(JSON.stringify(report.controls));
+      report.status=report.requestedPageFingerprint!==report.pageFingerprint||snapshot.truncated||snapshot.frames||snapshot.shadows||report.blockedRequests||report.pageErrors?"partial":"observed";
+
+}
+
+/** Explicit capture of the current human-guided state. The operator, not the
+ * agent, navigates and authenticates. Never collect browser storage or values.
+ */
+export async function captureGuidedDiscovery(page:Page,approvedOrigin:string,documentStatus:number|null):Promise<ApplicationDiscovery>{
+  const url=page.url();
+  const destination=ensureAllowedNavigation(url,new URL(approvedOrigin));
+  const fingerprint=hash(destination.href);
+  const report:ApplicationDiscovery={
+    schemaVersion:1,source:"guided-dom-observation",siteOrigin:destination.origin,
+    requestedPageFingerprint:fingerprint,pageFingerprint:fingerprint,observedAt:new Date().toISOString(),
+    status:"unavailable",documentStatus,controls:[],scannedNodes:0,frameCount:0,openShadowRootCount:0,
+    blockedRequests:0,pageErrors:0,
+    limitations:["Human-guided current state only; authentication status is not independently verified.",
+      "Names and destinations are fingerprints; no entered values, browser storage or raw DOM are retained.",
+      "Structural fingerprints are not proof that application states are equivalent.",
+      "Control kinds are DOM-derived candidates, not verified executable locators."],
+  };
+  if(documentStatus!==null&&documentStatus>=400){
+    report.status="blocked";report.limitations.push("The document returned an HTTP error; no controls were learned.");return report;
+  }
+  try{
+    await inventoryPage(page,report,url);
+    if(documentStatus===null){
+      report.status="partial";report.limitations.push("No matching document response was observed for this state.");
+    }
+  }catch{
+    report.status="unavailable";report.controls=[];
+    report.limitations.push("The current page changed or could not be inspected; no controls were learned.");
+  }
+  return report;
 }
 
 /** Latest observation per exact page; no merge into generation memory yet. */
@@ -169,7 +211,12 @@ export async function saveApplicationDiscovery(workspace:string,report:Applicati
   if(!/^[a-f0-9]{64}$/.test(report.pageFingerprint)||new URL(report.siteOrigin).origin!==report.siteOrigin)throw new Error("Invalid discovery scope");
   const folder=join(workspace,"application-discovery",hash(report.siteOrigin));
   await mkdir(folder,{recursive:true});
-  const path=join(folder,report.pageFingerprint+".json"),temporary=path+"."+randomUUID()+".tmp";
+  // Separate guided states from ordinary unauthenticated URL observations.
+  const state=report.stateFingerprint;
+  if(report.source==="guided-dom-observation"&&(!state||!/^[a-f0-9]{64}$/.test(state)))
+    throw Error("Guided observation requires a structural fingerprint.");
+  const filename=report.source==="guided-dom-observation"?report.pageFingerprint+"-guided-"+state+".json":report.pageFingerprint+".json";
+  const path=join(folder,filename),temporary=path+"."+randomUUID()+".tmp";
   try{await writeFile(temporary,JSON.stringify(report,null,2)+"\n",{mode:0o600});await rename(temporary,path);}
   finally{await unlink(temporary).catch(()=>{});}
   return path;
