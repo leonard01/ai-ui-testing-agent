@@ -7,7 +7,7 @@ on:
     inputs:
       profile:
         type: choice
-        options: [baseline, generation, random, smoke, diagnostics, capability, capability-focused, capability-extended, capability-retest, capability-all-focused, external-five, external-followup, external-retest, external-random]
+        options: [baseline, generation, random, smoke, diagnostics, capability, capability-focused, capability-extended, capability-retest, capability-all-focused, external-five, external-followup, external-retest, external-random, discovery-memory]
         default: generation
       seed:
         type: string
@@ -43,7 +43,8 @@ jobs:
        contains(github.event.head_commit.message, '[run-external-five]') ||
        contains(github.event.head_commit.message, '[run-external-followup]') ||
        contains(github.event.head_commit.message, '[run-external-retest]') ||
-       contains(github.event.head_commit.message, '[run-external-random]'))
+       contains(github.event.head_commit.message, '[run-external-random]') ||
+       contains(github.event.head_commit.message, '[run-discovery-memory]'))
     runs-on: ubuntu-latest
     environment: live-regression
     timeout-minutes: 45
@@ -104,6 +105,8 @@ jobs:
             profile="$REQUESTED_PROFILE"
             seed="${REQUESTED_SEED:-42}"
             memory_condition="${REQUESTED_MEMORY_CONDITION:-off}"
+          elif [[ "$HEAD_MESSAGE" == *"[run-discovery-memory]"* ]]; then
+            profile=discovery-memory
           elif [[ "$HEAD_MESSAGE" == *"[run-external-random]"* ]]; then
             profile=external-random
           elif [[ "$HEAD_MESSAGE" == *"[run-external-retest]"* ]]; then
@@ -136,6 +139,14 @@ jobs:
           fi
           if [[ "$memory_condition" == empty && "$profile" != external-random ]]; then
             echo "::error::Empty memory comparison currently supported only for external-random"; exit 1
+          fi
+          if [[ "$profile" == discovery-memory ]]; then
+            echo "Live profile: discovery-memory (all three conditions)"
+            if ! node scripts/discovery-memory-benchmark.mjs --live > /tmp/live-regression-private.log 2>&1; then
+              echo "Discovery memory comparison incomplete; inspect collated report."
+              exit 1
+            fi
+            exit 0
           fi
           case "$profile" in
             baseline) args=(--live --cases=F01,F02,F03,F04 --limit=4);;
