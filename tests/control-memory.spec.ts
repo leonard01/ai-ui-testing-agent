@@ -88,3 +88,75 @@ test("approved browser execution learns unique controls and generation honors me
   await close(server);await close(site);await rm(workspace,{recursive:true,force:true});
  }
 });
+
+test("human-approved locator corrections teach only after the complete repaired run passes @sanity",async({browser})=>{
+ const workspace=await mkdtemp(join(tmpdir(),"repair-memory-e2e-"));
+ const site=createServer((_req,res)=>{
+  res.writeHead(200,{"Content-Type":"text/html"});
+  res.end(`<!doctype html><title>Repair memory</title>
+   <button onclick="document.querySelector('output').textContent='Saved'">Save record</button>
+   <button onclick="document.querySelector('output').textContent='Published'">Publish record</button>
+   <output role="status" aria-label="Record result">Pending</output>`);
+ });
+ const siteURL=(await listen(site))+"/";
+ let server:Server|undefined;
+ try{
+  server=await createReviewServer(workspace,browser);
+  const api=await listen(server);
+  const post=async(path:string,body:unknown,status=200)=>{
+   const response=await fetch(api+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+   const data=await response.json();
+   expect(response.status,JSON.stringify(data)).toBe(status);
+   return data;
+  };
+  const definition={schemaVersion:1,id:"repair-memory",title:"Repair memory",version:1,steps:[
+   {id:"open",description:"Open",action:{kind:"navigate",url:siteURL}},
+   {id:"save",description:"Click Save record",action:{kind:"click",target:{by:"role",role:"checkbox",name:"Save record"}}},
+   {id:"publish",description:"Click Publish record",action:{kind:"click",target:{by:"role",role:"checkbox",name:"Publish record"}}},
+   {id:"verify",description:"Verify Record result",action:{kind:"assert-text",target:{by:"role",role:"status",name:"Record result"},expected:"Published",provenance:"requirements"}}
+  ]};
+  const requirements="Click Save record. Click Publish record. Verify Record result.";
+  const hints=async()=> (await getControlMemoryHints(workspace,siteURL,requirements)).map(raw=>JSON.parse(raw));
+  const run=async(id:string,verdict:string)=>{
+   const job=await post("/api/run",{id,baseURL:siteURL,timeoutMs:1000},202);
+   let result:any;
+   await expect.poll(async()=>{
+    result=await (await fetch(api+"/api/runs/"+job.id)).json();
+    return result.state;
+   },{timeout:20000}).toBe("finished");
+   expect(result.report.status,JSON.stringify(result.report.steps)).toBe(verdict);
+   return {id:job.id,report:result.report};
+  };
+  const repair=async(result:Awaited<ReturnType<typeof run>>,stepId:string,name:string)=>{
+   const failed=result.report.steps.find((s:any)=>s.id===stepId);
+   expect(failed.status).toBe("execution-error");
+   const candidates=failed.locatorAlternatives.candidates;
+   const index=candidates.findIndex((c:any)=>c.name===name&&c.role==="button");
+   expect(index).toBeGreaterThanOrEqual(0);
+   const corrected=await post("/api/repair-target",{runId:result.id,stepId,candidateIndex:index},201);
+   expect(corrected.approvedTarget).toEqual({by:"role",role:"button",name});
+   expect(await hints()).toEqual([]);
+   return corrected.id;
+  };
+  const saved=await post("/api/save",{baseURL:siteURL,testName:"Repair memory",definition});
+  const failed=await run(saved.id,"execution-error");
+  expect(await hints()).toEqual([]);
+  const firstCorrection=await repair(failed,"save","Save record");
+  const partial=await run(firstCorrection,"execution-error");
+  expect(partial.report.steps.find((s:any)=>s.id==="save").status).toBe("passed");
+  expect(await hints()).toEqual([]);
+  const secondCorrection=await repair(partial,"publish","Publish record");
+  await run(secondCorrection,"passed");
+  const learned=await hints();
+  expect(learned).toEqual(expect.arrayContaining([
+   {operation:"click",target:{by:"role",role:"button",name:"Save record"},successfulRuns:1},
+   {operation:"click",target:{by:"role",role:"button",name:"Publish record"},successfulRuns:1},
+   {operation:"assert-text",target:{by:"role",role:"status",name:"Record result"},successfulRuns:1}
+  ]));
+  expect(learned).toHaveLength(3);
+ }finally{
+  if(server)await close(server);
+  await close(site);
+  await rm(workspace,{recursive:true,force:true});
+ }
+});
