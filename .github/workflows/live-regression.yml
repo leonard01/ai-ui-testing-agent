@@ -12,6 +12,10 @@ on:
       seed:
         type: string
         default: '42'
+      discovery_cases:
+        description: 'Optional frozen discovery-memory case IDs, e.g. DM03 or DM05,DM06; blank runs all six'
+        type: string
+        default: ''
       memory_condition:
         type: choice
         options: ['off', empty]
@@ -78,6 +82,7 @@ jobs:
           REQUESTED_PROFILE: ${{ inputs.profile }}
           REQUESTED_SEED: ${{ inputs.seed }}
           REQUESTED_MEMORY_CONDITION: ${{ inputs.memory_condition }}
+          REQUESTED_DISCOVERY_CASES: ${{ inputs.discovery_cases }}
           GROQ_API_KEY: ${{ secrets.LIVE_REGRESSION_GROQ_API_KEY }}
           GROQ_MODEL: openai/gpt-oss-20b
           GROQ_RESPONSE_POLICY: json
@@ -142,7 +147,11 @@ jobs:
           fi
           if [[ "$profile" == discovery-memory ]]; then
             echo "Live profile: discovery-memory (all three conditions)"
-            if ! node scripts/discovery-memory-benchmark.mjs --live > /tmp/live-regression-private.log 2>&1; then
+            args=(--live)
+            if [[ -n "${REQUESTED_DISCOVERY_CASES:-}" ]]; then
+              args+=("--cases=$REQUESTED_DISCOVERY_CASES")
+            fi
+            if ! node scripts/discovery-memory-benchmark.mjs "${args[@]}" > /tmp/live-regression-private.log 2>&1; then
               echo "Discovery memory comparison incomplete; inspect collated report."
               exit 1
             fi
