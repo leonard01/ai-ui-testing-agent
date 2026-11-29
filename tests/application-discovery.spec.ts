@@ -5,7 +5,7 @@ import {mkdtemp,readFile,readdir,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createReviewServer} from "../src/review-server.js";
-import {discoverApplication,discoveryLimits,saveApplicationDiscovery} from "../src/application-discovery.js";
+import {discoverApplication,discoveryLimits,saveApplicationDiscovery,discoveryPageURLs} from "../src/application-discovery.js";
 
 async function listen(server:Server){
  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
@@ -91,4 +91,61 @@ test("discovery reports limits and HTTP errors rather than implying complete kno
   expect(denied.controls).toEqual([]);
   await expect(saveApplicationDiscovery(workspace,denied)).rejects.toThrow(/Only completed/);
  }finally{await close(site);await rm(workspace,{recursive:true,force:true});}
+});
+
+test("page-list validation normalizes exact same-origin routes before discovery",()=>{
+ const base="https://example.test/app/";
+ expect(discoveryPageURLs(base,["/","/products?sort=name#list","https://example.test/app/","/products?sort=name#list"])).toEqual([
+  base,"https://example.test/","https://example.test/products?sort=name#list"
+ ]);
+ for(const invalid of [["https://elsewhere.test/"],["//elsewhere.test/"],["https://user:secret@example.test/"],["javascript:alert(1)"],["products"],[1],["/a","/b","/c","/d","/e"]]){
+  expect(()=>discoveryPageURLs(base,invalid)).toThrow();
+ }
+});
+
+test("user-supplied pages are discovered separately, without learning redirected or blocked pages",async({browser,page})=>{
+ const workspace=await mkdtemp(join(tmpdir(),"discovery-pages-"));
+ const requests:Array<{path:string;cookie:string|undefined}>=[];
+ const site=createServer((req,res)=>{
+  requests.push({path:req.url??"",cookie:req.headers.cookie});
+  if(req.url==="/protected"){res.writeHead(302,{Location:"/login"});res.end();return;}
+  if(req.url==="/denied"){res.writeHead(403,{"Content-Type":"text/html"});res.end("<button>Denied</button>");return;}
+  res.writeHead(200,{"Content-Type":"text/html",...(req.url==="/"?{"Set-Cookie":"session=PRIVATE_SESSION; Path=/"}:{})});
+  res.end(req.url==="/products"?'<button>Add product</button><select><option>One</option></select>':
+   req.url==="/login"?'<input type="password"><button>Login</button>':'<h1>Home</h1><a href="/not-requested">Unrequested link</a>');
+ });
+ const url=await listen(site);
+ let providerCalls=0;
+ const review=await createReviewServer(workspace,browser,async()=>{providerCalls++;throw Error("No AI");});
+ const api=await listen(review);
+ try{
+  await page.goto(api);
+  await page.locator("#base-url").fill(url+"/");
+  await page.getByLabel("Additional pages (optional)").fill("/products\n/protected\n/denied\n"+url+"/products");
+  await page.getByRole("button",{name:"Discover application",exact:true}).click();
+  await expect(page.locator("#discovery-status")).toContainText("2 of 4 page observations saved locally",{timeout:20000});
+  const summary=page.locator("#discovery-summary");
+  await expect(summary).toContainText(url+"/products — observed");
+  await expect(summary).toContainText(url+"/protected — redirected (requested page not discovered)");
+  await expect(summary).toContainText(url+"/denied — blocked");
+  expect(requests.filter(r=>r.path==="/products")).toHaveLength(1);
+  expect(requests.some(r=>r.path==="/not-requested")).toBe(false);
+  expect(requests.find(r=>r.path==="/products")?.cookie).toBeUndefined();
+  expect(providerCalls).toBe(0);
+  const root=join(workspace,"application-discovery"),[folder]=await readdir(root);
+  const files=await readdir(join(root,folder));
+  expect(files).toHaveLength(2);
+  for(const file of files){
+    const raw=await readFile(join(root,folder,file),"utf8"),report=JSON.parse(raw);
+    expect(report.requestedPageFingerprint).toBe(report.pageFingerprint);
+    expect(raw).not.toContain("PRIVATE_SESSION");
+    expect(raw).not.toContain("/products");
+  }
+  const before=requests.length;
+  const response=await page.request.post(api+"/api/discover-pages",{data:{baseURL:url,additionalURLs:["/products","https://elsewhere.test/"]}});
+  expect(response.status()).toBe(400);
+  expect(requests.length).toBe(before);
+  await page.getByLabel("Additional pages (optional)").fill("/other");
+  await expect(summary).toBeHidden();
+ }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
 });
