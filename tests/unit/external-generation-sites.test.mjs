@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {externalSites,checkExternalSiteSnapshot,externalGenerationCases,externalInspectionVariants} from "../../scripts/external-generation-sites.mjs";
+import {externalSites,checkExternalSiteSnapshot,externalGenerationCases,externalInspectionVariants,externalVariantGenerationCases} from "../../scripts/external-generation-sites.mjs";
 
 test("ten distinct public HTTPS sites have independently specified initial checks",()=>{
  assert.equal(externalSites.length,10);
@@ -67,4 +67,29 @@ test("email-placeholder variant requires the actual email input type",()=>{
  const snapshot={url:variant.url,controls,inspection:{mainDocumentStatus:200,pageErrors:0}};
  assert.equal(checkExternalSiteSnapshot(variant,snapshot).outcome,"INITIAL-CONTROLS-FOUND");
  assert.equal(checkExternalSiteSnapshot(variant,{...snapshot,controls:[controls[0],{...controls[1],type:"text"},controls[2]]}).outcome,"INSPECTION-GAP");
+});
+
+import {summarizeExternalChecks} from "../../scripts/live-regression.mjs";
+test("additional generation cases match the three preflight-confirmed variants",()=>{
+ assert.deepEqual(externalVariantGenerationCases.map(c=>c.id),["W05-products","W08-email-placeholder","W09-direct-demo"]);
+ for(const c of externalVariantGenerationCases){
+  assert.ok(externalInspectionVariants.some(v=>v.id===c.id&&v.url===c.url));
+  assert.equal(c.mode,"review");
+  assert.ok(c.instructions&&c.expected.length>=2);
+ }
+});
+test("search result scope is required; external diagnostic exposes only failed expectation indices",()=>{
+ const c=externalVariantGenerationCases.find(c=>c.id==="W05-products");
+ const fill={kind:"fill",target:{by:"placeholder",value:"Search Product"},value:"Top"};
+ const click={kind:"click",target:{by:"intent",value:"Search",role:"button"}};
+ const verify={kind:"assert-text",target:{by:"role",role:"status"},expected:"Top",match:"contains",scope:"search-results"};
+ const check=(...actions)=>checkCapabilityDraft({steps:actions.map(action=>({action}))},c.expected,c.url);
+ assert.equal(check(fill,click,verify).passed,true);
+ const {scope,...unscoped}=verify;
+ const failed=check(fill,click,unscoped);
+ const safe=summarizeExternalChecks(failed,c.expected);
+ assert.equal(safe.passed,false);
+ assert.deepEqual(safe.missingChecks,[3]);
+ assert.equal(safe.missingCount,1);
+ assert.ok(!JSON.stringify(safe).includes("Top"));
 });
