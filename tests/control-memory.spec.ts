@@ -1,0 +1,85 @@
+import {test,expect} from "@playwright/test";
+import {createServer} from "node:http";
+import type {Server} from "node:http";
+import type {AddressInfo} from "node:net";
+import {mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {createReviewServer} from "../src/review-server.js";
+import {getControlMemoryHints} from "../src/control-memory.js";
+
+async function listen(server: Server){
+ await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+ return "http://127.0.0.1:"+(server.address() as AddressInfo).port;
+}
+async function close(server:Server){
+ server.closeAllConnections();
+ await new Promise<void>(resolve=>server.close(()=>resolve()));
+}
+
+test("approved browser execution learns unique controls and generation honors memory opt-out @sanity",async({browser})=>{
+ const workspace=await mkdtemp(join(tmpdir(),"control-memory-e2e-"));
+ const site=createServer((_req,res)=>{
+  res.writeHead(200,{"Content-Type":"text/html"});
+  res.end(`<!doctype html><title>Memory test</title>
+   <button onclick="document.querySelector('output').textContent='Saved'">Save record</button>
+   <button>Archive record</button>
+   <button>Duplicate control</button><button>Duplicate control</button>
+   <output role="status" aria-label="Save result">Not saved</output>`);
+ });
+ const siteURL=(await listen(site))+"/";
+ const open={id:"open",description:"Open",action:{kind:"navigate",url:siteURL}};
+ const save={id:"save",description:"Click Save record",action:{kind:"click",target:{by:"role",role:"button",name:"Save record"}}};
+ const verify={id:"verify",description:"Verify Save result",action:{kind:"assert-text",target:{by:"role",role:"status",name:"Save result"},expected:"Saved",provenance:"requirements"}};
+ const duplicate={id:"duplicate",description:"Verify duplicate control visible",action:{kind:"assert-visible",target:{by:"role",role:"button",name:"Duplicate control"},provenance:"requirements"}};
+ const prompts:string[]=[];
+ const definition={schemaVersion:1,id:"memory-test",title:"Memory test",version:1,steps:[open,save,verify,duplicate]};
+ const server=await createReviewServer(workspace,browser,async request=>{
+  prompts.push(request.prompt);
+  return JSON.stringify({...definition,steps:[{...open,requirementIds:[]},{...save,requirementIds:["R1"]},{...verify,requirementIds:["R2"]}]});
+ });
+ const api=await listen(server);
+ const post=async(path:string,body:unknown,status=200)=>{
+  const response=await fetch(api+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const data=await response.json();
+  expect(response.status,JSON.stringify(data)).toBe(status);
+  return data;
+ };
+ const generate=(useApplicationMemory:boolean)=>post("/api/generate",{baseURL:siteURL,requirements:"Click Save record. Verify the text of Save result equals Saved.",provider:"groq",useApplicationMemory});
+ const run=async(testName:string,steps:unknown[],verdict:string)=>{
+  const saved=await post("/api/save",{baseURL:siteURL,testName,definition:{...definition,steps}});
+  const job=await post("/api/run",{id:saved.id,baseURL:siteURL,timeoutMs:1000},202);
+  let result:any;
+  await expect.poll(async()=>{
+   result=await (await fetch(api+"/api/runs/"+job.id)).json();
+   return result.state;
+  },{timeout:20000}).toBe("finished");
+  expect(result.report.status).toBe(verdict);
+ };
+ try{
+  const cold=await generate(true);
+  expect(cold.controlMemoryHintCount).toBe(0);
+  expect(prompts.at(-1)).not.toContain("HISTORICAL CONTROL LOCATORS");
+  await run("Failed learning test",[open,{...save,action:{kind:"click",target:{by:"role",role:"button",name:"Archive record"}}},verify],"assertion-failed");
+  expect(await getControlMemoryHints(workspace,siteURL,"Click Archive record.")).toEqual([]);
+  await run("Successful learning test",definition.steps,"passed");
+  const hints=(await getControlMemoryHints(workspace,siteURL,"Click Save record. Verify Save result.")).map(x=>JSON.parse(x));
+  expect(hints).toEqual(expect.arrayContaining([
+   {operation:"click",target:save.action.target,successfulRuns:1},
+   {operation:"assert-text",target:verify.action.target,successfulRuns:1}
+  ]));
+  expect(await getControlMemoryHints(workspace,siteURL,"Verify Duplicate control is visible.")).toEqual([]);
+  const disabled=await generate(false);
+  expect(disabled.controlMemoryHintCount).toBe(0);
+  expect(prompts.at(-1)).not.toContain("HISTORICAL CONTROL LOCATORS");
+  const warm=await generate(true);
+  expect(warm.controlMemoryHintCount).toBe(2);
+  expect(prompts.at(-1)).toContain("HISTORICAL CONTROL LOCATORS");
+  expect(prompts.at(-1)).toContain(JSON.stringify({operation:"click",target:save.action.target,successfulRuns:1}));
+  expect(warm.needsReview).toBe(true);
+  // Generation is not evidence: the count must remain unchanged.
+  expect((await getControlMemoryHints(workspace,siteURL,"Click Save record.")).map(x=>JSON.parse(x))[0].successfulRuns).toBe(1);
+ }finally{
+  await close(server);await close(site);await rm(workspace,{recursive:true,force:true});
+ }
+});
