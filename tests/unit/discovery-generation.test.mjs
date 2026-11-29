@@ -124,3 +124,42 @@ test("same-URL later-only states are not initial observations or independent roo
   assert.deepEqual((await get("Click Apply filters. Verify Filters applied.")).map(h=>h.control),["Apply filters","Filters applied"]);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test("unapproved contradictory observations suppress hints in the same context but not unrelated paths",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"discovery-conflict-"));
+ const a=state(entry,"Open settings"),b=state(next,"Manage notifications","link");
+ const different=state(origin+"/other","Manage notifications","button");
+ const get=async()=>(await getDiscoveryGenerationHints(root,entry,"Click Open settings. Click Manage notifications.")).map(JSON.parse);
+ const edge=to=>attestDiscoveryClick(appendDiscoveryCapture(appendDiscoveryCapture(newDiscoverySequence(origin),a,1),to,2),a,1,2,"Open settings");
+ try{
+  await approve(root,a,"Open settings");await approve(root,b,"Manage notifications");
+  await saveDiscoverySequence(root,edge(b));
+  assert.deepEqual((await get()).map(h=>h.control),["Open settings","Manage notifications"]);
+  await saveApplicationDiscovery(root,different);
+  assert.deepEqual((await get()).map(h=>h.control),["Open settings","Manage notifications"]);
+  // The other observed state has the same requested name fingerprint,
+  // but no approved plaintext name. It still contradicts the link role.
+  await saveDiscoverySequence(root,edge(different));
+  assert.deepEqual((await get()).map(h=>h.control),["Open settings"]);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+test("entry hints fail closed on disabled or ambiguous unapproved observations",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"discovery-entry-conflict-"));
+ try{
+  const good=state(entry,"Continue setup");
+  await approve(root,good,"Continue setup");
+  const get=()=>getDiscoveryGenerationHints(root,entry,"Click Continue setup.");
+  assert.equal((await get()).length,1);
+  const ambiguous=state(entry,"Continue setup");
+  ambiguous.controls.push({...ambiguous.controls[0],index:1});
+  ambiguous.stateFingerprint=hash(JSON.stringify(ambiguous.controls));
+  await saveApplicationDiscovery(root,ambiguous);
+  assert.deepEqual(await get(),[]);
+  const disabled=state(entry,"Open report");
+  await approve(root,disabled,"Open report");
+  disabled.controls[0].disabled=true;
+  disabled.stateFingerprint=hash(JSON.stringify(disabled.controls));
+  await saveApplicationDiscovery(root,disabled);
+  assert.deepEqual(await getDiscoveryGenerationHints(root,entry,"Click Open report."),[]);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
