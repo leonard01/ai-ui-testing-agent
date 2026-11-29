@@ -4228,6 +4228,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         const result=await guidedRequest("capture",{sessionId:guidedSession.id});
         status.textContent="Guided capture: "+result.discovery.status+" · "+result.discovery.controls.length+" controls · "+
           (result.saved?"Observation saved locally":"No observation saved")+" · "+result.captures+"/"+result.maxCaptures+" captures. "+
+          (result.sequenceSaved?"Observed state relationships: "+result.observedRelationships+". ":"Capture order was not saved. ")+
           "Navigate in the guided browser and capture again, or close it.";
       }catch(error){
         status.textContent=error.message||String(error);
