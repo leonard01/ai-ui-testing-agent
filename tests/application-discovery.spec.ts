@@ -586,6 +586,13 @@ test("approved locator repair requires explicit memory retention after rerun and
   const off=await post("/api/generate",{baseURL,requirements,provider:"groq",useApplicationMemory:false},200);
   expect(warm.executionTransitionHintCount).toBe(1);
   expect(off.executionTransitionHintCount).toBe(0);
+  const transitionTrace=warm.memoryProvenance.entries.filter((e:any)=>e.kind==="execution-transition");
+  expect(transitionTrace).toHaveLength(1);
+  expect(transitionTrace[0].sources[0].approval.runId).toBe(passed.id);
+  expect(off.memoryProvenance.entries).toEqual([]);
+  const audit=await (await request.get(url+"/api/generation-memory/"+warm.memoryProvenance.operationId)).json();
+  expect(audit.entries).toEqual(warm.memoryProvenance.entries);
+  expect(JSON.stringify(audit)).not.toContain("Save preferences");
   expect(prompts[0]).toContain('"control":"Preferences saved","observedKind":"heading"');
   expect(prompts[0]).toContain('"provenance":"successful-run-observation"');
   expect(prompts[1]).not.toContain("HISTORICAL APPLICATION DISCOVERY");
