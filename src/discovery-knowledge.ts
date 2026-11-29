@@ -32,6 +32,7 @@ const sequenceSchema=z.object({
   kind:z.enum(["same-url-structural-change","different-url-observed"]),evidence:z.literal("consecutive-human-captures"),
   interaction:z.object({kind:z.literal("click"),controlIndex:z.number().int().min(0).max(199),controlKind:z.enum(["button","link"]),
    nameFingerprint:fingerprint,provenance:z.literal("tester-attested")}).optional(),
+  recordedClick:z.object({kind:z.literal("click"),controlIndex:z.number().int().min(0).max(199),controlKind:z.enum(["button","link"]),nameFingerprint:fingerprint,provenance:z.literal("browser-reported-click")}).optional(),
  })).max(19),
 });
 const stableName=z.string().min(1).max(80).refine(name=>
@@ -112,7 +113,7 @@ export async function readDiscoveryKnowledge(workspace:string,baseURL:string){
  }
  const byState=new Map(states.filter(v=>v.source==="guided-dom-observation").map(v=>[v.pageFingerprint+"-guided-"+v.stateFingerprint,v]));
  const key=(r:z.infer<typeof stateRef>)=>r.pageFingerprint+"-guided-"+r.stateFingerprint;
- const relationships:Array<{from:string;to:string;kind:"same-url-structural-change"|"different-url-observed";evidence:"consecutive-human-captures";observedAt:string;fromObservedAt:string;interaction?:{kind:"click";controlIndex:number;controlKind:"button"|"link";nameFingerprint:string;provenance:"tester-attested"}}>=[];
+ const relationships:Array<{from:string;to:string;kind:"same-url-structural-change"|"different-url-observed";evidence:"consecutive-human-captures";observedAt:string;fromObservedAt:string;interaction?:{kind:"click";controlIndex:number;controlKind:"button"|"link";nameFingerprint:string;provenance:"tester-attested"};recordedClick?:{kind:"click";controlIndex:number;controlKind:"button"|"link";nameFingerprint:string;provenance:"browser-reported-click"}}>=[];
  let validSequences=0;
  for(const row of sequences.rows){
   const parsed=sequenceSchema.safeParse(row.data);
@@ -132,7 +133,8 @@ export async function readDiscoveryKnowledge(workspace:string,baseURL:string){
     c.nameFingerprint===interaction.nameFingerprint&&c.visible&&!c.disabled)){
     unavailableRelationships++;continue;
    }
-   relationships.push({from,to,kind:edge.kind,evidence:edge.evidence,observedAt:second.observedAt,fromObservedAt:first.observedAt,...(interaction?{interaction}:{})});
+   const recordedClick=edge.recordedClick&&before.controls.some(c=>c.index===edge.recordedClick!.controlIndex&&c.kind===edge.recordedClick!.controlKind&&c.nameFingerprint===edge.recordedClick!.nameFingerprint&&c.visible&&!c.disabled)?edge.recordedClick:undefined;
+   relationships.push({from,to,kind:edge.kind,evidence:edge.evidence,observedAt:second.observedAt,fromObservedAt:first.observedAt,...(interaction?{interaction}:{}),...(recordedClick?{recordedClick}:{})});
   }
  }
  states.sort((a,b)=>b.observedAt.localeCompare(a.observedAt)||a.id.localeCompare(b.id));
