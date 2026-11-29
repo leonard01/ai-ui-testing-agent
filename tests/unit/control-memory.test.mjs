@@ -1,4 +1,5 @@
 import {test} from "node:test";
+import {makeExecutionApproval} from "../../dist/execution-approval.js";
 import assert from "node:assert/strict";
 import {mkdtemp,readdir,readFile,writeFile,rm} from "node:fs/promises";
 import {join} from "node:path";
@@ -101,5 +102,23 @@ test("candidate classification distinguishes new, known, conflicting, stale and 
   assert.equal(await classify(),"stale");
   await writeFile(path,"{bad json");
   assert.equal(await classify(),"unavailable");
+ });
+});
+
+test("approved control stores source run and hashed ordered execution context, not raw step data",async()=>{
+ await withWorkspace(async workspace=>{
+  const runId="8f22b9ae-9d52-4bca-8293-8b9bc87025df";
+  const failed={status:"execution-error",steps:[{id:"private first step",status:"passed"},{id:"private current step",status:"passed"},{id:"failed",status:"execution-error"}]};
+  const approval=makeExecutionApproval(runId,failed,"private current step");
+  assert.equal(approval.runVerdict,"execution-error");
+  assert.equal(approval.precedingStepFingerprints.length,1);
+  assert.throws(()=>makeExecutionApproval(runId,failed,"failed"));
+  assert.throws(()=>makeExecutionApproval(runId,{...failed,steps:[{id:"failed",status:"execution-error"},{id:"passed",status:"passed"}]},"passed"));
+  const observation=makeControlObservation(url,url,action);
+  await retainApprovedControls(workspace,url,[observation],approval);
+  const folder=join(workspace,"control-memory");
+  const raw=await readFile(join(folder,(await readdir(folder))[0]),"utf8");
+  assert.deepEqual(JSON.parse(raw).records[0].approval,approval);
+  assert.ok(!raw.includes("private first step")&&!raw.includes("private current step"));
  });
 });

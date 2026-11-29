@@ -2870,7 +2870,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const entries=Array.isArray(result.learningCandidates)?result.learningCandidates:[];
       panel.hidden=!entries.length;
       if(!entries.length)return;
-      panel.append(make("h3","Application memory"),make("p","Review passed interactions before retaining knowledge. A passed action does not prove the intended outcome; failed or skipped steps cannot be learned.","muted"));
+      panel.append(make("h3","Application memory"),make("p","Review the actual locator and earlier execution context before retaining knowledge. A passed action does not prove the intended outcome; failed or skipped steps cannot be learned.","muted"));
+      if(result.report.status!=="passed")panel.append(make("p","This run failed. Retain only observations you have checked against the intended workflow.","note"));
       const feedback=make("p","","muted");
       feedback.setAttribute("role","status");
       const selected=new Set();
@@ -2883,12 +2884,14 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const refresh=()=>{selectedButton.disabled=learningRequestInProgress||!selected.size;allButton.disabled=learningRequestInProgress||!selectable.length;for(const input of controls)input.disabled=learningRequestInProgress;};
       async function approve(ids){
         if(!ids.length||learningRequestInProgress||renderedLearningRun!==result.id)return;
+        if(!window.confirm("Retain the selected observations? Confirm that the actual locators and earlier execution context match the intended workflow."))return;
         learningRequestInProgress=true;refresh();
         feedback.textContent="Retaining approved evidence...";
         try{
           await requestJSON("/api/learning/approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({runId:result.id,stepIds:ids})});
           const updated=await requestJSON("/api/runs/"+encodeURIComponent(result.id));
           if(renderedLearningRun===result.id){
+            learningRequestInProgress=false;
             renderResult(updated,fromSuite);
             const status=$("run-learning").querySelector('[role="status"]');
             if(status)status.textContent="Selected evidence reviewed and retained.";
@@ -2913,7 +2916,15 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if(selectable.includes(entry)){
           const button=make("button","Learn","secondary");button.type="button";button.addEventListener("click",()=>void approve([entry.stepId]));row.append(button);
         }
-        panel.append(row);
+        const evidence=make("div",null,"muted");
+        if(entry.targetLabel)evidence.append(make("p","Observed locator name: "+entry.targetLabel));
+        if(entry.controlEvidence){const c=entry.controlEvidence;evidence.append(make("p","Verified operation: "+c.operation+" · locator: "+c.strategy+(c.role?" ("+c.role+")":"")));}
+        if(entry.transitionEvidence){const t=entry.transitionEvidence;evidence.append(make("p",(t.samePage?"Same-page state change":"Page change")+" · "+t.beforeVisibleControls+" → "+t.afterVisibleControls+" visible controls"),make("p","State fingerprints: "+t.beforeState+" → "+t.afterState+" (not a verified business outcome)"));}
+        if(entry.precedingStepIds?.length){
+          const context=make("details");context.append(make("summary","Earlier execution context ("+entry.precedingStepIds.length+" steps)"));
+          const list=make("ol");for(const id of entry.precedingStepIds){const prior=result.report.steps.find(s=>s.id===id);if(prior)list.append(make("li",prior.description+" — "+prior.status));}context.append(list);evidence.append(context);
+        }
+        const item=make("div");item.append(row,evidence);panel.append(item);
       }
       selectedButton.addEventListener("click",()=>void approve([...selected]));
       allButton.addEventListener("click",()=>void approve(selectable.map(c=>c.stepId)));

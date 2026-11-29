@@ -69,6 +69,7 @@ test("approved browser execution learns unique controls and generation honors me
   const failedRun=await run("Failed learning test",[open,{...save,action:{kind:"click",target:{by:"role",role:"button",name:"Archive record"}}},verify],"assertion-failed");
   expect(await getControlMemoryHints(workspace,siteURL,"Click Archive record.")).toEqual([]);
   expect(failedRun.candidates.map((c:{stepId:string})=>c.stepId)).toEqual(["save"]);
+  expect(failedRun.candidates[0]).toEqual(expect.objectContaining({targetLabel:"Archive record",precedingStepIds:["open"],controlEvidence:{operation:"click",strategy:"role",role:"button"}}));
   await post("/api/learning/approve",{runId:failedRun.id,stepIds:["save"]});
   expect((await getControlMemoryHints(workspace,siteURL,"Click Archive record.")).map(raw=>JSON.parse(raw))).toEqual([{operation:"click",target:{by:"role",role:"button",name:"Archive record"},successfulRuns:1}]);
   const passing=await run("Successful learning test",definition.steps,"passed");

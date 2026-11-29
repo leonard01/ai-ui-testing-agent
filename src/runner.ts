@@ -27,8 +27,8 @@ export interface RunOptions {
   headed?: boolean;
   timeoutMs?: number;
   /** Private, optional learning channel; not part of public run reports. */
-  onVerifiedControl?: (observation: ControlObservation, stepId: string) => void;
-  onVerifiedTransition?: (observation: ExecutionTransition, stepId: string) => void;
+  onVerifiedControl?: (observation: ControlObservation, stepId: string, label?:string) => void;
+  onVerifiedTransition?: (observation: ExecutionTransition, stepId: string, label?:string) => void;
   onAssertionSearchIndex?: (stepId: string, entries: AssertionSearchEntry[]) => void;
   onElementSearchIndex?: (stepId: string, entries: ElementSearchEntry[]) => void;
 }
@@ -254,9 +254,12 @@ export async function runTest(
 
           }
           let controlObservation: ControlObservation | null = null;
+          let controlLabel:string|undefined;
           if (options.onVerifiedControl) {
             try {
               let candidate = makeControlObservation(base.href, page.url(), action);
+              const locator=action.target;
+              if(candidate)controlLabel=locator.by==="role"?locator.name:locator.by==="label"||locator.by==="placeholder"?locator.value:undefined;
               if (!candidate && result.resolution && action.target.by === "intent") {
                 const canonical = resolvedIntentLocator(action, result.resolution);
                 if (canonical) {
@@ -264,8 +267,10 @@ export async function runTest(
                   // The live intent resolver uses operation eligibility filters.
                   // Never learn a broader locator unless it uniquely identifies
                   // that exact same element without those filters.
-                  if (await exact.count() === 1 && await target.and(exact).count() === 1)
+                  if (await exact.count() === 1 && await target.and(exact).count() === 1){
                     candidate = makeControlObservation(base.href, page.url(), {...action,target:canonical} as TestAction);
+                    if(candidate)controlLabel=canonical.name;
+                  }
                 }
               }
               if (candidate && await target.count() === 1 && await target.isVisible())
@@ -294,7 +299,7 @@ export async function runTest(
               try{
                 const after=await captureExecutionDiscovery(page,base.origin,observedDocumentStatus(page.url()));
                 const observation=makeExecutionTransition(before,after,base.origin,observedName);
-                if(observation)options.onVerifiedTransition?.(observation,step.id);
+                if(observation)options.onVerifiedTransition?.(observation,step.id,observedName);
               }catch{/* Optional observation never changes the verdict. */}
             }
           }
@@ -389,7 +394,7 @@ export async function runTest(
           // Only report after the actual action completed successfully.
           // The review server stages observations for explicit human approval.
           if (controlObservation) {
-            try { options.onVerifiedControl?.(controlObservation,step.id); }
+            try { options.onVerifiedControl?.(controlObservation,step.id,controlLabel); }
             catch { /* Learning must never change execution. */ }
           }
         }

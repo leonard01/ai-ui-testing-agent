@@ -1,4 +1,5 @@
 import {test} from "node:test";
+import {makeExecutionApproval} from "../../dist/execution-approval.js";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {mkdtemp,readFile,readdir,writeFile,rm} from "node:fs/promises";
@@ -79,5 +80,18 @@ test("transition candidates compare exact starting state and trigger without ret
   assert.equal(await classify(),"stale");
   await writeFile(path,"{}");
   assert.equal(await classify(),"unavailable");
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test("approved transition retains contextual provenance on disk",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"transition-provenance-"));
+ try{
+  const approval=makeExecutionApproval("8f22b9ae-9d52-4bca-8293-8b9bc87025df",{status:"assertion-failed",steps:[{id:"secret navigation",status:"passed"},{id:"click",status:"passed"},{id:"verify",status:"assertion-failed"}]},"click");
+  const observation=makeExecutionTransition(state("Open settings"),state("Settings ready","heading"),origin,"Open settings");
+  await retainApprovedTransitions(root,origin,[observation],approval);
+  const folder=join(root,"execution-transition-memory");
+  const raw=await readFile(join(folder,(await readdir(folder))[0]),"utf8");
+  assert.deepEqual(JSON.parse(raw).transitions[0].approval,approval);
+  assert.ok(!raw.includes("secret navigation"));
  }finally{await rm(root,{recursive:true,force:true});}
 });

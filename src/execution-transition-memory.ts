@@ -5,6 +5,7 @@ import {z} from "zod";
 import type {ApplicationDiscovery} from "./application-discovery.js";
 import type {RunReport} from "./domain.js";
 import type {LearningStatus} from "./control-memory.js";
+import {executionApprovalSchema,type ExecutionApproval} from "./execution-approval.js";
 import {websiteOrigin} from "./site-storage.js";
 
 const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -14,7 +15,7 @@ const stateSchema=z.object({page:fingerprint,state:fingerprint,observedAt:time,
  controls:z.array(z.object({index:z.number().int().min(0).max(199),kind:z.string().regex(/^[a-z-]{1,40}$/),
  visible:z.boolean(),disabled:z.boolean(),nameFingerprint:fingerprint.optional()})).max(200)});
 const transitionSchema=z.object({before:stateSchema,after:stateSchema,control:fingerprint,
- provenance:z.literal("successful-run-observation")});
+ provenance:z.literal("successful-run-observation"),approval:executionApprovalSchema.optional()});
 const storeSchema=z.object({schemaVersion:z.literal(1),siteOrigin:z.string(),transitions:z.array(transitionSchema).max(32)});
 export type ExecutionTransition=z.infer<typeof transitionSchema>;
 const project=(r:ApplicationDiscovery)=>({page:r.pageFingerprint,state:r.stateFingerprint,observedAt:r.observedAt,
@@ -60,9 +61,10 @@ export async function recordExecutionTransitions(workspace:string,siteURL:string
  return retainApprovedTransitions(workspace,siteURL,observations);
 }
 /** Call only after verifying passed-step evidence and explicit approval. */
-export async function retainApprovedTransitions(workspace:string,siteURL:string,observations:ExecutionTransition[]):Promise<number>{
+export async function retainApprovedTransitions(workspace:string,siteURL:string,observations:ExecutionTransition[],approval?:ExecutionApproval):Promise<number>{
  const origin=websiteOrigin(siteURL),folder=join(workspace,"execution-transition-memory"),path=join(folder,hash(origin)+".json");
- const valid=observations.slice(0,4).flatMap(o=>{const r=transitionSchema.safeParse(o);return r.success?[r.data]:[];});
+ const reviewed=approval===undefined?undefined:executionApprovalSchema.parse(approval);
+ const valid=observations.slice(0,4).flatMap(o=>{const r=transitionSchema.safeParse({...o,...(reviewed?{approval:reviewed}:{})});return r.success?[r.data]:[];});
  if(!valid.length)return 0;
  let old:ExecutionTransition[]=[];
  try{

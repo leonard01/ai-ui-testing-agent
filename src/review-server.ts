@@ -28,6 +28,7 @@ import { readDiscoveryKnowledge, updateDiscoveryName, updateDiscoveryNames } fro
 import { getReconciledDiscoveryHints } from "./discovery-generation.js";
 import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import { runTest } from "./runner.js";
+import {makeExecutionApproval} from "./execution-approval.js";
 import { preflightSelectors } from "./preflight.js";
 import { generatePlaywrightSpec } from "./export.js";
 import { buildTraceabilityReport } from "./traceability.js";
@@ -58,7 +59,7 @@ type RunJob = {
   elementSearchIndex?: { capturedAt: number; entries: Map<string, ElementSearchEntry[]> };
   suiteId?: string;
   baseURL?: string;
-  learning?: {capturedAt:number;controls:Map<string,ControlObservation>;transitions:Map<string,ExecutionTransition>;approved:Set<string>};
+  learning?: {capturedAt:number;controls:Map<string,ControlObservation>;transitions:Map<string,ExecutionTransition>;labels:Map<string,string>;approved:Set<string>};
 };
 
 type SuiteEntry = {
@@ -234,10 +235,11 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
   let activePreflight = false;
   let activeDeletion = false;
   let activeLearning = false;
-  function captureLearning(job:RunJob,stepId:string,observation:ControlObservation|ExecutionTransition){
-    job.learning??={capturedAt:Date.now(),controls:new Map(),transitions:new Map(),approved:new Set()};
+  function captureLearning(job:RunJob,stepId:string,observation:ControlObservation|ExecutionTransition,label?:string){
+    job.learning??={capturedAt:Date.now(),controls:new Map(),transitions:new Map(),labels:new Map(),approved:new Set()};
     if("before" in observation){if(job.learning.transitions.size<4)job.learning.transitions.set(stepId,observation);}
     else if(job.learning.controls.size<128)job.learning.controls.set(stepId,observation);
+    if(label&&label.length<=80&&(job.learning.controls.has(stepId)||job.learning.transitions.has(stepId)))job.learning.labels.set(stepId,label);
   }
   function pruneLearning(){
     const now=Date.now();
@@ -259,7 +261,16 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       const statuses=[controlStatus,transitionStatus].filter(s=>s!==null);
       const status=retained?"known":statuses.includes("unavailable")?"unavailable":statuses.includes("conflict")?"conflict":
         statuses.every(s=>s==="known")?"known":statuses.includes("stale")?"stale":"new";
-      return {stepId:step.id,control:!!control,transition:!!transition,retained,controlStatus,transitionStatus,status};
+      const prefix=job.report!.steps.slice(0,job.report!.steps.indexOf(step)).map(s=>s.id);
+      return {stepId:step.id,control:!!control,transition:!!transition,retained,controlStatus,transitionStatus,status,
+        targetLabel:pending.labels.get(step.id),
+        controlEvidence:control?{operation:control.operation,strategy:control.strategy,role:control.role}:null,
+        transitionEvidence:transition?{samePage:transition.before.page===transition.after.page,
+          beforeState:transition.before.state.slice(0,12),afterState:transition.after.state.slice(0,12),
+          beforeVisibleControls:transition.before.controls.filter(c=>c.visible).length,
+          afterVisibleControls:transition.after.controls.filter(c=>c.visible).length}:null,
+        precedingStepIds:prefix
+      };
     }));
   }
   const guidedDiscovery=createGuidedDiscovery(savedDir,suppliedBrowser);
@@ -896,12 +907,13 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             if([controlStatus,transitionStatus].some(s=>s==="conflict"||s==="unavailable")){
               json(res,409,{error:"Evidence changed during approval; refresh results. Earlier selections may have been retained."});return;
             }
+            const approval=makeExecutionApproval(job.id,job.report!,id);
             if(control){
-              if(controlStatus!=="known"&&!await retainApprovedControls(savedDir,job.baseURL,[control]))throw new Error("Control evidence could not be retained");
+              if(controlStatus!=="known"&&!await retainApprovedControls(savedDir,job.baseURL,[control],approval))throw new Error("Control evidence could not be retained");
               pending.controls.delete(id);
             }
             if(transition){
-              if(transitionStatus!=="known"&&!await retainApprovedTransitions(savedDir,job.baseURL,[transition]))throw new Error("Transition evidence could not be retained");
+              if(transitionStatus!=="known"&&!await retainApprovedTransitions(savedDir,job.baseURL,[transition],approval))throw new Error("Transition evidence could not be retained");
               pending.transitions.delete(id);
             }
             pending.approved.add(id);
@@ -1824,8 +1836,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
               entry.runId = run.id;
               try {
                 const report = await runTest(definition, {
-                  onVerifiedControl: (observation,stepId) => captureLearning(run,stepId,observation),
-                  onVerifiedTransition: (observation,stepId) => captureLearning(run,stepId,observation),
+                  onVerifiedControl: (observation,stepId,label) => captureLearning(run,stepId,observation,label),
+                  onVerifiedTransition: (observation,stepId,label) => captureLearning(run,stepId,observation,label),
                   baseURL: base.href, outputDir: run.outputDir, timeoutMs,
                   onAssertionSearchIndex: (stepId, evidence) =>
                     run.assertionSearchIndex?.set(stepId, evidence),
@@ -1904,8 +1916,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         // Execute only when explicitly requested, using the *saved* approved test.
         // Runs are serialized to avoid opening several Chromiums on old laptops.
         void runTest(definition, {
-          onVerifiedControl: (observation,stepId) => captureLearning(job,stepId,observation),
-          onVerifiedTransition: (observation,stepId) => captureLearning(job,stepId,observation),
+          onVerifiedControl: (observation,stepId,label) => captureLearning(job,stepId,observation,label),
+          onVerifiedTransition: (observation,stepId,label) => captureLearning(job,stepId,observation,label),
           baseURL: base.href, outputDir: job.outputDir, timeoutMs,
           onAssertionSearchIndex: (stepId, entries) => job.assertionSearchIndex?.set(stepId, entries),
           onElementSearchIndex: (stepId, entries) => retainElementEvidence(job, stepId, entries),

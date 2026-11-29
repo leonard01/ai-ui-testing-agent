@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { TestAction, RunReport } from "./domain.js";
 import { websiteOrigin } from "./site-storage.js";
+import {executionApprovalSchema,type ExecutionApproval} from "./execution-approval.js";
 
 // First bounded locator-memory slice. Persist fingerprints, not raw page
 // URLs, control names, test instructions, fill values or assertion text.
@@ -22,6 +23,7 @@ export interface ControlObservation {
 interface ControlRecord extends ControlObservation {
   successfulRuns: number;
   lastObservedAt: string;
+  approval?: ExecutionApproval;
 }
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const fingerprint = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -82,9 +84,11 @@ async function records(workspace: string,origin: string,strict=false): Promise<C
       const record=r as ControlRecord;
       if(!Number.isInteger(record.successfulRuns)||record.successfulRuns<1||record.successfulRuns>1000000||
           typeof record.lastObservedAt!=="string"||!Number.isFinite(Date.parse(record.lastObservedAt))){if(strict)throw new Error("Invalid observation metadata");continue;}
+      const approval=record.approval===undefined?undefined:executionApprovalSchema.safeParse(record.approval);
+      if(approval&&!approval.success){if(strict)throw new Error("Invalid approval provenance");continue;}
       // Reconstruct, never forward unrecognized data from storage.
       result.push({page:record.page,subject:record.subject,operation:record.operation,strategy:record.strategy,
-        ...(record.role?{role:record.role}:{}),successfulRuns:record.successfulRuns,lastObservedAt:record.lastObservedAt});
+        ...(record.role?{role:record.role}:{}),successfulRuns:record.successfulRuns,lastObservedAt:record.lastObservedAt,...(approval?.success?{approval:approval.data}:{})});
     }
     return result;
   }catch(error){if(strict&&(error as NodeJS.ErrnoException).code!=="ENOENT")throw error;return [];}
@@ -105,16 +109,18 @@ export async function recordVerifiedControls(workspace: string,siteURL: string,r
   return retainApprovedControls(workspace,siteURL,observations);
 }
 /** Call only after verifying passed-step evidence and explicit approval. */
-export async function retainApprovedControls(workspace:string,siteURL:string,observations:ControlObservation[]):Promise<number>{
+export async function retainApprovedControls(workspace:string,siteURL:string,observations:ControlObservation[],approval?:ExecutionApproval):Promise<number>{
   const origin=websiteOrigin(siteURL);
   const unique=new Map<string,ControlObservation>();
   for(const o of observations.slice(0,128))if(validObservation(o))unique.set(key(o),o);
   if(!unique.size)return 0;
-  const previous=new Map((await records(workspace,origin)).map(r=>[key(r),r]));
+  const reviewed=approval===undefined?undefined:executionApprovalSchema.parse(approval);
+  const previous=new Map((await records(workspace,origin,!!reviewed)).map(r=>[key(r),r]));
   const lastObservedAt=new Date().toISOString();
   for(const [k,o] of unique){
     previous.set(k,{page:o.page,subject:o.subject,operation:o.operation,strategy:o.strategy,...(o.role?{role:o.role}:{}),
-      successfulRuns:Math.min(1000000,(previous.get(k)?.successfulRuns??0)+1),lastObservedAt});
+      successfulRuns:Math.min(1000000,(previous.get(k)?.successfulRuns??0)+1),lastObservedAt,
+      ...(reviewed?{approval:reviewed}:previous.get(k)?.approval?{approval:previous.get(k)!.approval}:{})});
   }
   const latest=[...previous.values()].sort((a,b)=>b.lastObservedAt.localeCompare(a.lastObservedAt)).slice(0,128);
   await mkdir(dir(workspace),{recursive:true});
