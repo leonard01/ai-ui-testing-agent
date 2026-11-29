@@ -4622,7 +4622,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if (revision !== editorRevision) return;
         status.textContent = result.suggestions?.length
           ? result.suggestions.map(item => item.text).join(" ")
-          : data.legacyPrerequisiteWithheld ? "Legacy login prerequisite withheld: it was not explicitly approved." : "No matching prerequisite is available.";
+          : result.legacyPrerequisiteWithheld ? "Legacy login prerequisite withheld: it was not explicitly approved." : "No matching prerequisite is available.";
       } catch (error) {
         status.textContent = error.message || String(error);
       }
