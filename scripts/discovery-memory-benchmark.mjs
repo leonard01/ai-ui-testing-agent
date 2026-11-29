@@ -93,6 +93,10 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
     const started=Date.now();
     const {status,data}=await post(urls[row.condition],{baseURL,requirements:c.instructions,provider:"groq",useApplicationMemory:row.condition!=="off"});
     row.durationMs=Date.now()-started;row.httpStatus=status;
+    row.providerStatus=Number.isInteger(data.providerStatus)?data.providerStatus:null;
+    row.category=typeof data.category==="string"&&/^[a-z-]{1,60}$/.test(data.category)?data.category:null;
+    row.schemaProblems=Array.isArray(data.problems)?data.problems.slice(0,12).map(p=>typeof p==="string"?p.replace(/[^A-Za-z0-9_.:[\]() ,;-]/g,"?").slice(0,200):"unknown"):null;
+    row.responseDiagnostics=(data.aiUsage?.responseDiagnostics??[]).slice(0,4).map(d=>({call:d.call,accepted:d.accepted??null,repairCount:d.repairs?.length??0,repairedJSON:!!d.repairedJSON}));
     row.modelCalls=data.aiUsage?.modelCalls??null;
     row.generationAttempts=data.generationAttempts??data.attempts??null;
     const usage=data.aiUsage?.summary;
@@ -114,8 +118,8 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
      row.outcome=data.source==="inspection"?"UNAVAILABLE":"PROVIDER-OR-GENERATION-ERROR";
      if(providerStop(data))stop=true;
     }
-   }catch{
-    row.outcome="HARNESS-ERROR";stop=true;
+   }catch(error){
+    row.outcome="HARNESS-ERROR";row.harnessReason=error?.message==="Memory condition mismatch"?"memory-condition-mismatch":error?.message==="Empty condition contaminated"?"empty-contamination":error?.message==="Seeded case has no relevant evidence"?"no-relevant-seed":"unexpected-harness-error";stop=true;
    }finally{await persist();}
   }
  }finally{
