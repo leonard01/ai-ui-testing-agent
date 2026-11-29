@@ -77,3 +77,12 @@ export const externalVariantGenerationCases=variantCases.map(([id,instructions,e
  const variant=externalInspectionVariants.find(s=>s.id===id);
  return {id,title:externalSites.find(s=>s.id===variant.parentId).name,url:variant.url,mode:"review",instructions,expected};
 });
+
+// Reserve candidates for W06/W10. Keep the original candidate history and
+// eight-site random corpus frozen until a separately versioned expansion.
+// Preflight only; these entries are not eligible for live generation yet.
+export const externalReserveSites=[
+ {id:"R01",name:"OrangeHRM",catalogueId:"B12",url:"https://opensource-demo.orangehrmlive.com/web/index.php/auth/login",required:[{kind:"textbox",names:["Username"]},{kind:"textbox",names:["Password"]},{kind:"button",names:["Login"]}],scenario:"Draft login with credential review; verify the dashboard."},
+ {id:"R02",name:"LambdaTest eCommerce Playground",catalogueId:"F16",url:"https://ecommerce-playground.lambdatest.io/index.php?route=account/login",required:[{kind:"textbox",names:["E-Mail Address","E-Mail"]},{kind:"textbox",names:["Password"]},{kind:"button",names:["Login"]}],scenario:"Draft login form interaction; no submitted credentials or account changes."},
+ {id:"R03",name:"Test Pages",catalogueId:"reserve",url:"https://testpages.eviltester.com/styled/basic-html-form-test.html",required:[{kind:"textbox",names:["Username","Username:"]},{kind:"button",names:["submit","Submit"]}],scenario:"Draft synthetic form entry and result verification."}
+];
