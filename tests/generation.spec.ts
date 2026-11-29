@@ -60,7 +60,7 @@ test("creates a valid review-only draft using a live page snapshot", async ({ br
   expect(draft.definition.steps).toHaveLength(9);
   expect(draft.snapshot.headings).toContain("Task list");
   expect(draft.snapshot.controls).toContainEqual({ kind: "button", name: "Add", type: "submit" });
-  expect(draft.snapshot.controls).toContainEqual({ kind: "textbox", name: "Task", type: "text" });
+  expect(draft.snapshot.controls).toContainEqual({ kind: "textbox", name: "Task", label: "Task", type: "text" });
 });
 test("offline fixture mode generates a valid draft and it runs with no model", async ({ browser }, info) => {
   const draft = await generateDraft({
