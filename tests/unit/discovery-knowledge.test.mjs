@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {mkdtemp,mkdir,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {readDiscoveryKnowledge} from "../../dist/discovery-knowledge.js";
+import {readDiscoveryKnowledge,updateDiscoveryName} from "../../dist/discovery-knowledge.js";
 
 const hash=v=>createHash("sha256").update(v).digest("hex");
 test("knowledge reader validates scope and relationships and strips arbitrary stored fields",async()=>{
@@ -40,5 +40,37 @@ test("knowledge reader validates scope and relationships and strips arbitrary st
   assert.ok(result.states.every(v=>v.entryPage));
   assert.ok(!JSON.stringify(result).includes("PRIVATE_"));
   assert.equal((await readDiscoveryKnowledge(root,"https://other.test/")).states.length,0);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test("approved names require an exact captured fingerprint and explicit consent, and can be removed",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"discovery-names-"));
+ const origin="https://example.test",url=origin+"/",pageFingerprint=hash(url),stateFingerprint=hash("state");
+ const dir=join(root,"application-discovery",hash(origin));
+ const nameFingerprint=hash(origin+"\0Continue");
+ const state={schemaVersion:1,source:"read-only-dom-observation",siteOrigin:origin,requestedPageFingerprint:pageFingerprint,pageFingerprint,stateFingerprint,
+   status:"observed",observedAt:"2026-11-29T12:00:00.000Z",scannedNodes:10,
+   controls:[{index:0,kind:"button",visible:true,disabled:false,editable:false,nameFingerprint}]};
+ const input={stateId:pageFingerprint,stateFingerprint,controlIndex:0,name:"Continue",confirmed:true};
+ try{
+  await mkdir(dir,{recursive:true});
+  const path=join(dir,pageFingerprint+".json");
+  await writeFile(path,JSON.stringify(state));
+  assert.deepEqual((await readDiscoveryKnowledge(root,url)).states[0].approvedNames,[]);
+  for(const wrong of [{...input,confirmed:false},{...input,name:"Wrong"},{...input,controlIndex:1},{...input,stateFingerprint:hash("wrong")},{...input,name:"private@example.test"}])
+   await assert.rejects(()=>updateDiscoveryName(root,url,wrong));
+  await assert.rejects(()=>updateDiscoveryName(root,"https://other.test/",input));
+  const saved=await updateDiscoveryName(root,url,input);
+  assert.equal(saved.approvedNames[0].name,"Continue");
+  assert.equal(saved.approvedNames[0].provenance,"tester-approved-name");
+  assert.equal((await readDiscoveryKnowledge(root,url)).states[0].approvedNames.length,1);
+  await writeFile(path,JSON.stringify({...state,stateFingerprint:hash("new state")}));
+  const stale=await readDiscoveryKnowledge(root,url);
+  assert.equal(stale.states[0].approvedNames.length,0);
+  assert.equal(stale.unavailableNames,1);
+  await assert.rejects(()=>updateDiscoveryName(root,url,input));
+  await writeFile(path,JSON.stringify(state));
+  await updateDiscoveryName(root,url,{...input,name:null});
+  assert.deepEqual((await readDiscoveryKnowledge(root,url)).states[0].approvedNames,[]);
  }finally{await rm(root,{recursive:true,force:true});}
 });
