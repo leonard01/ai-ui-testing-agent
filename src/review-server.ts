@@ -21,6 +21,7 @@ import { getApplicationMemory, getMemorySuggestions, observeSuccessfulRun } from
 import { getControlMemoryHints, recordVerifiedControls, type ControlObservation } from "./control-memory.js";
 import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDraft } from "./draft-storage.js";
 import { ensureAllowedNavigation } from "./inspect.js";
+import { discoverApplication, saveApplicationDiscovery } from "./application-discovery.js";
 import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import { runTest } from "./runner.js";
 import { preflightSelectors } from "./preflight.js";
@@ -814,7 +815,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
-      if (req.method !== "POST" || !["/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens"].includes(path)) {
+      if (req.method !== "POST" || !["/api/discover-application", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens"].includes(path)) {
         json(res, 404, { error: "Not found" });
         return;
       }
@@ -1046,6 +1047,24 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         } finally {
           activeDeletion = false;
         }
+        return;
+      }
+      if (path === "/api/discover-application") {
+        if (activeRun || activePreflight || activeDeletion) {
+          json(res,409,{error:"Finish the active browser operation before discovering an application."});return;
+        }
+        let base: URL;
+        try { base=validatedBaseURL((body as {baseURL?:unknown}|null)?.baseURL); }
+        catch { json(res,400,{error:"Enter a valid HTTP(S) application URL without credentials."});return; }
+        activePreflight=true;
+        try {
+          const discovery=await discoverApplication(base.href,suppliedBrowser);
+          const saved=discovery.status==="observed"||discovery.status==="partial";
+          if(saved)await saveApplicationDiscovery(savedDir,discovery);
+          json(res,200,{discovery,saved});
+        }catch{
+          json(res,422,{error:"Application discovery could not complete or save its observation."});
+        }finally{activePreflight=false;}
         return;
       }
       if (path === "/api/preflight") {
