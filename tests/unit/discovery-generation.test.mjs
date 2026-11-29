@@ -100,3 +100,27 @@ test("multi-state retrieval never bridges an unobserved capture gap",async()=>{
   assert.deepEqual(hints.map(h=>h.control),["Open details","Open settings"]);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test("same-URL later-only states are not initial observations or independent roots",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"discovery-spa-"));
+ const a=state(entry,"Open filters"),b=state(entry,"Apply filters"),c=state(entry,"Filters applied","heading");
+ const get=async(text)=>(await getDiscoveryGenerationHints(root,entry,text)).map(JSON.parse);
+ try{
+  for(const [r,name] of [[a,"Open filters"],[b,"Apply filters"],[c,"Filters applied"]])await approve(root,r,name);
+  const two=attestDiscoveryClick(appendDiscoveryCapture(appendDiscoveryCapture(newDiscoverySequence(origin),a,1),b,2),a,1,2,"Open filters");
+  const three=attestDiscoveryClick(appendDiscoveryCapture(two,c,3),b,2,3,"Apply filters");
+  await saveDiscoverySequence(root,three);
+  assert.deepEqual(await get("Click Apply filters. Verify Filters applied."),[]);
+  const hints=await get("Click Open filters. Click Apply filters. Verify Filters applied.");
+  assert.deepEqual(hints.map(h=>[h.control,h.context]),[
+   ["Open filters","historical entry state"],
+   ["Apply filters","historical subsequent state"],
+   ["Filters applied","historical subsequent state"]
+  ]);
+  assert.deepEqual(hints[2].precedingControls,["Open filters"]);
+  // If a separate demonstration really begins in that state, it may
+  // be considered historical entry evidence, not proof of a fresh session.
+  await saveDiscoverySequence(root,attestDiscoveryClick(appendDiscoveryCapture(appendDiscoveryCapture(newDiscoverySequence(origin),b,1),c,2),b,1,2,"Apply filters"));
+  assert.deepEqual((await get("Click Apply filters. Verify Filters applied.")).map(h=>h.control),["Apply filters","Filters applied"]);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
