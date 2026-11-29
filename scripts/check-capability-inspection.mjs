@@ -20,7 +20,9 @@ try{
   {id:"dynamic",path:"/focused?module=dynamic",expectedControl:"Reveal delayed control"},
   {id:"assertion",path:"/focused?module=assertion",expectedControl:"Search products"},
   {id:"workflow",path:"/focused?module=workflow",expectedControl:"Add task"},
-  {id:"navigation",path:"/focused?module=navigation"}
+  {id:"navigation",path:"/focused?module=navigation"},
+  {id:"native",path:"/native",expectedControl:"Native single selection"},
+  {id:"widgets",path:"/widgets",expectedControl:"Choose plan"}
  ];
  for(const c of checks){
   const snapshot=await inspectApplication(base+c.path,browser);
@@ -36,6 +38,8 @@ try{
     const select=snapshot.controls.find(x=>x.kind==="select"&&x.name==="Region");
     assert.deepEqual(select?.options,[{label:"Choose region",value:""},{label:"North",value:"north"},{label:"South",value:"south"}]);
     assert.equal(snapshot.controls.find(x=>x.name==="Full name")?.label,"Full name");
+    const keyStatus=snapshot.controls.find(x=>x.kind==="status"&&x.currentText==="No key pressed");
+    assert.equal(keyStatus?.name,"","mutable keyboard status text must not become a name");
   }
   if(c.id==="scope"||c.id==="combined"){
     for(const [name,role,anchor] of [["Archive","listitem","Project Beta"],["Bookmark","article","Article Beta"],["Inspect","row","Order Beta"],["Activate","group","Group Beta"]]){
@@ -49,6 +53,17 @@ try{
   }
   if(c.id==="locator"||c.id==="combined"){
     assert.ok(snapshot.sampleText.includes("Reference text"));
+    assert.equal(snapshot.controls.find(x=>x.kind==="status"&&x.name==="Save result")?.currentText,"Not saved");
+  }
+  if(c.id==="native"){
+    const select=snapshot.controls.find(x=>x.kind==="select"&&x.name==="Native single selection");
+    assert.equal(select?.label,"Native single selection");
+    assert.deepEqual(select?.options,[{label:"Red",value:"r"},{label:"Green",value:"g"},{label:"Blue unavailable",value:"b",disabled:true}]);
+  }
+  if(c.id==="widgets"){
+    assert.ok(snapshot.controls.some(x=>x.kind==="tooltip"&&x.name==="Use synthetic data only"&&x.hidden));
+    assert.ok(snapshot.controls.some(x=>x.kind==="option"&&x.name==="Professional"&&x.hidden));
+    assert.equal(snapshot.controls.find(x=>x.currentText==="Selected plan: Basic")?.name,"");
   }
   // Bounded summaries of synthetic data only. Do not use with external sites.
   rows.push({module:c.id,controls:snapshot.controls.length,headings:snapshot.headings.length,
