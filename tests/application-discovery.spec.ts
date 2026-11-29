@@ -448,7 +448,7 @@ test("discovery memory benchmark seeds real observations and matches all three c
     return JSON.stringify({schemaVersion:1,id:"benchmark-mock",title:"Synthetic draft",version:1,steps:[
      {id:"open",description:"Open",action:{kind:"navigate",url:base},requirementIds:[]},
      ...scenario.expected.map((e:any,i:number)=>({id:"step-"+(i+1),description:e.kind+" "+e.name,
-      action:{kind:e.kind,target:{by:"intent",value:e.name},...(e.kind.startsWith("assert-")?{provenance:"requirements"}:{}),...("value" in e?{value:e.value}:{})},requirementIds:[]}))
+      action:{kind:e.kind,target:row.caseId==="DM03"&&i===1?{by:"role",role:"button",name:e.name}:{by:"intent",value:e.name},...(e.kind.startsWith("assert-")?{provenance:"requirements"}:{}),...("value" in e?{value:e.value}:{})},requirementIds:[]}))
     ]});
    }});
   expect(summary.memorySeed.states).toBe(9);
@@ -457,7 +457,9 @@ test("discovery memory benchmark seeds real observations and matches all three c
   expect(calls).toBe(18);
   expect(summary.complete).toBe(true);
   expect(summary.comparison.matchedTriplets).toBe(6);
-  expect(summary.rows.every((r:any)=>r.outcome==="GEN-VALID")).toBe(true);
+  expect(summary.rows.filter((r:any)=>r.caseId==="DM03").map((r:any)=>[r.condition,r.outcome])).toEqual([["populated","GEN-VALID"],["off","GEN-FIDELITY-FAIL"],["empty","GEN-FIDELITY-FAIL"]]);
+  expect(summary.rows.filter((r:any)=>r.caseId!=="DM03").every((r:any)=>r.outcome==="GEN-VALID")).toBe(true);
+  expect(summary.comparison.populatedMinusOffPasses).toBe(1);
   expect(summary.rows.filter((r:any)=>r.condition!=="populated").every((r:any)=>r.discoveryHintCount===0)).toBe(true);
   expect(summary.rows.filter((r:any)=>r.condition==="populated").every((r:any)=>r.discoveryHintCount>0)).toBe(true);
   expect(summary.rows.every((r:any)=>r.totalTokens===null)).toBe(true);
