@@ -3,6 +3,7 @@ import {createServer} from "node:http";
 import {createCapabilityServer} from "./capability-site.mjs";
 import {capabilityCases,checkCapabilityDraft,auditCapabilityIdentity} from "./capability-generation-cases.mjs";
 import {extendedCapabilityCases} from "./extended-capability-generation-cases.mjs";
+import {externalGenerationCases} from "./external-generation-sites.mjs";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
 import {loadEnvFile} from "node:process";
@@ -144,7 +145,9 @@ export async function main(){
   if(focused&&(!capability||extended))throw Error("--focused requires the original --capability profile");
   if(extended&&args.includes("--capability"))throw Error("Choose one capability profile");
   const moduleByCase={C01:"locator",C02:"form",C03:"locator",C04:"locator",C05:"form",C06:"form",C07:"form",C08:"form",C09:"scope",C10:"scope",C11:"scope",C12:"scope",C13:"ambiguity",C14:"dynamic",C15:"assertion",C16:"ambiguity",C17:"navigation",C18:"workflow"};
-  const available=extended?extendedCapabilityCases:capability?capabilityCases:catalogue.cases;
+  const externalBenchmark=args.includes("--external-benchmark");
+  if(externalBenchmark&&(!args.includes("--live")||!args.includes("--generation-only")||!args.includes("--external-generation")||capability||args.includes("--controls")||args.some(a=>a.startsWith("--random="))))throw Error("External benchmark requires explicit external generation-only live opt-in");
+  const available=externalBenchmark?externalGenerationCases:extended?extendedCapabilityCases:capability?capabilityCases:catalogue.cases;
   if(args.includes("--list")){console.table(available.map(({id,title,mode})=>({id,title,mode})));return;}
   const controls=args.includes("--controls");
   if(controls&&args.includes("--live"))throw Error("Choose --controls or --live, not both");
@@ -216,7 +219,7 @@ export async function main(){
         row.responseShape=responseShape(data.aiUsage,{external:c.mode!=="local"});
         if(c.mode==="local"){row.generatedSteps=data.definition?.steps??null;row.coverageIssues=data.definition?.instructionCoverage?.entries?.filter(e=>e.issue||!e.stepIds?.length).map(e=>({id:e.id,issue:e.issue,availability:e.availability,stepIds:e.stepIds}))??null;row.validationProblems=data.problems??null;await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");}
         if(status!==200||!data.definition){row.outcome=data.source==="inspection"?"UA":"GF";row.reason=c.mode==="local"?(data.error??"No definition"):"External generation failed; inspect privately in application";if(shouldStopProvider(data))stop=true;continue;}
-        if(generationOnly){row.staticChecks=capability?checkCapabilityDraft(data.definition,c.expected,url):generationChecks(data.definition,c.expected);if(capability&&!extended)row.identityAudit=auditCapabilityIdentity(c.id,data.definition);row.outcome=c.mode==="local"?classifyGeneration(row.staticChecks,row.identityAudit,capability&&!extended):classifyExternalGeneration(row.staticChecks);row.reason=row.outcome==="GEN-VALID"?"Generation checks passed; runtime behaviour not evaluated":row.outcome==="GEN-UNASSESSED"?"Schema accepted; independent fidelity oracle not supplied; runtime behaviour not evaluated":"Schema accepted but generation fidelity checks failed; runtime behaviour not evaluated";continue;}
+        if(generationOnly){row.staticChecks=capability||externalBenchmark?checkCapabilityDraft(data.definition,c.expected,url):generationChecks(data.definition,c.expected);if(externalBenchmark&&row.staticChecks)row.staticChecks={passed:row.staticChecks.passed,missingCount:row.staticChecks.issues.length,scope:"Ordered expected actions and target descriptions; no runtime verification"};if(capability&&!extended)row.identityAudit=auditCapabilityIdentity(c.id,data.definition);row.outcome=c.mode==="local"?classifyGeneration(row.staticChecks,row.identityAudit,capability&&!extended):classifyExternalGeneration(row.staticChecks);row.reason=row.outcome==="GEN-VALID"?"Generation checks passed; runtime behaviour not evaluated":row.outcome==="GEN-UNASSESSED"?"Schema accepted; independent fidelity oracle not supplied; runtime behaviour not evaluated":"Schema accepted but generation fidelity checks failed; runtime behaviour not evaluated";continue;}
         if(c.mode!=="local"){row.reason="Generated; external execution requires reviewed draft and independent oracle";continue;}
         if(data.diagnostics?.blockingCredentialSteps?.length||!safeLocalPlan(data.definition,url)){row.outcome="SR";row.reason="Unsafe or unsupported automated execution plan";continue;}
         try{assertInstructionCoverageReviewed(data.definition);}catch{row.outcome="SR";row.reason="Unresolved instruction coverage; no automatic acknowledgement";continue;}
