@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: external-site-preflight
-  cancel-in-progress: true
-
 jobs:
   inspect:
     if: >-
@@ -19,6 +15,11 @@ jobs:
       github.ref == 'refs/heads/feat/live-regression-harness' &&
       (github.event_name == 'workflow_dispatch' ||
        contains(github.event.head_commit.message, '[run-external-preflight]'))
+    # Only eligible inspection jobs compete for this group. An unrelated
+    # documentation push must not cancel an active preflight.
+    concurrency:
+      group: external-site-preflight
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -33,7 +34,7 @@ jobs:
       - run: npm run build
       - run: node --test tests/unit/external-generation-sites.test.mjs tests/unit/live-regression.test.mjs
       - run: npx playwright install --with-deps chromium
-      - name: Inspect ten public candidates without invoking the model
+      - name: Inspect public candidates and reserves without invoking the model
         run: node scripts/check-external-generation-sites.mjs
       - uses: actions/upload-artifact@v6
         if: ${{ always() }}
