@@ -34,7 +34,9 @@ export function recoverGroundedGeneration(value: unknown, requirements: string, 
   if (match && steps.length === 2 && record(steps[0]) && record(steps[0].action) &&
       steps[0].action.kind==="navigate" && record(steps[1]) && record(steps[1].action)) {
     const [,subject,expected] = match;
-    const step=steps[1], action=step.action;
+    const step=steps[1];
+    const action=step.action;
+    if (!record(action)) return {value:repairs.length?{...value,steps}:value,repairs};
     const target=action.target;
     if (subject!==expected && subject.includes(expected) && snapshot.sampleText.includes(subject) &&
         action.kind==="assert-text" && action.expected===subject &&
