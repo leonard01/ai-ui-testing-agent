@@ -130,6 +130,12 @@ export function classifyGeneration(staticChecks,identityAudit,requiresIdentityAu
     ?"GEN-VALID":"GEN-FIDELITY-FAIL";
 }
 
+// Schema acceptance alone cannot establish fidelity on external websites.
+export function classifyExternalGeneration(staticChecks){
+  if(staticChecks?.passed!==true&&staticChecks?.passed!==false)return "GEN-UNASSESSED";
+  return classifyGeneration(staticChecks,null);
+}
+
 export async function main(){
   const args=process.argv.slice(2);
   const extended=args.includes("--capability-extended");
@@ -210,7 +216,7 @@ export async function main(){
         row.responseShape=responseShape(data.aiUsage,{external:c.mode!=="local"});
         if(c.mode==="local"){row.generatedSteps=data.definition?.steps??null;row.coverageIssues=data.definition?.instructionCoverage?.entries?.filter(e=>e.issue||!e.stepIds?.length).map(e=>({id:e.id,issue:e.issue,availability:e.availability,stepIds:e.stepIds}))??null;row.validationProblems=data.problems??null;await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");}
         if(status!==200||!data.definition){row.outcome=data.source==="inspection"?"UA":"GF";row.reason=c.mode==="local"?(data.error??"No definition"):"External generation failed; inspect privately in application";if(shouldStopProvider(data))stop=true;continue;}
-        if(generationOnly){row.staticChecks=capability?checkCapabilityDraft(data.definition,c.expected,url):generationChecks(data.definition,c.expected);if(capability&&!extended)row.identityAudit=auditCapabilityIdentity(c.id,data.definition);row.outcome=classifyGeneration(row.staticChecks,row.identityAudit,capability&&!extended);row.reason=row.outcome==="GEN-VALID"?"Generation checks passed; runtime behaviour not evaluated":"Schema accepted but generation fidelity checks failed; runtime behaviour not evaluated";continue;}
+        if(generationOnly){row.staticChecks=capability?checkCapabilityDraft(data.definition,c.expected,url):generationChecks(data.definition,c.expected);if(capability&&!extended)row.identityAudit=auditCapabilityIdentity(c.id,data.definition);row.outcome=c.mode==="local"?classifyGeneration(row.staticChecks,row.identityAudit,capability&&!extended):classifyExternalGeneration(row.staticChecks);row.reason=row.outcome==="GEN-VALID"?"Generation checks passed; runtime behaviour not evaluated":row.outcome==="GEN-UNASSESSED"?"Schema accepted; independent fidelity oracle not supplied; runtime behaviour not evaluated":"Schema accepted but generation fidelity checks failed; runtime behaviour not evaluated";continue;}
         if(c.mode!=="local"){row.reason="Generated; external execution requires reviewed draft and independent oracle";continue;}
         if(data.diagnostics?.blockingCredentialSteps?.length||!safeLocalPlan(data.definition,url)){row.outcome="SR";row.reason="Unsafe or unsupported automated execution plan";continue;}
         try{assertInstructionCoverageReviewed(data.definition);}catch{row.outcome="SR";row.reason="Unresolved instruction coverage; no automatic acknowledgement";continue;}
