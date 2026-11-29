@@ -37,7 +37,7 @@ export interface DiscoveredControl {
 }
 export interface ApplicationDiscovery {
   schemaVersion: 1;
-  source: "read-only-dom-observation" | "guided-dom-observation";
+  source: "read-only-dom-observation" | "guided-dom-observation" | "execution-dom-observation";
   /** Structural observation identity, not a proof of semantic state equality. */
   stateFingerprint?: string;
   siteOrigin: string;
@@ -227,8 +227,20 @@ export async function captureGuidedDiscovery(page:Page,approvedOrigin:string,doc
   return report;
 }
 
+/** Reuse the bounded inventory without representing an execution as a
+ * human-guided capture. Execution evidence is persisted separately.
+ */
+export async function captureExecutionDiscovery(page:Page,approvedOrigin:string,documentStatus:number|null):Promise<ApplicationDiscovery>{
+ const observation=await captureGuidedDiscovery(page,approvedOrigin,documentStatus);
+ return {...observation,source:"execution-dom-observation",limitations:[
+  "Current state observed during execution, not a human-attested transition.",
+  ...observation.limitations.slice(1)
+ ]};
+}
+
 /** Latest observation per exact page; no merge into generation memory yet. */
 export async function saveApplicationDiscovery(workspace:string,report:ApplicationDiscovery):Promise<string>{
+  if(report.source==="execution-dom-observation")throw Error("Execution observations must use the separate execution evidence store.");
   if(!["observed","partial"].includes(report.status))throw new Error("Only completed DOM observations can be saved");
   if(!/^[a-f0-9]{64}$/.test(report.pageFingerprint)||new URL(report.siteOrigin).origin!==report.siteOrigin)throw new Error("Invalid discovery scope");
   const folder=join(workspace,"application-discovery",hash(report.siteOrigin));
