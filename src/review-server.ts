@@ -817,7 +817,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
-      if (req.method !== "POST" || !["/api/discover-application", "/api/discover-pages", "/api/guided-discovery/start", "/api/guided-discovery/capture", "/api/guided-discovery/close", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens"].includes(path)) {
+      if (req.method !== "POST" || !["/api/discover-application", "/api/discover-pages", "/api/guided-discovery/start", "/api/guided-discovery/capture", "/api/guided-discovery/attest", "/api/guided-discovery/close", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens"].includes(path)) {
         json(res, 404, { error: "Not found" });
         return;
       }
@@ -1051,8 +1051,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
-      if (path === "/api/guided-discovery/start" || path === "/api/guided-discovery/capture" || path === "/api/guided-discovery/close") {
-        const input=body as {baseURL?:unknown;sessionId?:unknown}|null;
+      if (path === "/api/guided-discovery/start" || path === "/api/guided-discovery/capture" || path === "/api/guided-discovery/attest" || path === "/api/guided-discovery/close") {
+        const input=body as {baseURL?:unknown;sessionId?:unknown;fromCapture?:unknown;toCapture?:unknown;controlName?:unknown}|null;
         if(path==="/api/guided-discovery/close"){
           if(typeof input?.sessionId!=="string"||!RUN_ID.test(input.sessionId)){json(res,400,{error:"Invalid guided session ID."});return;}
           const closed=await guidedDiscovery.close(input.sessionId);
@@ -1071,7 +1071,9 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }catch{json(res,400,{error:"Enter a valid application URL or guided session ID."});return;}
         activePreflight=true;
         try{
-          const result=base?await guidedDiscovery.start(base.href):await guidedDiscovery.capture(input!.sessionId as string);
+          const result=base?await guidedDiscovery.start(base.href):path==="/api/guided-discovery/attest"?
+            await guidedDiscovery.attest(input!.sessionId as string,input!.fromCapture,input!.toCapture,input!.controlName):
+            await guidedDiscovery.capture(input!.sessionId as string);
           json(res,200,result);
         }catch(error){
           json(res,422,{error:error instanceof Error?error.message:"Guided discovery could not complete."});
