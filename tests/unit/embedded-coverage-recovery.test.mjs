@@ -39,3 +39,27 @@ test("unknown action and step properties remain strictly invalid",()=>{
   assert.throws(()=>parseTestDefinition(decodeEmbeddedCoverage(raw,instructions).candidate));
  }
 });
+
+test("root requirementIds are not executable metadata and cannot establish step coverage",()=>{
+ for(const ids of [["R1","R2"],["R999"],"R1",null]){
+  const raw=fixture();raw.requirementIds=ids;
+  const decoded=decodeEmbeddedCoverage(raw,instructions);
+  assert.ok(!Object.hasOwn(decoded.candidate,"requirementIds"));
+  const definition=parseTestDefinition(decoded.candidate);
+  assert.deepEqual(definition.steps.map(s=>s.action),raw.steps.map(s=>s.action));
+  assert.ok(decoded.proposal.entries.every(e=>e.availability==="uncertain"&&e.issue.includes("test root")));
+  const review=proposedCoverage(instructions,definition,decoded.proposal,false);
+  assert.ok(review.entries.every(e=>!e.confirmed&&e.issue));
+  assert.deepEqual(review.entries[1].stepIds,["verify"]);
+ }
+});
+test("root-only IDs never create step mappings or remove unrelated unexpected fields",()=>{
+ const raw=fixture();
+ raw.requirementIds=["R1","R2"];
+ for(const step of raw.steps){delete step.requirementIds;delete step.requirementNotes;}
+ const decoded=decodeEmbeddedCoverage(raw,instructions);
+ assert.ok(decoded.proposal.entries.every(e=>e.stepIds.length===0&&e.availability==="uncertain"));
+ assert.ok(proposedCoverage(instructions,parseTestDefinition(decoded.candidate),decoded.proposal,false).entries.every(e=>!e.confirmed));
+ raw.unexpected=true;
+ assert.throws(()=>parseTestDefinition(decodeEmbeddedCoverage(raw,instructions).candidate));
+});
