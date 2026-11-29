@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {externalSites,checkExternalSiteSnapshot} from "../../scripts/external-generation-sites.mjs";
+import {externalSites,checkExternalSiteSnapshot,externalGenerationCases} from "../../scripts/external-generation-sites.mjs";
 
 test("ten distinct public HTTPS sites have independently specified initial checks",()=>{
  assert.equal(externalSites.length,10);
@@ -30,4 +30,24 @@ test("external preflight diagnostics do not publish page text, URLs, error detai
  const result=checkExternalSiteSnapshot(site,{...snapshot,title:sensitive,controls:[...snapshot.controls,{kind:sensitive,name:sensitive}],inspection:{...snapshot.inspection,pageErrorSummaries:[sensitive]}});
  assert.ok(!JSON.stringify(result).includes(sensitive));
  assert.equal(result.controlCount,4);
+});
+
+import {checkCapabilityDraft} from "../../scripts/capability-generation-cases.mjs";
+test("external generation corpus covers only preflight-confirmed sites and has independent expectations",()=>{
+ assert.deepEqual(externalGenerationCases.map(c=>c.id),["W01","W02","W03","W04","W07"]);
+ for(const c of externalGenerationCases){
+  assert.equal(c.mode,"review");
+  assert.ok(c.instructions&&c.expected.length>=4);
+ }
+});
+test("external fidelity oracle rejects missing, reordered and wrong ordinal actions",()=>{
+ const c=externalGenerationCases.find(c=>c.id==="W03");
+ const add={kind:"click",target:{by:"role",role:"button",name:"Add Element"}};
+ const count=expected=>({kind:"assert-count",target:{by:"role",role:"button",name:"Delete"},expected});
+ const remove={kind:"click",target:{by:"role",role:"button",name:"Delete",nth:1}};
+ const check=(...actions)=>checkCapabilityDraft({steps:actions.map(action=>({action}))},c.expected,c.url).passed;
+ assert.ok(check(add,add,count(2),remove,count(1)));
+ assert.equal(check(add,count(2),remove,count(1)),false);
+ assert.equal(check(add,add,remove,count(2),count(1)),false);
+ assert.equal(check(add,add,count(2),{...remove,target:{...remove.target,nth:0}},count(1)),false);
 });
