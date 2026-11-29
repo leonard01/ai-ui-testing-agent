@@ -15,6 +15,13 @@ interface CaptureReference extends StateReference {
  observedAt:string;
  status:"observed"|"partial";
 }
+interface ConfirmedInteraction {
+ kind:"click";
+ controlIndex:number;
+ controlKind:"button"|"link";
+ nameFingerprint:string;
+ provenance:"tester-attested";
+}
 interface ObservedRelationship {
  from:StateReference;
  to:StateReference;
@@ -22,6 +29,8 @@ interface ObservedRelationship {
  toCapture:number;
  kind:"same-url-structural-change"|"different-url-observed";
  evidence:"consecutive-human-captures";
+ /** Tester-attested interaction, not replayed or verified causality. */
+ interaction?:ConfirmedInteraction;
 }
 export interface DiscoverySequence {
  schemaVersion:1;
@@ -64,6 +73,30 @@ export function appendDiscoveryCapture(sequence:DiscoverySequence,report:Applica
    evidence:"consecutive-human-captures"});
  }
  return {...sequence,captures:[...sequence.captures,next],relationships};
+}
+
+/** Annotate the latest observed relationship only. Match a unique, visible,
+ * enabled named button/link in the exact saved before-state. The name is
+ * supplied by the tester and used only for matching, never persisted here.
+ */
+export function attestDiscoveryClick(sequence:DiscoverySequence,before:ApplicationDiscovery,fromCapture:number,toCapture:number,controlName:unknown):DiscoverySequence{
+ const edge=sequence.relationships.at(-1),latest=sequence.captures.at(-1);
+ if(!edge||!latest||edge.fromCapture!==fromCapture||edge.toCapture!==toCapture||
+    latest.capture!==toCapture||edge.interaction)throw Error("The latest state relationship is unavailable or already annotated.");
+ if(before.source!=="guided-dom-observation"||before.siteOrigin!==sequence.siteOrigin||
+    before.pageFingerprint!==edge.from.pageFingerprint||before.stateFingerprint!==edge.from.stateFingerprint)
+  throw Error("The preceding captured state is unavailable.");
+ if(typeof controlName!=="string"||!controlName.trim()||controlName.length>180)
+  throw Error("Enter the exact visible control name (up to 180 characters).");
+ const name=controlName.trim().replace(/\s+/g," ");
+ const nameFingerprint=createHash("sha256").update(sequence.siteOrigin+"\0"+name).digest("hex");
+ const matches=before.controls.filter(c=>c.nameFingerprint===nameFingerprint&&c.visible&&!c.disabled&&
+   (c.kind==="button"||c.kind==="link"));
+ if(matches.length!==1)throw Error("The name must match one visible, enabled button or link in the preceding captured state.");
+ const control=matches[0];
+ const interaction:ConfirmedInteraction={kind:"click",controlIndex:control.index,controlKind:control.kind as "button"|"link",
+  nameFingerprint,provenance:"tester-attested"};
+ return {...sequence,relationships:[...sequence.relationships.slice(0,-1),{...edge,interaction}]};
 }
 
 /** One bounded, atomically replaced evidence file per guided sequence.
