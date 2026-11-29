@@ -1,5 +1,7 @@
 import {randomGenerationCases,generationChecks} from "./random-generation-cases.mjs";
 import {createServer} from "node:http";
+import {createCapabilityServer} from "./capability-site.mjs";
+import {capabilityCases,checkCapabilityDraft} from "./capability-generation-cases.mjs";
 import {readFile,mkdir,writeFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
 import {loadEnvFile} from "node:process";
@@ -122,7 +124,9 @@ async function api(base,path,body){const response=await fetch(base+path,{method:
 export function redact(value){const key=process.env.GROQ_API_KEY?.trim();return JSON.stringify(value,(k,v)=>typeof v==="string"&&key?v.split(key).join("[REDACTED]"):v,2);}
 export async function main(){
   const args=process.argv.slice(2);
-  if(args.includes("--list")){console.table(catalogue.cases.map(({id,title,mode})=>({id,title,mode})));return;}
+  const capability=args.includes("--capability");
+  const available=capability?capabilityCases:catalogue.cases;
+  if(args.includes("--list")){console.table(available.map(({id,title,mode})=>({id,title,mode})));return;}
   const controls=args.includes("--controls");
   if(controls&&args.includes("--live"))throw Error("Choose --controls or --live, not both");
   if(!controls&&!args.includes("--live"))throw Error("Explicit --live or --controls required; use --list to inspect catalogue");
@@ -132,16 +136,17 @@ export async function main(){
   const limit=Number(args.find(a=>a.startsWith("--limit="))?.slice(8)??4);
   const interval=Number(args.find(a=>a.startsWith("--interval-ms="))?.slice(14)??60000);
   if(!Number.isInteger(limit)||limit<1||limit>32||!Number.isFinite(interval)||interval<0)throw Error("Invalid limit/interval");
-  if(ids?.some(id=>!catalogue.cases.some(c=>c.id===id)))throw Error("Unknown case ID");
+  if(ids?.some(id=>!available.some(c=>c.id===id)))throw Error("Unknown case ID");
   const generationOnly=args.includes("--generation-only");
   const randomArg=args.find(a=>a.startsWith("--random="));
   const seed=Number(args.find(a=>a.startsWith("--seed="))?.slice(7)??42);
+  if(capability&&(!generationOnly||controls||randomArg))throw Error("Capability cases require --live --generation-only without --random");
   if(randomArg&&(!generationOnly||controls||ids))throw Error("Random cases require --live --generation-only without --cases");
-  const selected=randomArg?randomGenerationCases(seed,Number(randomArg.slice(9))):catalogue.cases.filter(c=>!ids||ids.includes(c.id));
+  const selected=randomArg?randomGenerationCases(seed,Number(randomArg.slice(9))):available.filter(c=>!ids||ids.includes(c.id));
   const output=join("regression-history","live-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomUUID().slice(0,8));
   await mkdir(output,{recursive:true});
   let sha="unknown";try{sha=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();}catch{}
-  const summary={sha,mode:controls?"deterministic-controls":generationOnly?"generation-only":"live",seed:randomArg?seed:null,responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:false,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
+  const summary={sha,mode:controls?"deterministic-controls":generationOnly?"generation-only":"live",seed:randomArg?seed:null,capability,responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",memory:false,startedAt:new Date().toISOString(),rows:[],providerOperations:0};
   const persist=()=>writeFile(join(output,"summary.json"),redact(summary)+"\n");
   const states=[];
   const html=await readFile(new URL("../demo/index.html",import.meta.url),"utf8");
@@ -153,9 +158,10 @@ export async function main(){
     if(req.method==="GET"&&(req.url==="/"||req.url==="/index.html")){res.writeHead(200,{"Content-Type":"text/html"}).end(html+probe);return;}
     res.writeHead(404).end();
   });
-  let review;
+  let review,capabilitySite;
   try{
     const local=(await listen(fixture))+"/";
+    const capabilityBase=capability?(await listen(capabilitySite=createCapabilityServer()))+"/":null;
     const {createReviewServer}=await import("../dist/review-server.js");
     const {runTest}=await import("../dist/runner.js");
     const {assertInstructionCoverageReviewed}=await import("../dist/requirement-preservation.js");
@@ -179,7 +185,7 @@ export async function main(){
         if(!c.instructions||!c.url){row.reason="Manual variant or exact live controls must be frozen before generation";continue;}
         if(c.mode!=="local"&&!args.includes("--external-generation")){row.reason="External generation opt-in not selected";continue;}
         if(summary.providerOperations)await delay(interval);
-        const url=c.mode==="local"?local:c.url;
+        const url=c.mode==="local"?(capabilityBase??local):c.url;
         summary.providerOperations++;
         const {status,data}=await api(base,"/api/generate",{baseURL:url,requirements:c.instructions,provider:"groq",useApplicationMemory:false});
         row.httpStatus=status;row.generationAttempts=data.generationAttempts??data.attempts??null;
@@ -191,7 +197,7 @@ export async function main(){
         row.responseShape=responseShape(data.aiUsage,{external:c.mode!=="local"});
         if(c.mode==="local"){row.generatedSteps=data.definition?.steps??null;row.coverageIssues=data.definition?.instructionCoverage?.entries?.filter(e=>e.issue||!e.stepIds?.length).map(e=>({id:e.id,issue:e.issue,availability:e.availability,stepIds:e.stepIds}))??null;row.validationProblems=data.problems??null;await writeFile(join(output,c.id+"-generation.json"),redact(data)+"\n");}
         if(status!==200||!data.definition){row.outcome=data.source==="inspection"?"UA":"GF";row.reason=c.mode==="local"?(data.error??"No definition"):"External generation failed; inspect privately in application";if(shouldStopProvider(data))stop=true;continue;}
-        if(generationOnly){row.staticChecks=generationChecks(data.definition,c.expected);row.outcome=row.staticChecks&&!row.staticChecks.passed?"GEN-FIDELITY-FAIL":"GEN-VALID";row.reason="Schema accepted; runtime behaviour not evaluated";continue;}
+        if(generationOnly){row.staticChecks=capability?checkCapabilityDraft(data.definition,c.expected,url):generationChecks(data.definition,c.expected);row.outcome=row.staticChecks&&!row.staticChecks.passed?"GEN-FIDELITY-FAIL":"GEN-VALID";row.reason="Schema accepted; runtime behaviour not evaluated";continue;}
         if(c.mode!=="local"){row.reason="Generated; external execution requires reviewed draft and independent oracle";continue;}
         if(data.diagnostics?.blockingCredentialSteps?.length||!safeLocalPlan(data.definition,url)){row.outcome="SR";row.reason="Unsafe or unsupported automated execution plan";continue;}
         try{assertInstructionCoverageReviewed(data.definition);}catch{row.outcome="SR";row.reason="Unresolved instruction coverage; no automatic acknowledgement";continue;}
@@ -201,7 +207,7 @@ export async function main(){
       }catch(error){row.outcome="IE";row.reason=c.mode==="local"?String(error?.message??error):"External operation failed; inspect privately";stop=true;}
       finally{row.finishedAt=new Date().toISOString();await persist();console.log(c.id,row.outcome,row.reason??"");}
     }
-  }finally{await close(review);await close(fixture);await persist();}
+  }finally{await close(review);await close(capabilitySite);await close(fixture);await persist();}
   console.log("Evidence:",output);
   if(summary.rows.some(r=>r.outcome!==(generationOnly?"GEN-VALID":"UP")))process.exitCode=1;
 }
