@@ -54,7 +54,8 @@ test("approved browser execution learns unique controls and generation honors me
    result=await (await fetch(api+"/api/runs/"+job.id)).json();
    return result.state;
   },{timeout:20000}).toBe("finished");
-  expect(result.report.status).toBe(verdict);
+  // Local synthetic fixture only: surface the real failing step and runner error.
+  expect(result.report.status,JSON.stringify({error:result.report.error,steps:result.report.steps?.map((step:any)=>({id:step.id,status:step.status,error:step.error,observed:step.observed}))})).toBe(verdict);
  };
  try{
   const cold=await generate(true);
