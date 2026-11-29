@@ -31,6 +31,14 @@ export function checkCapabilityDraft(definition,expected,base){
   if(required.match&&(actual.match??"exact")!==required.match)return false;
   if(required.targetBy&&actual.target?.by!==required.targetBy)return false;
   if(required.targetValue&&actual.target?.value!==required.targetValue)return false;
+  if(required.targetName){
+   const target=actual.target;
+   if(!target||!["role","label","placeholder","text","intent"].includes(target.by))return false;
+   if((target.by==="role"?target.name:target.value)!==required.targetName)return false;
+   if(target.role&&required.targetRoles?.length&&!required.targetRoles.includes(target.role))return false;
+   if(required.targetStrategies&&!required.targetStrategies.includes(target.by))return false;
+  }
+  if(required.urlPath){try{if(new URL(actual.url,base).href!==new URL(required.urlPath,base).href)return false;}catch{return false;}}
   if(required.nth!==undefined&&actual.target?.nth!==required.nth)return false;
   if(required.within&&(actual.target?.within?.role!==required.within.role||actual.target?.within?.text!==required.within.text))return false;
   if(required.expectedPath){try{if(new URL(actual.expected,base).href!==new URL(required.expectedPath,base).href)return false;}catch{return false;}}
