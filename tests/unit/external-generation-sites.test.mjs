@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {externalSites,checkExternalSiteSnapshot,externalGenerationCases,externalInspectionVariants,externalVariantGenerationCases} from "../../scripts/external-generation-sites.mjs";
+import {externalSites,checkExternalSiteSnapshot,externalGenerationCases,externalInspectionVariants,externalVariantGenerationCases,externalReserveSites} from "../../scripts/external-generation-sites.mjs";
 
 test("ten distinct public HTTPS sites have independently specified initial checks",()=>{
  assert.equal(externalSites.length,10);
@@ -112,5 +112,19 @@ test("external login oracle respects credential review and still rejects wrong f
   assert.equal(check(),true);
   user.target={by:"label",value:"Unrelated field"};
   assert.equal(check(),false);
+ }
+});
+
+test("reserve sites have distinct origins and remain outside the frozen external generation corpus",()=>{
+ const originalOrigins=new Set(externalSites.map(site=>new URL(site.url).origin));
+ const reserveOrigins=new Set(externalReserveSites.map(site=>new URL(site.url).origin));
+ assert.equal(reserveOrigins.size,externalReserveSites.length);
+ assert.ok(externalReserveSites.length>=2);
+ const frozen=[...externalGenerationCases,...externalVariantGenerationCases];
+ for(const reserve of externalReserveSites){
+  assert.equal(new URL(reserve.url).protocol,"https:");
+  assert.ok(!originalOrigins.has(new URL(reserve.url).origin));
+  assert.ok(reserve.required.length>0);
+  assert.ok(!frozen.some(c=>c.id===reserve.id||c.url===reserve.url));
  }
 });
