@@ -43,3 +43,52 @@ export function checkCapabilityDraft(definition,expected,base){
  }
  return {passed:issues.length===0,issues,scope:"Partial ordered structural checks; additional actions, target identity and browser behaviour require independent verification"};
 }
+
+// Secondary identity audit. Keep the original structural verdict for comparable
+// baselines; these checks are independent, intentionally stricter diagnostics.
+// A plausible name is not proof of a unique, actionable DOM match.
+const identityRules={
+ C01:[["click","Save record",["button"]],["assert-text","Save result",["status"]]],
+ C02:[["fill","Full name",["textbox"]],["assert-visible","Submit details",["button"]]],
+ C03:[["fill","Search records",["textbox"]],["assert-visible","Reference text",[]]],
+ C04:[["click","Publish record",["button"]],["assert-visible","Reference text",[]]],
+ C05:[["fill","Notes",["textbox"]],["assert-visible","Submit details",["button"]]],
+ C06:[["check","Subscribe",["checkbox"]],["uncheck","Subscribe",["checkbox"]],["assert-visible","Submit details",["button"]]],
+ C07:[["radio","Express delivery",["radio"]],["select-option","Region",["combobox"],"north"],["assert-visible","Submit details",["button"]]],
+ C08:[["fill","Keyboard field",["textbox"]],["press","Keyboard field",["textbox"]]],
+ C09:[["click","Archive",["button"]]],
+ C10:[["click","Bookmark",["button"]]],
+ C11:[["click","Inspect",["button"]]],
+ C12:[["click","Activate",["button"]]],
+ C13:[["click","Duplicate action",["button"]]],
+ C14:[["click","Reveal delayed control",["button"]],["click","Delayed action",["button"]]],
+ C15:[["assert-text","Order confirmed successfully",[]]],
+ C16:[["assert-count","Duplicate action",["button"]]],
+ C17:[["click","Open details page",["link"]],["assert-visible","Details ready",[]]],
+ C18:[["fill","Task name",["textbox"]],["click","Add task",["button"]],["complete","Complete Review report",["checkbox"]],["click","Delete task",["button"]]]
+};
+export function auditCapabilityIdentity(id,definition){
+ const rules=identityRules[id];
+ if(!rules)return null;
+ const actions=definition.steps.map(s=>s.action);
+ const issues=[],matched=[];
+ let cursor=0;
+ for(const [kind,name,roles,value] of rules){
+  const acceptableKinds=kind==="radio"||kind==="complete"?["click","check"]:[kind];
+  const index=actions.findIndex((action,i)=>{
+   if(i<cursor||!acceptableKinds.includes(action.kind))return false;
+   const target=action.target;
+   if(!target)return false;
+   if(target.role&&roles.length&&!roles.includes(target.role))return false;
+   // Role/name, visible text, labels and intent are possible candidate
+   // descriptions. A separate execution oracle verifies actual resolution.
+   if(!["role","label","placeholder","text","intent"].includes(target.by))return false;
+   if((target.by==="role"?target.name:target.value)!==name)return false;
+   if(value!==undefined&&action.value!==value)return false;
+   return true;
+  });
+  if(index<0)issues.push({kind,name,roles,...(value===undefined?{}:{value})});
+  else{matched.push({kind,name,step:index+1,strategy:actions[index].target.by});cursor=index+1;}
+ }
+ return {passed:issues.length===0,issues,matched,scope:"Named-target and option-value diagnostics only; exact DOM resolution, scope, extra actions and runtime effects are not established"};
+}
