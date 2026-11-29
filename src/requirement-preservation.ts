@@ -88,6 +88,26 @@ export function decodeEmbeddedCoverage(candidate: Record<string, unknown>, instr
   }};
 }
 
+/** A link is not evidence of the requested action. Check only clear leading
+ * instruction verbs; do not interpret arbitrary prose or create executable steps.
+ * Ambiguous and compound instructions still need ordinary semantic review.
+ */
+export function mappedActionKindProblem(instruction:string, kinds:readonly string[]):string | undefined {
+  const text=instruction.trim();
+  if (!kinds.length) return undefined;
+  const assertions=kinds.some(kind=>kind.startsWith("assert-"));
+  const interactions=kinds.some(kind=>!kind.startsWith("assert-") && kind!=="navigate");
+  if (/^(?:verify|assert|ensure|confirm\s+that|check\s+that)\b/i.test(text) && !assertions) {
+    return "The mapped steps do not include an assertion for this verification instruction.";
+  }
+  if (/^(?:click|press|fill|enter|uncheck|delete|remove|submit|mark)\b/i.test(text) &&
+      !/^(?:remove|delete)\s+(?:any\s+)?(?:mention|reference|instruction|step)\b/i.test(text) &&
+      !interactions) {
+    return "The mapped steps do not include an interaction for this action instruction.";
+  }
+  return undefined;
+}
+
 export function proposedCoverage(instructions:string, definition:TestDefinition, proposal:unknown, hasMemoryHints:boolean) {
   const source=sourceRequirements(instructions);
   const parsed=proposalSchema.safeParse(proposal);
@@ -113,6 +133,9 @@ export function proposedCoverage(instructions:string, definition:TestDefinition,
       if(matches.length>1) reasons.push("The AI returned multiple mappings for this requirement.");
       if(entry) {
         if(!entry.stepIds.length) reasons.push("The AI did not associate any executable steps with this requirement.");
+        const kinds=definition.steps.filter(step=>entry.stepIds.includes(step.id)).map(step=>step.action.kind);
+        const kindProblem=mappedActionKindProblem(row.text,kinds);
+        if(kindProblem) reasons.push(kindProblem);
         if(new Set(entry.stepIds).size!==entry.stepIds.length) reasons.push("The AI referenced the same executable step more than once.");
         const missing=[...new Set(entry.stepIds.filter(id=>!steps.has(id)))];
         if(missing.length) reasons.push("The AI referenced step IDs not present in the current draft: "+summarizeIds(missing)+".");
