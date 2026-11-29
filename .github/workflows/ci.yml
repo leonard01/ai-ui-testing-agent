@@ -122,7 +122,7 @@ jobs:
             assertions) specs=(tests/search-result-assertions.spec.ts tests/browser-actions.spec.ts tests/export.spec.ts tests/discovery.spec.ts) ;;
             locators) specs=(tests/discovery.spec.ts tests/duplicate-repair.spec.ts tests/nested-navigation.spec.ts tests/browser-actions.spec.ts tests/export.spec.ts) ;;
             ui) specs=(tests/review.spec.ts tests/traceability.spec.ts tests/requirement-preservation.spec.ts) ;;
-            generation) specs=(tests/incremental-regeneration.spec.ts tests/json-response-recovery.spec.ts tests/requirement-preservation.spec.ts tests/control-memory.spec.ts) ;;
+            generation) specs=(tests/incremental-regeneration.spec.ts tests/json-response-recovery.spec.ts tests/requirement-preservation.spec.ts tests/control-memory.spec.ts tests/application-discovery.spec.ts) ;;
             schema) specs=(tests/browser-actions.spec.ts tests/discovery.spec.ts tests/export.spec.ts tests/json-response-recovery.spec.ts) ;;
             export) specs=(tests/export.spec.ts) ;;
             custom) read -r -a specs <<< "$CUSTOM_SPECS" ;;
