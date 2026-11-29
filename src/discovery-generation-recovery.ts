@@ -13,6 +13,11 @@ const simpleTarget=(v:unknown):string|undefined=>{
  */
 export function recoverDiscoveryLinkRoles(value:unknown,requirements:string,snapshot:PageSnapshot,hints:readonly string[]){
  if(!object(value)||!Array.isArray(value.steps)||!hints.length)return {value,repairs:[] as string[]};
+ // Do not automatically relax a role when the request contains explicit
+ // negative or conditional action constraints, even after the click prefix.
+ // This deliberately withholds some otherwise safe repairs rather than
+ // interpreting arbitrary natural language as authorization.
+ if(/\b(?:do not|don\u2019t|don\x27t|never|must not|should not|unless|only if|except|instead of|without)\b/i.test(requirements))return {value,repairs:[] as string[]};
  const steps=value.steps,first=steps[0];
  if(!object(first)||!object(first.action)||first.action.kind!=="navigate"||first.action.url!==snapshot.url)return {value,repairs:[] as string[]};
  // Deliberately accept only a prefix of simple positive click imperatives.
