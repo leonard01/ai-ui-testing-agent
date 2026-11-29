@@ -455,6 +455,14 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <button type="button" id="discover-application" class="secondary">Discover application</button>
           <p id="discovery-status" class="muted" role="status"></p>
           <pre id="discovery-summary" hidden style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+          <div style="border-top:1px solid #c8dce9;padding-top:12px;margin-top:12px">
+            <strong>Guided discovery · experimental</strong>
+            <p class="muted">Open a separate temporary browser, sign in manually if necessary, and navigate to the states you want to capture. This browser permits normal same-origin application actions, including login. Do not use production data. External sign-in providers are not supported.</p>
+            <button type="button" id="guided-discovery-start" class="secondary">Open guided browser</button>
+            <button type="button" id="guided-discovery-capture" class="secondary" disabled>Capture current page</button>
+            <button type="button" id="guided-discovery-close" class="secondary" disabled>Close guided browser</button>
+            <p id="guided-discovery-status" class="muted" role="status"></p>
+          </div>
         </div>
         <label for="requirements">Your test instructions (working) <span class="required-marker">(required)</span></label>
         <textarea id="requirements" required placeholder="Required — Example: Add a new user called Bob. Check that Bob appears in the list. Then delete Bob and verify the list is empty." aria-describedby="instruction-help"></textarea>
@@ -818,6 +826,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     let currentWorkspace = "instructions";
     let editorRevision = 0;
     let discoveryRevision = 0;
+    let guidedSession=null;
+    let guidedBusy=false;
     let editorLoading = false;
     let hasResults = false;
     let resultContext = null;
@@ -4189,6 +4199,50 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         summary.hidden=false;
       } catch(error){if(current())status.textContent=error.message||String(error);}
       finally{button.disabled=false;}
+    });
+    function updateGuidedButtons(){
+      $("guided-discovery-start").disabled=guidedBusy||!!guidedSession;
+      $("guided-discovery-capture").disabled=guidedBusy||!guidedSession;
+      $("guided-discovery-close").disabled=guidedBusy||!guidedSession;
+    }
+    async function guidedRequest(action,body){
+      return requestJSON("/api/guided-discovery/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    }
+    $("guided-discovery-start").addEventListener("click",async()=>{
+      if(guidedBusy||guidedSession)return;
+      const status=$("guided-discovery-status"),baseURL=$("base-url").value.trim();
+      if(!validRecentUrl(baseURL)){status.textContent="Enter a valid application URL first.";return;}
+      guidedBusy=true;updateGuidedButtons();status.textContent="Opening the temporary browser...";
+      try{
+        const result=await guidedRequest("start",{baseURL});
+        guidedSession={id:result.id,baseURL};
+        status.textContent="Browser open for "+new URL(baseURL).origin+". Sign in manually, navigate, then return here and capture the current page. Session expires after 15 minutes.";
+      }catch(error){status.textContent=error.message||String(error);}
+      finally{guidedBusy=false;updateGuidedButtons();}
+    });
+    $("guided-discovery-capture").addEventListener("click",async()=>{
+      if(guidedBusy||!guidedSession)return;
+      const status=$("guided-discovery-status");
+      guidedBusy=true;updateGuidedButtons();status.textContent="Capturing current browser state...";
+      try{
+        const result=await guidedRequest("capture",{sessionId:guidedSession.id});
+        status.textContent="Guided capture: "+result.discovery.status+" · "+result.discovery.controls.length+" controls · "+
+          (result.saved?"Observation saved locally":"No observation saved")+" · "+result.captures+"/"+result.maxCaptures+" captures. "+
+          "Navigate in the guided browser and capture again, or close it.";
+      }catch(error){
+        status.textContent=error.message||String(error);
+        if(/session is closed or expired/i.test(status.textContent))guidedSession=null;
+      }finally{guidedBusy=false;updateGuidedButtons();}
+    });
+    $("guided-discovery-close").addEventListener("click",async()=>{
+      if(guidedBusy||!guidedSession)return;
+      const status=$("guided-discovery-status");
+      guidedBusy=true;updateGuidedButtons();
+      try{
+        await guidedRequest("close",{sessionId:guidedSession.id});
+        guidedSession=null;status.textContent="Guided browser closed. Saved structural observations remain available locally.";
+      }catch(error){status.textContent=error.message||String(error);}
+      finally{guidedBusy=false;updateGuidedButtons();}
     });
     $("check-application-memory").addEventListener("click", async () => {
       const status = $("application-memory-status");
