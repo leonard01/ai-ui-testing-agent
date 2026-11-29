@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApplicationDiscovery } from "./application-discovery.js";
+import type { RecordedClick } from "./guided-click-recorder.js";
 
 const fingerprint=/^[a-f0-9]{64}$/;
 export const MAX_GUIDED_CAPTURES=20;
@@ -31,6 +32,8 @@ interface ObservedRelationship {
  evidence:"consecutive-human-captures";
  /** Tester-attested interaction, not replayed or verified causality. */
  interaction?:ConfirmedInteraction;
+ /** Untrusted browser-reported click candidate, never verified causality. */
+ recordedClick?:RecordedClick;
 }
 export interface DiscoverySequence {
  schemaVersion:1;
@@ -73,6 +76,22 @@ export function appendDiscoveryCapture(sequence:DiscoverySequence,report:Applica
    evidence:"consecutive-human-captures"});
  }
  return {...sequence,captures:[...sequence.captures,next],relationships};
+}
+
+/** Attach a bounded candidate only to the exact consecutive capture pair.
+ * Manual attestation remains separate and is required for generation hints.
+ */
+export function attachRecordedClick(sequence:DiscoverySequence,before:ApplicationDiscovery,capture:number,click:RecordedClick):DiscoverySequence{
+ const edge=sequence.relationships.at(-1);
+ if(!edge||edge.toCapture!==capture||sequence.captures.at(-1)?.capture!==capture||
+    before.siteOrigin!==sequence.siteOrigin||before.pageFingerprint!==edge.from.pageFingerprint||
+    before.stateFingerprint!==edge.from.stateFingerprint||before.status!=="observed")return sequence;
+ const matches=before.controls.filter(c=>c.visible&&!c.disabled&&c.nameFingerprint===click.nameFingerprint&&(c.kind==="button"||c.kind==="link"));
+ if(matches.length!==1||matches[0].index!==click.controlIndex||matches[0].kind!==click.controlKind||
+    click.provenance!=="browser-reported-click"||click.kind!=="click")return sequence;
+ return {...sequence,relationships:[...sequence.relationships.slice(0,-1),{...edge,recordedClick:{
+   kind:"click",controlIndex:click.controlIndex,controlKind:click.controlKind,nameFingerprint:click.nameFingerprint,provenance:"browser-reported-click"
+ }}]};
 }
 
 /** Annotate the latest observed relationship only. Match a unique, visible,
