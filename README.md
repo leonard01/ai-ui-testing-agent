@@ -8,6 +8,26 @@
 
 > **Release status (23 November 2026):** v0.2.0 is **ready to publish** following the maintainer's completed manual testing and green CI on `main` (3/3 independent E2E smoke tests; 119/119 browser regression tests). The package version is `0.2.0`. **No Git tag or GitHub Release has been published yet.** This is a local QA prototype, not a production-ready autonomous testing platform.
 
+## Next major engineering milestone — discovery-first application intelligence (v0.4)
+
+**Understand the application first. Generate tests from knowledge, not speculation.**
+
+The project is evolving from AI-assisted test generation against an initial page snapshot into an application-aware testing agent. Test generation is the critical process: an accurately executed test is only useful when it faithfully represents the tester's intent. A larger prompt or a more capable model cannot reliably substitute for knowledge of unseen application states.
+
+Our upcoming architecture is **discovery → persistent application knowledge → intent interpretation and test planning → reviewed generation → deterministic execution → continuous learning**.
+
+| Development priority | Intended capability |
+| --- | --- |
+| 1. Independent application discovery | A dedicated discovery subsystem, usable before creating tests, identifies controls, supported interactions, containers, relationships and safe navigation. Read-only discovery comes first; state-changing exploration requires explicit authorization and suitable test environments. |
+| 2. Evidence-based application memory | A scoped, persistent knowledge model records verified controls, page/state context, relationships, transitions and provenance. Observations, inferred relationships and human-confirmed requirements remain distinct. |
+| 3. Memory-informed test generation | Retrieve only relevant, current knowledge when translating intent into a reviewable test. Preserve explicit requirements, flag unknown states and never invent missing application facts. |
+| 4. Continuous learning and repair | Learn from successful approved execution and human-approved corrections; surface meaningful, intuitive recovery suggestions when evidence is insufficient. Keep human control of expectations and destructive actions. |
+| 5. Measure the improvement | Compare identical scenarios with memory disabled, empty and populated; measure requirement/action/locator/assertion fidelity, schema failures, review corrections and token costs. Keep execution verdicts separate from generation quality. |
+
+**Engineering checkpoint (29 November 2026):** the development branch [feat/live-regression-harness](https://github.com/leonard01/ai-ui-testing-agent/tree/feat/live-regression-harness) passed [full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46265081163) at commit `78a7ea8`: 349 unit tests, 342 browser regression tests and 12 independent smoke-test executions. Its initial control-memory slice learns simple, uniquely resolved named controls from completely passing approved runs, stores bounded fingerprints rather than raw entered values, scopes hints to the exact page, and excludes stale/conflicting evidence. Site Memory can be disabled for generation. This is an experimental foundation on the development branch, **not a released full discovery engine**.
+
+We will retain the established execution, validation, human review, export and regression infrastructure rather than rewrite the product. The next step is to design the discovery boundaries and shared knowledge schema before extending the existing memory implementation. Model-provider expansion and further isolated prompt tuning are secondary to application understanding. See the [v0.4 roadmap](ROADMAP.md#v04--application-discovery-and-intelligence) for the sequence and acceptance criteria.
+
 ## Current functionality — implemented on `main`
 
 | Capability | What you can do now |
