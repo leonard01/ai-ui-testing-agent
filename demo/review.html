@@ -495,11 +495,14 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <div style="border-top:1px solid #c8dce9;padding-top:12px;margin-top:12px">
             <strong>Guided discovery · experimental</strong>
             <p class="muted">Open a separate temporary browser, sign in manually if necessary, and navigate to the states you want to capture. This browser permits normal same-origin application actions, including login. Do not use production data. External sign-in providers are not supported.</p>
+            <label><input id="guided-record-clicks" type="checkbox"> Record candidate clicks between captures</label>
+            <p class="muted">Optional. Records one matching button or link click per interval, not typed values. Confirm the candidate before it can influence generation.</p>
             <button type="button" id="guided-discovery-start" class="secondary">Open guided browser</button>
             <button type="button" id="guided-discovery-capture" class="secondary" disabled>Capture current page</button>
             <button type="button" id="guided-discovery-close" class="secondary" disabled>Close guided browser</button>
             <p id="guided-discovery-status" class="muted" role="status"></p>
             <div id="guided-attestation" hidden>
+              <div id="guided-recorded-candidate" hidden><p id="guided-recorded-description"></p><button type="button" id="guided-confirm-recorded" class="secondary">Confirm recorded click</button></div>
               <p class="muted">Optional: if one click connected the last two captures, enter its exact control name. This records your confirmation, not verified causality. Never enter credentials or private data here.</p>
               <label for="guided-control-name">Clicked button or link name</label>
               <input id="guided-control-name" type="text" maxlength="180" autocomplete="off">
@@ -877,6 +880,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     let guidedSession=null;
     let guidedBusy=false;
     let guidedAttestation=null;
+    let guidedRecordedClick=null;
     let editorLoading = false;
     let hasResults = false;
     let resultContext = null;
@@ -4414,7 +4418,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         });
         $("knowledge-relationships").textContent=result.relationships.length?result.relationships.map(r=>
           aliases.get(r.from)+" → "+aliases.get(r.to)+"\n"+r.kind+
-          (r.interaction?" · tester-attested click on "+r.interaction.controlKind+" #"+(r.interaction.controlIndex+1):" · observation order only")
+          (r.interaction?" · tester-attested click on "+r.interaction.controlKind+" #"+(r.interaction.controlIndex+1):r.recordedClick?" · browser-reported candidate click on "+r.recordedClick.controlKind+" #"+(r.recordedClick.controlIndex+1):" · observation order only")
         ).join("\n\n"):"No saved relationships.";
         $("knowledge-panel").hidden=false;renderKnowledgeState();
       }catch(error){if(current())status.textContent=error.message||String(error);}
@@ -4426,6 +4430,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("guided-discovery-close").disabled=guidedBusy||!guidedSession;
       $("guided-attestation").hidden=!guidedSession||!guidedAttestation;
       $("guided-attest").disabled=guidedBusy||!guidedAttestation;
+      $("guided-recorded-candidate").hidden=!guidedSession||!guidedAttestation||!guidedRecordedClick;
+      $("guided-confirm-recorded").disabled=guidedBusy||!guidedRecordedClick;
+      $("guided-record-clicks").disabled=guidedBusy||!!guidedSession;
     }
     async function guidedRequest(action,body){
       return requestJSON("/api/guided-discovery/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -4436,7 +4443,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       if(!validRecentUrl(baseURL)){status.textContent="Enter a valid application URL first.";return;}
       guidedBusy=true;updateGuidedButtons();status.textContent="Opening the temporary browser...";
       try{
-        const result=await guidedRequest("start",{baseURL});
+        const result=await guidedRequest("start",{baseURL,recordClicks:$("guided-record-clicks").checked});
         guidedSession={id:result.id,baseURL};
         status.textContent="Browser open for "+new URL(baseURL).origin+". Sign in manually, navigate, then return here and capture the current page. Session expires after 15 minutes.";
       }catch(error){status.textContent=error.message||String(error);}
@@ -4445,12 +4452,14 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     $("guided-discovery-capture").addEventListener("click",async()=>{
       if(guidedBusy||!guidedSession)return;
       const status=$("guided-discovery-status");
-      guidedAttestation=null;$("guided-control-name").value="";$("guided-attest-status").textContent="";
+      guidedAttestation=null;guidedRecordedClick=null;$("guided-control-name").value="";$("guided-attest-status").textContent="";
       guidedBusy=true;updateGuidedButtons();status.textContent="Capturing current browser state...";
       try{
         const captureBase=guidedSession.baseURL;
         const result=await guidedRequest("capture",{sessionId:guidedSession.id,reviewNames:$("discovery-review-names").checked});
         guidedAttestation=result.attestation||null;
+        guidedRecordedClick=result.recordedClick||null;
+        if(guidedRecordedClick)$("guided-recorded-description").textContent="Browser reported a click on "+guidedRecordedClick.controlKind+" #"+(guidedRecordedClick.controlIndex+1)+" in the preceding capture. Confirm only if this was the single action connecting the states.";
         if(result.saved)clearKnowledgeView();
         if(result.nameReview&&$("base-url").value.trim()===captureBase&&$("discovery-review-names").checked)showDiscoveryNameReviews([{...result.nameReview,baseURL:captureBase,label:"Guided capture "+result.captures}]);
         status.textContent="Guided capture: "+result.discovery.status+" · "+result.discovery.controls.length+" controls · "+
@@ -4462,6 +4471,16 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if(/session is closed or expired/i.test(status.textContent))guidedSession=null;
       }finally{guidedBusy=false;updateGuidedButtons();}
     });
+    $("guided-confirm-recorded").addEventListener("click",async()=>{
+      if(guidedBusy||!guidedSession||!guidedAttestation||!guidedRecordedClick)return;
+      guidedBusy=true;updateGuidedButtons();
+      try{
+        await guidedRequest("attest",{sessionId:guidedSession.id,...guidedAttestation,confirmRecorded:true});
+        guidedAttestation=null;guidedRecordedClick=null;clearKnowledgeView();
+        $("guided-discovery-status").textContent+=" Recorded click confirmed as tester-attested.";
+      }catch(error){$("guided-attest-status").textContent=error.message||String(error);}
+      finally{guidedBusy=false;updateGuidedButtons();}
+    });
     $("guided-attest").addEventListener("click",async()=>{
       if(guidedBusy||!guidedSession||!guidedAttestation)return;
       const status=$("guided-attest-status"),name=$("guided-control-name").value.trim();
@@ -4469,7 +4488,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       guidedBusy=true;updateGuidedButtons();
       try{
         await guidedRequest("attest",{sessionId:guidedSession.id,...guidedAttestation,controlName:name});
-        guidedAttestation=null;$("guided-control-name").value="";
+        guidedAttestation=null;guidedRecordedClick=null;$("guided-control-name").value="";
         clearKnowledgeView();
         $("guided-discovery-status").textContent+=" Single-click relationship recorded as tester-attested.";
       }catch(error){status.textContent=error.message||String(error);}
