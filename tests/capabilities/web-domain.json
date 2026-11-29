@@ -694,112 +694,112 @@
     {
       "type": "hidden",
       "disposition": "indirect-or-structural",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "text",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "search",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "tel",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "url",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "email",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "password",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "date",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "month",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "week",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "time",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "datetime-local",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "number",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "range",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "color",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "checkbox",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "radio",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "file",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "submit",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "image",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "reset",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     },
     {
       "type": "button",
       "disposition": "testable",
-      "fixture": "unverified"
+      "fixture": "native.html; independent smoke pending"
     }
   ],
   "widgets": [
@@ -1873,5 +1873,705 @@
     "verified",
     "not-applicable"
   ],
-  "coverageRule": "Every entry requires disposition and independent fixture/generation/execution evidence or a documented reason for exclusion; unknown observed capability creates a new catalogue entry."
+  "coverageRule": "Every entry requires disposition and independent fixture/generation/execution evidence or a documented reason for exclusion; unknown observed capability creates a new catalogue entry.",
+  "ariaRoles": [
+    {
+      "role": "button",
+      "category": "widget",
+      "explicitTarget": true,
+      "scopeTarget": false,
+      "agentStatus": "implemented-unverified",
+      "fixture": "unverified"
+    },
+    {
+      "role": "checkbox",
+      "category": "widget",
+      "explicitTarget": true,
+      "scopeTarget": false,
+      "agentStatus": "implemented-unverified",
+      "fixture": "unverified"
+    },
+    {
+      "role": "gridcell",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "link",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "menuitem",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "menuitemcheckbox",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "menuitemradio",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "option",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "progressbar",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "radio",
+      "category": "widget",
+      "explicitTarget": true,
+      "scopeTarget": false,
+      "agentStatus": "implemented-unverified",
+      "fixture": "unverified"
+    },
+    {
+      "role": "scrollbar",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "searchbox",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "separator",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "slider",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "spinbutton",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "switch",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "tab",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "tabpanel",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "textbox",
+      "category": "widget",
+      "explicitTarget": true,
+      "scopeTarget": false,
+      "agentStatus": "implemented-unverified",
+      "fixture": "unverified"
+    },
+    {
+      "role": "treeitem",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "combobox",
+      "category": "widget",
+      "explicitTarget": true,
+      "scopeTarget": false,
+      "agentStatus": "implemented-unverified",
+      "fixture": "unverified"
+    },
+    {
+      "role": "grid",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "listbox",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "menu",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "menubar",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "radiogroup",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "tablist",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "tree",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "treegrid",
+      "category": "widget",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "application",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "article",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": true,
+      "agentStatus": "implemented-unverified",
+      "fixture": "unverified"
+    },
+    {
+      "role": "blockquote",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "caption",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "cell",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "columnheader",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "definition",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "deletion",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "directory",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "document",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "emphasis",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "feed",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "figure",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "generic",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "group",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": true,
+      "agentStatus": "implemented-unverified",
+      "fixture": "unverified"
+    },
+    {
+      "role": "heading",
+      "category": "structure",
+      "explicitTarget": true,
+      "scopeTarget": false,
+      "agentStatus": "implemented-unverified",
+      "fixture": "unverified"
+    },
+    {
+      "role": "img",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "insertion",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "list",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "listitem",
+      "category": "structure",
+      "explicitTarget": true,
+      "scopeTarget": true,
+      "agentStatus": "implemented-unverified",
+      "fixture": "unverified"
+    },
+    {
+      "role": "math",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "meter",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "none",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "note",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "paragraph",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "presentation",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "row",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": true,
+      "agentStatus": "implemented-unverified",
+      "fixture": "unverified"
+    },
+    {
+      "role": "rowgroup",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "rowheader",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "strong",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "subscript",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "superscript",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "table",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "term",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "time",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "toolbar",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "tooltip",
+      "category": "structure",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "banner",
+      "category": "landmark",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "complementary",
+      "category": "landmark",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "contentinfo",
+      "category": "landmark",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "form",
+      "category": "landmark",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "main",
+      "category": "landmark",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "navigation",
+      "category": "landmark",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "region",
+      "category": "landmark",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "search",
+      "category": "landmark",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "alert",
+      "category": "live",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "log",
+      "category": "live",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "marquee",
+      "category": "live",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "status",
+      "category": "live",
+      "explicitTarget": true,
+      "scopeTarget": false,
+      "agentStatus": "implemented-unverified",
+      "fixture": "unverified"
+    },
+    {
+      "role": "timer",
+      "category": "live",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "alertdialog",
+      "category": "window",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    },
+    {
+      "role": "dialog",
+      "category": "window",
+      "explicitTarget": false,
+      "scopeTarget": false,
+      "agentStatus": "unassessed",
+      "fixture": "unverified"
+    }
+  ],
+  "abstractAriaRoles": [
+    {
+      "role": "command",
+      "disposition": "not-applicable-as-author-role"
+    },
+    {
+      "role": "composite",
+      "disposition": "not-applicable-as-author-role"
+    },
+    {
+      "role": "input",
+      "disposition": "not-applicable-as-author-role"
+    },
+    {
+      "role": "landmark",
+      "disposition": "not-applicable-as-author-role"
+    },
+    {
+      "role": "range",
+      "disposition": "not-applicable-as-author-role"
+    },
+    {
+      "role": "roletype",
+      "disposition": "not-applicable-as-author-role"
+    },
+    {
+      "role": "section",
+      "disposition": "not-applicable-as-author-role"
+    },
+    {
+      "role": "sectionhead",
+      "disposition": "not-applicable-as-author-role"
+    },
+    {
+      "role": "select",
+      "disposition": "not-applicable-as-author-role"
+    },
+    {
+      "role": "structure",
+      "disposition": "not-applicable-as-author-role"
+    },
+    {
+      "role": "widget",
+      "disposition": "not-applicable-as-author-role"
+    },
+    {
+      "role": "window",
+      "disposition": "not-applicable-as-author-role"
+    }
+  ]
 }
