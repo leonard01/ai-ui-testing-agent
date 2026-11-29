@@ -64,26 +64,27 @@ export async function recordExecutionTransitions(workspace:string,siteURL:string
  * request, never from stored plaintext or an expected assertion result.
  * A single matching historical click is not proof of initial state.
  */
-export async function getExecutionTransitionHints(workspace:string,siteURL:string,requirements:string):Promise<string[]>{
+export async function getExecutionTransitionContext(workspace:string,siteURL:string,requirements:string):Promise<{trigger:string|null;observations:ExecutionTransition[];hints:string[];unavailable:boolean}>{
+ const empty={trigger:null,observations:[] as ExecutionTransition[],hints:[] as string[],unavailable:false};
  const origin=websiteOrigin(siteURL),page=hash(new URL(siteURL).href);
  let transitions:ExecutionTransition[];
  try{
   const raw=await readFile(join(workspace,"execution-transition-memory",hash(origin)+".json"),"utf8");
-  if(raw.length>2_000_000)return [];
+  if(raw.length>2_000_000)return {...empty,unavailable:true};
   const data=storeSchema.safeParse(JSON.parse(raw));
-  if(!data.success||data.data.siteOrigin!==origin)return [];
+  if(!data.success||data.data.siteOrigin!==origin)return {...empty,unavailable:true};
   transitions=data.data.transitions;
- }catch{return [];}
+ }catch(error){return (error as NodeJS.ErrnoException).code==="ENOENT"?empty:{...empty,unavailable:true};}
  const now=Date.now(),fresh=(s:string)=>Date.parse(s)<=now&&now-Date.parse(s)<=30*86400000;
  // No inference from negative, conditional, scoped or compound click clauses.
- if(requirements.length>12000||/\b(?:do not|don't|don’t|never|must not|unless|only if|except|instead of|without)\b/i.test(requirements))return [];
+ if(requirements.length>12000||/\b(?:do not|don't|don’t|never|must not|unless|only if|except|instead of|without)\b/i.test(requirements))return empty;
  const clauses=requirements.trim().split(/\r?\n|(?<=[.!?])\s+|,\s*then\s+/i).map(s=>s.trim().replace(/\.$/,""));
  const first=/^Click ([\p{L}][\p{L}\p{N} _'-]{0,79})$/iu.exec(clauses[0]??"");
- if(!first)return [];
+ if(!first)return empty;
  const trigger=first[1],control=hash(origin+"\0"+trigger);
  const evidence=transitions.filter(t=>t.before.page===page&&t.control===control&&fresh(t.before.observedAt)&&fresh(t.after.observedAt)&&
   Date.parse(t.before.observedAt)<=Date.parse(t.after.observedAt));
- if(!evidence.length)return [];
+ if(!evidence.length)return empty;
  const kinds=new Set(["button","link","checkbox","radio","combobox","select","textbox","input","textarea","heading","status","searchbox","tab","switch"]);
  const result:string[]=[];
  // Consider only explicitly named subjects in the immediate next clause.
@@ -108,7 +109,12 @@ export async function getExecutionTransitionHints(workspace:string,siteURL:strin
   const hint=JSON.stringify({control:name,observedKind:found[0],context:"historical observed subsequent state",previousControl:trigger,
    previousInteraction:"observed successful button click",provenance:"successful-run-observation"});
   if(hint.length<=500)result.push(hint);
-  if(result.length===2)return result;
+  if(result.length===2)return {trigger,observations:evidence,hints:result,unavailable:false};
  }
- return result;
+ return {trigger,observations:evidence,hints:result,unavailable:false};
+}
+
+/** Compatibility view for callers that only need advisory strings. */
+export async function getExecutionTransitionHints(workspace:string,siteURL:string,requirements:string):Promise<string[]>{
+ return (await getExecutionTransitionContext(workspace,siteURL,requirements)).hints;
 }
