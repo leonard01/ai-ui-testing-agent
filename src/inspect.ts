@@ -12,6 +12,8 @@ export interface PageSnapshot {
     type?: string;
     placeholder?: string;
     label?: string;
+    /** Initial text of a live region, not its accessible name. */
+    currentText?: string;
     options?: Array<{ label: string; value?: string; disabled?: boolean }>;
     container?: { role: "listitem" | "article" | "row" | "group"; texts: string[] };
     hidden?: boolean;
@@ -96,12 +98,23 @@ export async function inspectApplication(
       const unique = (values: string[], max: number) =>
         [...new Set(values.filter(Boolean))].slice(0, max);
       const associatedLabel = (element: HTMLElement) => clip(
-        Array.from((element as HTMLInputElement).labels ?? []).map(label => label.textContent).join(" "),
+        Array.from((element as HTMLInputElement).labels ?? []).map(label => {
+          // Wrapped controls contribute options/content, not the field's label.
+          const copy = label.cloneNode(true) as HTMLElement;
+          copy.querySelectorAll("input,select,textarea,button,output").forEach(control => control.remove());
+          return copy.textContent;
+        }).join(" "),
       );
       const accessibleName = (element: HTMLElement) => {
         const referenced = (element.getAttribute("aria-labelledby") ?? "").split(/\s+/)
           .map(id => document.getElementById(id)?.textContent ?? "").join(" ");
         const type = element.getAttribute("type")?.toLowerCase();
+        const role = element.getAttribute("role");
+        // Status text is mutable content, not a role name. Only explicit
+        // labelling can identify the same live region before and after a change.
+        if (role === "status" || role === "alert" || element.tagName === "OUTPUT") {
+          return clip(referenced.trim() || element.getAttribute("aria-label") || associatedLabel(element));
+        }
         // Only button-like input values are visible labels. Never read user-entered
         // input values, password contents, hidden-field values or raw link URLs.
         const buttonValue = element.tagName === "INPUT" && ["button","submit","reset"].includes(type ?? "")
@@ -129,14 +142,14 @@ export async function inspectApplication(
         return { role: role as "listitem" | "article" | "row" | "group", texts };
       };
       const controls = Array.from(document.querySelectorAll(
-        'button,input:not([type="hidden"]),textarea,select,a[href],summary,[contenteditable="true"],[role="button"],[role="checkbox"],[role="radio"],[role="combobox"],[role="link"],[role="tab"],[role="switch"],[role="slider"],[role="spinbutton"],[role="menuitem"],[role="option"],[role="treeitem"],[role="status"],[role="alert"]',
+        'button,input:not([type="hidden"]),textarea,select,a[href],summary,[contenteditable="true"],[role="button"],[role="checkbox"],[role="radio"],[role="combobox"],[role="link"],[role="tab"],[role="switch"],[role="slider"],[role="spinbutton"],[role="menuitem"],[role="option"],[role="treeitem"],[role="status"],[role="alert"],[role="tooltip"],output',
       )).slice(0, 60).map((element) => {
         const node = element as HTMLElement;
         const type = node.getAttribute("type") ?? undefined;
         const placeholder = clip(node.getAttribute("placeholder"));
         const label = associatedLabel(node);
         const kind = node.getAttribute("role") ||
-          (node.tagName === "A" ? "link" :
+          (node.tagName === "A" ? "link" : node.tagName === "OUTPUT" ? "status" :
           node.tagName === "INPUT"
             ? (type === "checkbox" || type === "radio" ? type : ["button","submit","reset","image"].includes(type ?? "") ? "button" : "textbox")
             : node.tagName.toLowerCase());
@@ -153,6 +166,7 @@ export async function inspectApplication(
           : undefined;
         return {
           kind, name: accessibleName(node),
+          ...((kind === "status" || kind === "alert") ? { currentText: clip(node.textContent) } : {}),
           ...(type ? { type } : {}),
           ...(placeholder ? { placeholder } : {}),
           ...(label ? { label } : {}),
