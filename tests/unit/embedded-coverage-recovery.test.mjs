@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {decodeEmbeddedCoverage,proposedCoverage} from "../../dist/requirement-preservation.js";
+import {decodeEmbeddedCoverage,proposedCoverage,mappedActionKindProblem} from "../../dist/requirement-preservation.js";
 import {parseTestDefinition} from "../../dist/schema.js";
 
 const instructions="Add a task called Alpha. Verify Alpha is visible.";
@@ -62,4 +62,32 @@ test("root-only IDs never create step mappings or remove unrelated unexpected fi
  assert.ok(proposedCoverage(instructions,parseTestDefinition(decoded.candidate),decoded.proposal,false).entries.every(e=>!e.confirmed));
  raw.unexpected=true;
  assert.throws(()=>parseTestDefinition(decodeEmbeddedCoverage(raw,instructions).candidate));
+});
+
+test("clear verification and interaction mappings cannot substitute for one another",()=>{
+ for(const instruction of ["Verify Alpha is visible.","Assert the count equals one.","Check that Alpha exists.","Confirm that Alpha is visible."]){
+  assert.match(mappedActionKindProblem(instruction,["click"]),/do not include an assertion/);
+  assert.equal(mappedActionKindProblem(instruction,["assert-visible"]),undefined);
+ }
+ for(const instruction of ["Delete Alpha.","Remove Alpha.","Mark Alpha complete.","Uncheck Subscribe.","Press Enter."]){
+  assert.match(mappedActionKindProblem(instruction,["assert-visible","navigate"]),/do not include an interaction/);
+  assert.equal(mappedActionKindProblem(instruction,["click","assert-visible"]),undefined);
+ }
+ for(const instruction of ["Check Subscribe.","Navigate to the application.","Delete the instruction.","Remove the step.","Do not click Delete."]){
+  assert.equal(mappedActionKindProblem(instruction,["assert-visible"]),undefined);
+ }
+ assert.equal(mappedActionKindProblem("Verify Alpha is visible.",[]),undefined);
+});
+test("a mapped verification step cannot establish an omitted delete interaction",()=>{
+ const raw=fixture(),instructions="Add a task called Alpha. Verify Alpha is visible. Delete Alpha.";
+ raw.steps[3].requirementIds=["R2","R3"];
+ const decoded=decodeEmbeddedCoverage(raw,instructions);
+ const definition=parseTestDefinition(decoded.candidate);
+ const review=proposedCoverage(instructions,definition,decoded.proposal,false);
+ const deletion=review.entries.find(e=>e.id==="R3");
+ assert.match(deletion.issue,/do not include an interaction/);
+ assert.equal(deletion.availability,"uncertain");
+ assert.equal(deletion.confirmed,false);
+ assert.deepEqual(deletion.stepIds,["verify"]);
+ assert.deepEqual(definition.steps.map(s=>s.action),raw.steps.map(s=>s.action));
 });
