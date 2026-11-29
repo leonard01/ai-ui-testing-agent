@@ -7,7 +7,7 @@ on:
     inputs:
       profile:
         type: choice
-        options: [baseline, generation, random, smoke, diagnostics, capability, capability-focused, capability-extended, capability-retest, capability-all-focused, external-five, external-followup]
+        options: [baseline, generation, random, smoke, diagnostics, capability, capability-focused, capability-extended, capability-retest, capability-all-focused, external-five, external-followup, external-retest]
         default: generation
       seed:
         type: string
@@ -37,7 +37,8 @@ jobs:
        contains(github.event.head_commit.message, '[run-capability-retest]') ||
        contains(github.event.head_commit.message, '[run-capability-all-focused]') ||
        contains(github.event.head_commit.message, '[run-external-five]') ||
-       contains(github.event.head_commit.message, '[run-external-followup]'))
+       contains(github.event.head_commit.message, '[run-external-followup]') ||
+       contains(github.event.head_commit.message, '[run-external-retest]'))
     runs-on: ubuntu-latest
     environment: live-regression
     timeout-minutes: 45
@@ -95,6 +96,8 @@ jobs:
           if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
             profile="$REQUESTED_PROFILE"
             seed="${REQUESTED_SEED:-42}"
+          elif [[ "$HEAD_MESSAGE" == *"[run-external-retest]"* ]]; then
+            profile=external-retest
           elif [[ "$HEAD_MESSAGE" == *"[run-external-followup]"* ]]; then
             profile=external-followup
           elif [[ "$HEAD_MESSAGE" == *"[run-external-five]"* ]]; then
@@ -126,6 +129,7 @@ jobs:
             capability) args=(--live --generation-only --capability --limit=18);;
             capability-extended) args=(--live --generation-only --capability-extended --limit=22);;
             external-five) args=(--live --generation-only --external-generation --external-benchmark --cases=W01,W02,W03,W04,W07 --limit=5);;
+            external-retest) args=(--live --generation-only --external-generation --external-benchmark --cases=W02,W04,W07 --limit=3);;
             external-followup) args=(--live --generation-only --external-generation --external-benchmark --cases=W02,W04,W07,W05-products,W08-email-placeholder,W09-direct-demo --limit=6);;
             capability-all-focused) args=(--live --generation-only --capability --focused --limit=18);;
             capability-retest) args=(--live --generation-only --capability --focused --cases=C01,C04,C07,C15,C17,C18 --limit=6);;
