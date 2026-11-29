@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtemp,readdir,readFile,writeFile,rm} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {makeControlObservation,recordVerifiedControls,getControlMemoryHints} from "../../dist/control-memory.js";
+import {makeControlObservation,resolvedIntentLocator,recordVerifiedControls,getControlMemoryHints} from "../../dist/control-memory.js";
 import {makeGenerationPrompt} from "../../dist/generation.js";
 const url="https://example.test/form?case=private-route";
 const action={kind:"fill",target:{by:"label",value:"Full name"},value:"PRIVATE_VALUE"};
@@ -67,4 +67,14 @@ test("control hints are bounded untrusted advisory data, not prerequisite sugges
  assert.ok(withMemory.prompt.includes(hint));
  assert.match(withMemory.prompt,/Current evidence wins/);
  assert.ok(!withMemory.prompt.includes("HISTORICAL WEBSITE PREREQUISITE SUGGESTIONS"));
+});
+
+test("live-resolved intent can teach only an exact supported role/name, never a guessed or changed role",()=>{
+ const action={kind:"click",target:{by:"intent",value:"Save preferences"}};
+ const evidence={method:"live-dom",intent:"Save preferences",name:"Save preferences",role:"button"};
+ assert.deepEqual(resolvedIntentLocator(action,evidence),{by:"role",role:"button",name:"Save preferences"});
+ for(const patch of [{method:"historical"},{intent:"Save"},{name:"Save"},{role:"link"},{role:""}])
+  assert.equal(resolvedIntentLocator(action,{...evidence,...patch}),null);
+ assert.equal(resolvedIntentLocator({...action,target:{...action.target,role:"checkbox"}},evidence),null);
+ assert.equal(resolvedIntentLocator({...action,target:{...action.target,value:"Private secret@example.com"}},{...evidence,intent:"Private secret@example.com",name:"Private secret@example.com"}),null);
 });
