@@ -8,6 +8,10 @@ import {join} from "node:path";
 import {createReviewServer} from "../src/review-server.js";
 import {getControlMemoryHints} from "../src/control-memory.js";
 
+// The application runner owns tracing in its browser contexts, as in
+// runner.spec.ts. Avoid Playwright Test starting that trace a second time.
+test.use({trace:"off"});
+
 async function listen(server: Server){
  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
  return "http://127.0.0.1:"+(server.address() as AddressInfo).port;
