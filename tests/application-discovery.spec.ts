@@ -197,6 +197,15 @@ test("guided discovery observes manually authenticated pages and distinct same-U
   await guided!.getByRole("button",{name:"Open panel"}).click();
   await capture.click();
   await expect(page.locator("#guided-discovery-status")).toContainText("2/20 captures");
+  const name=page.getByLabel("Clicked button or link name");
+  const attest=page.getByRole("button",{name:"Confirm single-click relationship"});
+  await name.fill("Wrong control");
+  await attest.click();
+  await expect(page.locator("#guided-attest-status")).toContainText("must match one visible");
+  await name.fill("Open panel");
+  await attest.click();
+  await expect(page.locator("#guided-discovery-status")).toContainText("tester-attested");
+  await expect(attest).toBeHidden();
   await guided!.getByRole("link",{name:"Account"}).click();
   await expect(guided!).toHaveURL(url+"/account");
   await capture.click();
@@ -225,6 +234,9 @@ test("guided discovery observes manually authenticated pages and distinct same-U
   expect(sequence.captures.map((r:any)=>r.capture)).toEqual([1,2,3]);
   expect(sequence.relationships.map((r:any)=>r.kind)).toEqual(["same-url-structural-change","different-url-observed"]);
   expect(sequence.relationships.every((r:any)=>r.evidence==="consecutive-human-captures")).toBe(true);
+  expect(sequence.relationships[0].interaction).toMatchObject({kind:"click",controlKind:"button",provenance:"tester-attested"});
+  expect(sequence.relationships[1].interaction).toBeUndefined();
+  expect(rawSequence).not.toContain("Open panel");
   for(const reference of sequence.captures)expect(reports.some(r=>r.pageFingerprint===reference.pageFingerprint&&r.stateFingerprint===reference.stateFingerprint)).toBe(true);
   await expect(page.locator("#guided-discovery-status")).toContainText("Observed state relationships: 2.");
   expect(providerCalls).toBe(0);
