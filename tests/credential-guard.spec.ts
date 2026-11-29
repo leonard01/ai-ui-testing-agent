@@ -106,7 +106,9 @@ test("incremental regeneration scrubs only new credentials, preserving approved 
     approvedStepIds: original.steps.map(step => step.id),
     model: "mock",
   }, async () => JSON.stringify({
-    steps: [{ id: "ai-password", description: "Enter password", action: {
+    schemaVersion: 1, id: "password-replacement", title: "Replace password", version: 1,
+    steps: [{ id: "envelope", description: "Inspect application", action: { kind: "navigate", url: site + "/" } },
+    { id: "ai-password", description: "Enter password", action: {
       kind: "fill", target: { by: "label", value: "Password" },
       value: "AI_INVENTED_SECRET",
     } }],
@@ -120,6 +122,10 @@ test("incremental regeneration scrubs only new credentials, preserving approved 
   expect(proposal.preservedApprovedStepIds).toContain("username");
   expect(proposal.preservedApprovedStepIds).not.toContain("password");
   expect(proposal.warnings.join(" ")).toContain("review placeholders");
+  expect(unresolvedCredentialSteps(proposal.definition)).toEqual([3]);
+  expect(() => assertCredentialsReviewed(proposal.definition)).toThrow(/step\(s\) 3/);
+  expect(proposal.definition.steps).toHaveLength(original.steps.length);
+  expect(proposal.replacement).toHaveLength(1);
   expect(original.steps[2].action).toMatchObject({
     kind: "fill", value: "previously-confirmed-password",
   });
