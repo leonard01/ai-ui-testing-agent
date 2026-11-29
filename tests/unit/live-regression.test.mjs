@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {classifyLocal,safeLocalPlan,shouldStopProvider,redact} from "../../scripts/live-regression.mjs";
+import {classifyLocal,safeLocalPlan,shouldStopProvider,redact,localControlCases,classifyControl} from "../../scripts/live-regression.mjs";
 const action=(kind,extra={})=>({action:{kind,...extra}});
 const visible=value=>action("assert-visible",{target:{by:"text",value}});
 const status=expected=>action("assert-text",{expected});
@@ -39,4 +39,21 @@ test("configured API key excluded from JSON evidence",()=>{
  const old=process.env.GROQ_API_KEY;
  try{process.env.GROQ_API_KEY="dummy-test-key";assert.ok(!redact({nested:["dummy-test-key"]}).includes("dummy-test-key"));}
  finally{if(old===undefined)delete process.env.GROQ_API_KEY;else process.env.GROQ_API_KEY=old;}
+});
+
+test("negative controls distinguish expected failures from wrong-action failures",()=>{
+ const cases=localControlCases("http://127.0.0.1:3000/");
+ assert.equal(cases.length,9);
+ const c=cases.find(x=>x.id==="F02-wrong-name");
+ const report={status:"execution-error",steps:[{status:"passed"},{status:"passed"},{status:"execution-error"},{status:"skipped"}]};
+ assert.equal(classifyControl(c,report,[state([])]).outcome,"CONTROL-PASS");
+ assert.equal(classifyControl(c,report,[state([]),state(["Alpha"]),state([])]).outcome,"CONTROL-FAIL");
+ assert.equal(classifyControl(c,{...report,steps:report.steps.map(()=>({status:"passed"}))},[state([])]).outcome,"CONTROL-FAIL");
+ assert.equal(classifyControl(c,report,[]).outcome,"IE");
+});
+test("positive controls require observed state and all steps passed",()=>{
+ const c=localControlCases("http://127.0.0.1:3000/")[0];
+ const report={status:"passed",steps:c.definition.steps.map(()=>({status:"passed"}))};
+ assert.equal(classifyControl(c,report,[state([]),state(["Alpha"])]).outcome,"CONTROL-PASS");
+ assert.equal(classifyControl(c,report,[state([])]).outcome,"CONTROL-FAIL");
 });
