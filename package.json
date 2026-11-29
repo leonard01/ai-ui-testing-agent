@@ -24,7 +24,8 @@
     "test:tokens": "node scripts/run-token-benchmarks.mjs",
     "test:low-spec": "node scripts/run-regression.mjs --profile=low-spec",
     "test:parallel": "node scripts/run-regression.mjs --profile=standard",
-    "test:performance": "node scripts/run-regression.mjs --profile=performance"
+    "test:performance": "node scripts/run-regression.mjs --profile=performance",
+    "test:live": "node scripts/live-regression.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
