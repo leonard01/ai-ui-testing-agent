@@ -570,7 +570,7 @@ test("approved locator repair requires explicit memory retention after rerun and
   expect(await hints()).toEqual([]);
   await expect(readdir(join(root,"execution-transition-memory"))).rejects.toMatchObject({code:"ENOENT"});
   expect(passed.learningCandidates).toEqual(expect.arrayContaining([
-    {stepId:"click",control:true,transition:true,retained:false}
+    expect.objectContaining({stepId:"click",control:true,transition:true,retained:false,status:"new"})
   ]));
   await post("/api/learning/approve",{runId:passed.id,stepIds:["click","verify"]},200);
   const transitionFolder=join(root,"execution-transition-memory");

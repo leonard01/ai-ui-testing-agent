@@ -89,6 +89,12 @@ test("approved browser execution learns unique controls and generation honors me
   expect(prompts.at(-1)).toContain("HISTORICAL CONTROL LOCATORS");
   expect(prompts.at(-1)).toContain(JSON.stringify({operation:"click",target:save.action.target,successfulRuns:1}));
   expect(warm.needsReview).toBe(true);
+  const repeat=await run("Repeat learned test",definition.steps,"passed");
+  expect(repeat.candidates).toEqual(expect.arrayContaining([
+   expect.objectContaining({stepId:"save",status:"known"}),
+   expect.objectContaining({stepId:"verify",status:"known"})
+  ]));
+  await post("/api/learning/approve",{runId:repeat.id,stepIds:["save","verify"]});
   // Generation is not evidence: the count must remain unchanged.
   expect((await getControlMemoryHints(workspace,siteURL,"Click Save record.")).map(x=>JSON.parse(x))[0].successfulRuns).toBe(1);
  }finally{

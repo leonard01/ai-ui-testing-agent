@@ -781,6 +781,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <div id="run-metrics" class="result-metrics" aria-label="Execution totals"></div>
         <div id="run-progress-bar" class="execution-progress" aria-hidden="true"></div>
         <div id="result-actions" class="result-actions"></div>
+        <div id="run-learning" class="review-advisories" hidden></div>
         <div id="run-diagnosis" class="note"></div>
         <div id="run-coverage-warnings" class="review-advisories" hidden></div>
         <div id="run-artifacts" class="artifact-links"></div>
@@ -2857,12 +2858,74 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     function setResultKind(kind) {
       $("results-panel").dataset.resultKind = kind;
     }
+    let renderedLearningRun=null;
+    let learningRequestInProgress=false;
+    function learningLabel(status){
+      return ({known:"Already learned",new:"New knowledge",stale:"Needs revalidation",conflict:"Conflicting evidence",unavailable:"Memory unavailable"})[status] || "Not eligible";
+    }
+    function renderLearning(result,fromSuite){
+      renderedLearningRun=result.id;
+      const panel=$("run-learning");
+      panel.replaceChildren();
+      const entries=Array.isArray(result.learningCandidates)?result.learningCandidates:[];
+      panel.hidden=!entries.length;
+      if(!entries.length)return;
+      panel.append(make("h3","Application memory"),make("p","Review passed interactions before retaining knowledge. A passed action does not prove the intended outcome; failed or skipped steps cannot be learned.","muted"));
+      const feedback=make("p","","muted");
+      feedback.setAttribute("role","status");
+      const selected=new Set();
+      const controls=[];
+      const selectable=entries.filter(c=>c.status==="new"||c.status==="stale");
+      const selectedButton=make("button","Learn selected steps","secondary");
+      selectedButton.type="button";selectedButton.disabled=true;
+      const allButton=make("button","Learn all eligible steps","secondary");
+      allButton.type="button";allButton.disabled=!selectable.length;
+      const refresh=()=>{selectedButton.disabled=learningRequestInProgress||!selected.size;allButton.disabled=learningRequestInProgress||!selectable.length;for(const input of controls)input.disabled=learningRequestInProgress;};
+      async function approve(ids){
+        if(!ids.length||learningRequestInProgress||renderedLearningRun!==result.id)return;
+        learningRequestInProgress=true;refresh();
+        feedback.textContent="Retaining approved evidence...";
+        try{
+          await requestJSON("/api/learning/approve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({runId:result.id,stepIds:ids})});
+          const updated=await requestJSON("/api/runs/"+encodeURIComponent(result.id));
+          if(renderedLearningRun===result.id){
+            renderResult(updated,fromSuite);
+            const status=$("run-learning").querySelector('[role="status"]');
+            if(status)status.textContent="Selected evidence reviewed and retained.";
+          }
+        }catch(error){feedback.textContent=error.message;}
+        finally{learningRequestInProgress=false;refresh();}
+      }
+      for(const entry of entries){
+        const step=result.report.steps.find(s=>s.id===entry.stepId);
+        if(!step)continue;
+        const row=make("div",null,"result-actions");
+        const label=make("label");
+        if(selectable.includes(entry)){
+          const check=make("input");check.type="checkbox";controls.push(check);
+          check.addEventListener("change",()=>{if(check.checked)selected.add(entry.stepId);else selected.delete(entry.stepId);refresh();});
+          label.append(check);
+        }
+        label.append(make("strong",step.description+" — "+learningLabel(entry.status)));
+        row.append(label);
+        const details=[entry.controlStatus?"Control: "+learningLabel(entry.controlStatus):"",entry.transitionStatus?"Transition: "+learningLabel(entry.transitionStatus):""].filter(Boolean).join(" · ");
+        if(details)row.append(make("span",details,"muted"));
+        if(selectable.includes(entry)){
+          const button=make("button","Learn","secondary");button.type="button";button.addEventListener("click",()=>void approve([entry.stepId]));row.append(button);
+        }
+        panel.append(row);
+      }
+      selectedButton.addEventListener("click",()=>void approve([...selected]));
+      allButton.addEventListener("click",()=>void approve(selectable.map(c=>c.stepId)));
+      const actions=make("div",null,"result-actions");actions.append(selectedButton,allButton);panel.append(actions,feedback);
+    }
     function renderResult(result, fromSuite = false) {
       const report = result.report;
       if (!report) return;
       resultContext = {name:report.title, url:result.baseURL};
       setResultKind(fromSuite ? "suite-detail" : "single");
       $("run-results").hidden = false;
+      renderLearning(result,fromSuite);
       hasResults = true;
       showWorkspace("results");
       const passed = report.steps.filter((s) => s.status === "passed").length;
@@ -2962,6 +3025,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         const heading = make("div");
         heading.append(make("strong", "Step " + (index + 1) + " · " + step.description));
         heading.append(make("span", step.status, "verdict " + step.status));
+        const learning=(result.learningCandidates||[]).find(c=>c.stepId===step.id);
+        if(learning)heading.append(make("span",learningLabel(learning.status),"pill"));
+
         if (step.domWideAssertion) {
           const scopeBadge = make("span", "DOM-wide", "pill warn");
           scopeBadge.title = domWideExplanation;

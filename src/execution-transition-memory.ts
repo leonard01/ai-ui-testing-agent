@@ -4,6 +4,7 @@ import {join} from "node:path";
 import {z} from "zod";
 import type {ApplicationDiscovery} from "./application-discovery.js";
 import type {RunReport} from "./domain.js";
+import type {LearningStatus} from "./control-memory.js";
 import {websiteOrigin} from "./site-storage.js";
 
 const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -34,6 +35,23 @@ export function makeExecutionTransition(before:ApplicationDiscovery,after:Applic
  return parsed.success?parsed.data:null;
 }
 const key=(t:ExecutionTransition)=>JSON.stringify([t.before.page,t.before.state,t.control,t.after.page,t.after.state]);
+/** Classify only against the same exact before-state and trigger.
+ * Alternative destinations may be legitimate, but require review. */
+export async function classifyTransitionObservation(workspace:string,siteURL:string,observation:ExecutionTransition):Promise<LearningStatus>{
+ const origin=websiteOrigin(siteURL);
+ try{
+  const raw=await readFile(join(workspace,"execution-transition-memory",hash(origin)+".json"),"utf8");
+  if(raw.length>2_000_000)return "unavailable";
+  const parsed=storeSchema.safeParse(JSON.parse(raw));
+  if(!parsed.success||parsed.data.siteOrigin!==origin)return "unavailable";
+  const matching=parsed.data.transitions.filter(t=>t.before.page===observation.before.page&&t.before.state===observation.before.state&&t.control===observation.control);
+  const now=Date.now();
+  const fresh=matching.filter(t=>[t.before.observedAt,t.after.observedAt].every(date=>Date.parse(date)<=now&&now-Date.parse(date)<=30*86400000));
+  if(fresh.some(t=>key(t)!==key(observation)))return "conflict";
+  if(fresh.some(t=>key(t)===key(observation)))return "known";
+  return matching.some(t=>key(t)===key(observation))?"stale":"new";
+ }catch(error){return (error as NodeJS.ErrnoException).code==="ENOENT"?"new":"unavailable";}
+}
 /** Only publish after the entire approved run passes. Keep evidence separate
  * from human-attested discovery.
  */

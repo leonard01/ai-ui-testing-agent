@@ -18,8 +18,8 @@ import { parseTestDefinition } from "./schema.js";
 import { requiresExactText } from "./assertion-repair-policy.js";
 import { assertCredentialsReviewed, unresolvedCredentialSteps } from "./credential-guard.js";
 import { getApplicationMemory, getMemorySuggestions } from "./application-memory.js";
-import { getControlMemoryHints, retainApprovedControls, type ControlObservation } from "./control-memory.js";
-import { retainApprovedTransitions, type ExecutionTransition } from "./execution-transition-memory.js";
+import { getControlMemoryHints, retainApprovedControls, classifyControlObservation, type ControlObservation } from "./control-memory.js";
+import { retainApprovedTransitions, classifyTransitionObservation, type ExecutionTransition } from "./execution-transition-memory.js";
 import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDraft } from "./draft-storage.js";
 import { ensureAllowedNavigation } from "./inspect.js";
 import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages } from "./application-discovery.js";
@@ -247,12 +247,19 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     });
     while(candidates.length>MAX_ELEMENT_EVIDENCE_RUNS){const old=candidates.shift();if(old)delete old.learning;}
   }
-  function learningSummary(job:RunJob){
+  async function learningSummary(job:RunJob){
     pruneLearning();
-    const pending=job.learning;
-    if(job.state!=="finished"||!pending||!job.report)return [];
-    return job.report.steps.filter(step=>step.status==="passed"&&(pending.controls.has(step.id)||pending.transitions.has(step.id)||pending.approved.has(step.id))).map(step=>({
-      stepId:step.id,control:pending.controls.has(step.id),transition:pending.transitions.has(step.id),retained:pending.approved.has(step.id)
+    const pending=job.learning,url=job.baseURL;
+    if(job.state!=="finished"||!pending||!job.report||!url)return [];
+    return Promise.all(job.report.steps.filter(step=>step.status==="passed"&&(pending.controls.has(step.id)||pending.transitions.has(step.id)||pending.approved.has(step.id))).map(async step=>{
+      const control=pending.controls.get(step.id),transition=pending.transitions.get(step.id);
+      const controlStatus=control?await classifyControlObservation(savedDir,url,control):null;
+      const transitionStatus=transition?await classifyTransitionObservation(savedDir,url,transition):null;
+      const retained=pending.approved.has(step.id);
+      const statuses=[controlStatus,transitionStatus].filter(s=>s!==null);
+      const status=retained?"known":statuses.includes("unavailable")?"unavailable":statuses.includes("conflict")?"conflict":
+        statuses.every(s=>s==="known")?"known":statuses.includes("stale")?"stale":"new";
+      return {stepId:step.id,control:!!control,transition:!!transition,retained,controlStatus,transitionStatus,status};
     }));
   }
   const guidedDiscovery=createGuidedDiscovery(savedDir,suppliedBrowser);
@@ -634,11 +641,11 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     });
   }
 
-  function snapshot(job: RunJob) {
+  async function snapshot(job: RunJob) {
     return {
       id: job.id, fileId: job.fileId, state: job.state, startedAt: job.startedAt, baseURL: job.baseURL,
       report: job.report, error: job.error,
-      learningCandidates: learningSummary(job),
+      learningCandidates: await learningSummary(job),
       diagnosis: job.report ? diagnoseRun(job.report) : undefined,
       artifacts: job.report ? {
         report: "/api/runs/" + job.id + "/report.json",
@@ -815,7 +822,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         const job = jobs.get(id)!;
         const artifact = resultPath[2];
         if (!artifact) {
-          json(res, 200, snapshot(job));
+          json(res, 200, await snapshot(job));
           return;
         }
         if (!job.report || job.state !== "finished" ||
@@ -867,26 +874,34 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         if(activeLearning){json(res,409,{error:"Another learning approval is in progress"});return;}
         const job=jobs.get(input.runId);
-        const candidates=job?learningSummary(job):[];
-        const pending=job?.learning;
-        if(!job?.baseURL||!pending||job.state!=="finished"){
-          json(res,404,{error:"Learning evidence is no longer available; rerun the test"});return;
-        }
-        const ids=[...new Set(input.stepIds as string[])];
-        if(ids.some(id=>!candidates.some(candidate=>candidate.stepId===id))){
-          json(res,400,{error:"Only passed steps with captured evidence can be learned"});return;
-        }
         activeLearning=true;
         try{
+          const candidates=job?await learningSummary(job):[];
+          const pending=job?.learning;
+          if(!job?.baseURL||!pending||job.state!=="finished"){
+            json(res,404,{error:"Learning evidence is no longer available; rerun the test"});return;
+          }
+          const ids=[...new Set(input.stepIds as string[])];
+          if(ids.some(id=>!candidates.some(candidate=>candidate.stepId===id))){
+            json(res,400,{error:"Only passed steps with captured evidence can be learned"});return;
+          }
+          if(candidates.some(c=>ids.includes(c.stepId)&&(c.status==="conflict"||c.status==="unavailable"))){
+            json(res,409,{error:"Conflicting or unavailable evidence cannot be retained; review memory first"});return;
+          }
           for(const id of ids){
             if(pending.approved.has(id))continue;
             const control=pending.controls.get(id),transition=pending.transitions.get(id);
+            const controlStatus=control?await classifyControlObservation(savedDir,job.baseURL,control):null;
+            const transitionStatus=transition?await classifyTransitionObservation(savedDir,job.baseURL,transition):null;
+            if([controlStatus,transitionStatus].some(s=>s==="conflict"||s==="unavailable")){
+              json(res,409,{error:"Evidence changed during approval; refresh results. Earlier selections may have been retained."});return;
+            }
             if(control){
-              if(!await retainApprovedControls(savedDir,job.baseURL,[control]))throw new Error("Control evidence could not be retained");
+              if(controlStatus!=="known"&&!await retainApprovedControls(savedDir,job.baseURL,[control]))throw new Error("Control evidence could not be retained");
               pending.controls.delete(id);
             }
             if(transition){
-              if(!await retainApprovedTransitions(savedDir,job.baseURL,[transition]))throw new Error("Transition evidence could not be retained");
+              if(transitionStatus!=="known"&&!await retainApprovedTransitions(savedDir,job.baseURL,[transition]))throw new Error("Transition evidence could not be retained");
               pending.transitions.delete(id);
             }
             pending.approved.add(id);
@@ -1904,7 +1919,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           await persistRun(job, "error").catch(() => {});
           job.state = "error";
         }).finally(() => { if (activeRun === id) activeRun = null; });
-        json(res, 202, snapshot(job));
+        json(res, 202, await snapshot(job));
         return;
       }
       if (path === "/api/regenerate-steps") {

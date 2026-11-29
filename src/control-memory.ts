@@ -72,22 +72,33 @@ function validObservation(value: unknown): value is ControlObservation {
     ((r.strategy==="role"&&r.role!==undefined&&roles.includes(r.role))||
      ((r.strategy==="label"||r.strategy==="placeholder")&&r.role===undefined));
 }
-async function records(workspace: string,origin: string): Promise<ControlRecord[]> {
+async function records(workspace: string,origin: string,strict=false): Promise<ControlRecord[]> {
   try{
     const raw=JSON.parse(await readFile(file(workspace,origin),"utf8"));
-    if(raw.schemaVersion!==1||raw.siteOrigin!==origin||!Array.isArray(raw.records)||raw.records.length>128)return [];
+    if(raw.schemaVersion!==1||raw.siteOrigin!==origin||!Array.isArray(raw.records)||raw.records.length>128){if(strict)throw new Error('Invalid control memory');return [];}
     const result: ControlRecord[]=[];
     for(const r of raw.records){
-      if(!validObservation(r))continue;
+      if(!validObservation(r)){if(strict)throw new Error('Invalid control observation');continue;}
       const record=r as ControlRecord;
       if(!Number.isInteger(record.successfulRuns)||record.successfulRuns<1||record.successfulRuns>1000000||
-          typeof record.lastObservedAt!=="string"||!Number.isFinite(Date.parse(record.lastObservedAt)))continue;
+          typeof record.lastObservedAt!=="string"||!Number.isFinite(Date.parse(record.lastObservedAt))){if(strict)throw new Error("Invalid observation metadata");continue;}
       // Reconstruct, never forward unrecognized data from storage.
       result.push({page:record.page,subject:record.subject,operation:record.operation,strategy:record.strategy,
         ...(record.role?{role:record.role}:{}),successfulRuns:record.successfulRuns,lastObservedAt:record.lastObservedAt});
     }
     return result;
-  }catch{return [];}
+  }catch(error){if(strict&&(error as NodeJS.ErrnoException).code!=="ENOENT")throw error;return [];}
+}
+export type LearningStatus="new"|"known"|"stale"|"conflict"|"unavailable";
+export async function classifyControlObservation(workspace:string,siteURL:string,observation:ControlObservation):Promise<LearningStatus>{
+  try{
+    const now=Date.now();
+    const matches=(await records(workspace,websiteOrigin(siteURL),true)).filter(r=>r.page===observation.page&&r.subject===observation.subject&&r.operation===observation.operation);
+    const fresh=matches.filter(r=>Date.parse(r.lastObservedAt)<=now&&now-Date.parse(r.lastObservedAt)<=30*86400000);
+    if(fresh.some(r=>key(r)!==key(observation)))return "conflict";
+    if(fresh.some(r=>key(r)===key(observation)))return "known";
+    return matches.some(r=>key(r)===key(observation))?"stale":"new";
+  }catch{return "unavailable";}
 }
 export async function recordVerifiedControls(workspace: string,siteURL: string,report: RunReport,observations: ControlObservation[]): Promise<number> {
   if(report.status!=="passed"||!report.steps.length||report.steps.some(s=>s.status!=="passed"))return 0;
