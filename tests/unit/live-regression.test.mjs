@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {classifyLocal,safeLocalPlan,shouldStopProvider,redact,localControlCases,classifyControl,failureDetails,responseShape,classifyGeneration} from "../../scripts/live-regression.mjs";
+import {classifyLocal,safeLocalPlan,shouldStopProvider,redact,localControlCases,classifyControl,failureDetails,responseShape,classifyGeneration,classifyExternalGeneration} from "../../scripts/live-regression.mjs";
 const action=(kind,extra={})=>({action:{kind,...extra}});
 const visible=value=>action("assert-visible",{target:{by:"text",value}});
 const status=expected=>action("assert-text",{expected});
@@ -91,4 +91,12 @@ test("generation verdict requires both structural fidelity and the capability id
  assert.equal(classifyGeneration(pass,null,false),"GEN-VALID");
  assert.equal(classifyGeneration(fail,null,false),"GEN-FIDELITY-FAIL");
  assert.equal(classifyGeneration(null,null,false),"GEN-FIDELITY-FAIL");
+});
+
+test("external drafts without a fidelity oracle are unassessed, not failed or passed",()=>{
+ assert.equal(classifyExternalGeneration(null),"GEN-UNASSESSED");
+ assert.equal(classifyExternalGeneration(undefined),"GEN-UNASSESSED");
+ assert.equal(classifyExternalGeneration({passed:true,issues:[]}),"GEN-VALID");
+ assert.equal(classifyExternalGeneration({passed:false,issues:["missing action"]}),"GEN-FIDELITY-FAIL");
+ assert.equal(classifyExternalGeneration({passed:null}),"GEN-UNASSESSED");
 });
