@@ -457,13 +457,24 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <pre id="discovery-summary" hidden style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
           <div style="border-top:1px solid #c8dce9;padding-top:12px;margin-top:12px">
             <strong>Application knowledge · saved evidence</strong>
-            <p class="muted">Review saved structural observations and relationships for this application. Names and paths remain fingerprinted; observations are not verified requirements.</p>
+            <p class="muted">Review saved structural observations and relationships for this application. Names and paths are fingerprinted by default. You can explicitly retain a matching non-sensitive control label; observations are not verified requirements.</p>
             <button type="button" id="read-discovery-knowledge" class="secondary">View saved application knowledge</button>
             <p id="knowledge-status" class="muted" role="status"></p>
             <div id="knowledge-panel" hidden>
               <label for="knowledge-state">Captured state</label>
               <select id="knowledge-state"></select>
               <pre id="knowledge-state-details" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+              <div id="knowledge-name-editor" hidden>
+                <strong>Approve a control name</strong>
+                <p class="muted">Optional: retain an exact, non-sensitive UI label for this captured state. The name will be stored locally in plain text. Never enter passwords, personal data or field values.</p>
+                <label for="knowledge-control">Captured control</label>
+                <select id="knowledge-control"></select>
+                <label for="knowledge-control-name">Exact control name</label>
+                <input id="knowledge-control-name" type="text" maxlength="80" autocomplete="off">
+                <button type="button" id="knowledge-name-save" class="secondary">Approve and save name</button>
+                <button type="button" id="knowledge-name-remove" class="secondary">Remove approved name</button>
+                <p id="knowledge-name-status" class="muted" role="status"></p>
+              </div>
               <strong>Observed relationships</strong>
               <pre id="knowledge-relationships" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
             </div>
@@ -847,6 +858,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     let editorRevision = 0;
     let discoveryRevision = 0;
     let knowledgeView=null;
+    let knowledgeNameBusy=false;
     let guidedSession=null;
     let guidedBusy=false;
     let guidedAttestation=null;
@@ -4230,9 +4242,24 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("knowledge-state").replaceChildren();
       $("knowledge-state-details").textContent="";
       $("knowledge-relationships").textContent="";
+      $("knowledge-name-editor").hidden=true;
+      $("knowledge-control").replaceChildren();
+      $("knowledge-control-name").value="";
+      $("knowledge-name-status").textContent="";
+    }
+    function selectedKnowledgeState(){
+      return knowledgeView?.states.find(v=>v.id===$("knowledge-state").value);
+    }
+    function renderKnowledgeName(){
+      const state=selectedKnowledgeState(),index=Number($("knowledge-control").value);
+      const approved=state?.approvedNames?.find(n=>n.controlIndex===index);
+      $("knowledge-control-name").value=approved?.name||"";
+      $("knowledge-name-save").disabled=knowledgeNameBusy||!state||!$("knowledge-control").value;
+      $("knowledge-name-remove").disabled=knowledgeNameBusy||!approved;
     }
     function renderKnowledgeState(){
       const state=knowledgeView?.states.find(v=>v.id===$("knowledge-state").value);
+      $("knowledge-name-editor").hidden=true;$("knowledge-control").replaceChildren();
       if(!state){$("knowledge-state-details").textContent="No state selected.";return;}
       const lines=[state.source==="guided-dom-observation"?"Guided capture":"Read-only discovery",
         "Status: "+state.status+" · "+state.controls.length+" controls · "+state.scannedNodes+" scanned nodes",
@@ -4240,13 +4267,48 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         "Page fingerprint: "+state.pageFingerprint,
         "State fingerprint: "+(state.stateFingerprint||"Not available (earlier observation)"),
         "",...state.controls.map(c=>"#"+(c.index+1)+" "+c.kind+
+          (state.approvedNames?.find(n=>n.controlIndex===c.index)?.name?" · approved name: "+state.approvedNames.find(n=>n.controlIndex===c.index).name:"")+
           " · "+(c.visible?"visible":"hidden")+(c.disabled?" · disabled":"")+(c.editable?" · editable":"")+
           (c.nameFingerprint?" · name "+c.nameFingerprint.slice(0,12):"")+
           (c.optionCount!==undefined?" · "+c.optionCount+" options":"")+
           (c.link?" · "+c.link.scope+" link":""))];
       $("knowledge-state-details").textContent=lines.join("\n");
+      if(state.stateFingerprint){
+        for(const control of state.controls.filter(c=>c.visible&&c.nameFingerprint)){
+          const option=document.createElement("option");
+          option.value=String(control.index);
+          option.textContent="#"+(control.index+1)+" "+control.kind+
+            (state.approvedNames?.find(n=>n.controlIndex===control.index)?.name?" · "+state.approvedNames.find(n=>n.controlIndex===control.index).name:" · "+control.nameFingerprint.slice(0,12));
+          $("knowledge-control").append(option);
+        }
+      }
+      $("knowledge-name-editor").hidden=!$("knowledge-control").options.length;
+      renderKnowledgeName();
     }
-    $("knowledge-state").addEventListener("change",renderKnowledgeState);
+    $("knowledge-state").addEventListener("change",()=>{$("knowledge-name-status").textContent="";renderKnowledgeState();});
+    $("knowledge-control").addEventListener("change",()=>{$("knowledge-name-status").textContent="";renderKnowledgeName();});
+    async function updateKnowledgeName(remove){
+      const state=selectedKnowledgeState(),view=knowledgeView,baseURL=$("base-url").value.trim();
+      const index=Number($("knowledge-control").value),status=$("knowledge-name-status");
+      if(!state||knowledgeNameBusy||!$("knowledge-control").value)return;
+      const name=remove?null:$("knowledge-control-name").value.trim();
+      if(!remove&&!name){status.textContent="Enter the exact visible control label.";return;}
+      knowledgeNameBusy=true;$("knowledge-name-save").disabled=true;$("knowledge-name-remove").disabled=true;
+      $("knowledge-state").disabled=true;$("knowledge-control").disabled=true;
+      status.textContent=remove?"Removing approved name...":"Checking and saving approved name...";
+      try{
+        const result=await requestJSON("/api/discovery-knowledge/name",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+          baseURL,stateId:state.id,stateFingerprint:state.stateFingerprint,controlIndex:index,name,confirmed:true
+        })});
+        if(view!==knowledgeView||baseURL!==$("base-url").value.trim())return;
+        state.approvedNames=result.approvedNames;
+        renderKnowledgeState();$("knowledge-control").value=String(index);renderKnowledgeName();
+        status.textContent=remove?"Approved name removed.":"Exact matching control name approved and saved locally.";
+      }catch(error){if(view===knowledgeView)status.textContent=error.message||String(error);}
+      finally{knowledgeNameBusy=false;$("knowledge-state").disabled=false;$("knowledge-control").disabled=false;renderKnowledgeName();}
+    }
+    $("knowledge-name-save").addEventListener("click",()=>updateKnowledgeName(false));
+    $("knowledge-name-remove").addEventListener("click",()=>updateKnowledgeName(true));
     $("read-discovery-knowledge").addEventListener("click",async()=>{
       const button=$("read-discovery-knowledge"),status=$("knowledge-status"),baseURL=$("base-url").value.trim();
       clearKnowledgeView();
@@ -4263,6 +4325,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           result.relationships.filter(r=>r.interaction).length+" tester-attested clicks."+
           (result.invalid?" "+result.invalid+" invalid files skipped.":"")+
           (result.unavailableRelationships?" "+result.unavailableRelationships+" relationships unavailable.":"")+
+          (result.unavailableNames?" "+result.unavailableNames+" approved names unavailable for the current captures.":"")+
           (result.truncated?" Limited view: up to "+result.limitPerFileType+" files of each type.":"");
         const aliases=new Map();
         result.states.forEach((v,i)=>{
