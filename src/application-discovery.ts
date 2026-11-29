@@ -1,0 +1,172 @@
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { chromium, type Browser } from "playwright";
+import { ensureAllowedNavigation } from "./inspect.js";
+import { browserRequestDecision } from "./browser-request-policy.js";
+
+export const discoveryLimits = { nodes: 2000, controls: 200, navigationMs: 10000 } as const;
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+
+export interface DiscoveredControl {
+  /** Position in this observation, NOT a stable locator or cross-state identity. */
+  index: number;
+  tag: string;
+  kind: string;
+  inputType?: string;
+  visible: boolean;
+  disabled: boolean;
+  editable: boolean;
+  container?: string;
+  /** Local observation fingerprint; names and option values are never persisted. */
+  nameFingerprint?: string;
+  optionCount?: number;
+  link?: { scope: "same-origin" | "external" | "unsupported"; destinationFingerprint?: string };
+}
+export interface ApplicationDiscovery {
+  schemaVersion: 1;
+  source: "read-only-dom-observation";
+  siteOrigin: string;
+  pageFingerprint: string;
+  observedAt: string;
+  status: "observed" | "partial" | "blocked" | "unavailable";
+  documentStatus: number | null;
+  controls: DiscoveredControl[];
+  scannedNodes: number;
+  frameCount: number;
+  openShadowRootCount: number;
+  blockedRequests: number;
+  pageErrors: number;
+  limitations: string[];
+}
+
+/**
+ * Explicitly requested single-page inventory. Does not call a model, execute
+ * a test, follow links, fill fields, submit forms or replay existing scripts.
+ * GET/HEAD are not a guarantee of side-effect-free application behavior.
+ * Like the existing browser policy, this is not a network sandbox.
+ */
+export async function discoverApplication(baseURL: string, suppliedBrowser?: Browser): Promise<ApplicationDiscovery> {
+  const entry = ensureAllowedNavigation(baseURL, new URL(baseURL));
+  const report: ApplicationDiscovery = {
+    schemaVersion:1,source:"read-only-dom-observation",siteOrigin:entry.origin,
+    pageFingerprint:hash(entry.href),observedAt:new Date().toISOString(),
+    status:"unavailable",documentStatus:null,controls:[],scannedNodes:0,
+    frameCount:0,openShadowRootCount:0,blockedRequests:0,pageErrors:0,
+    limitations:["Single initial page/state only; links are inventoried, not followed.",
+      "Names and destinations are fingerprints; no raw field values, page text or DOM are retained.",
+      "Control kinds are DOM-derived candidates, not verified accessible roles or executable locators."],
+  };
+  const browser = suppliedBrowser ?? await chromium.launch();
+  try {
+    const context = await browser.newContext({serviceWorkers:"block",acceptDownloads:false});
+    try {
+      await context.route("**/*", route=>{
+        const request=route.request();
+        if(!["GET","HEAD"].includes(request.method().toUpperCase()) ||
+            browserRequestDecision(request,entry.origin)==="blocked"){
+          report.blockedRequests++;
+          return route.abort("blockedbyclient");
+        }
+        return route.fallback();
+      });
+      // Do not allow a page to send application commands via WebSockets.
+      await context.routeWebSocket("**/*",socket=>{report.blockedRequests++;socket.close();});
+      const page=await context.newPage();
+      page.on("pageerror",()=>{report.pageErrors++;});
+      const response=await page.goto(entry.href,{waitUntil:"domcontentloaded",timeout:discoveryLimits.navigationMs});
+      report.documentStatus=response?.status()??null;
+      if(new URL(page.url()).origin!==entry.origin){
+        report.status="blocked";report.limitations.push("Navigation left the approved origin.");return report;
+      }
+      if(report.documentStatus!==null&&report.documentStatus>=400){
+        report.status="blocked";report.limitations.push("The document returned an HTTP error; no controls were learned.");return report;
+      }
+      report.pageFingerprint=hash(page.url());
+      const snapshot=await page.evaluate(({nodes,controls})=>{
+        const knownRoles=new Set(["button","link","checkbox","radio","combobox","listbox","option","textbox","searchbox","slider","spinbutton","switch","tab","tabpanel","menu","menuitem","tree","treeitem","grid","gridcell","row","list","listitem","article","group","dialog","alertdialog","status","alert","tooltip","heading","progressbar","navigation","region","img","table"]);
+        const selector="button,input:not([type=hidden]),select,textarea,a[href],area[href],summary,details,[role],[contenteditable]:not([contenteditable=false]),[tabindex],h1,h2,h3,h4,h5,h6,output,progress,meter";
+        const types=new Set(["button","checkbox","color","date","datetime-local","email","file","image","month","number","password","radio","range","reset","search","submit","tel","text","time","url","week"]);
+        const clip=(s:string|null|undefined)=> (s??"").trim().replace(/\s+/g," ").slice(0,180);
+        const label=(el:HTMLElement)=>{
+          const referenced=(el.getAttribute("aria-labelledby")??"").split(/\s+/).slice(0,8).map(id=>document.getElementById(id)?.textContent??"").join(" ");
+          const associated=Array.from((el as HTMLInputElement).labels??[]).slice(0,4).map(l=>{
+            const copy=l.cloneNode(true) as HTMLElement;
+            copy.querySelectorAll("input,select,textarea,button,output").forEach(n=>n.remove());
+            return copy.textContent??"";
+          }).join(" ");
+          return clip(referenced||el.getAttribute("aria-label")||associated||el.getAttribute("placeholder")||
+            (el.matches("button,a[href],summary,h1,h2,h3,h4,h5,h6")?el.textContent:""));
+        };
+        const out:Array<{tag:string;kind:string;inputType?:string;visible:boolean;disabled:boolean;editable:boolean;container?:string;name:string;optionCount?:number;href?:string}>=[];
+        let count=0,frames=0,shadows=0,overflow=false;
+        const walker=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_ELEMENT);
+        let node:Node|null=walker.currentNode;
+        while(node&&count<nodes){
+          count++;
+          if(node instanceof HTMLElement){
+            if(node.matches("iframe,frame"))frames++;
+            if(node.shadowRoot)shadows++;
+            if(node.matches(selector)){
+              if(out.length>=controls){overflow=true;node=walker.nextNode();continue;}
+              const tag=node.tagName.toLowerCase();
+              const rawRole=(node.getAttribute("role")??"").split(/\s+/)[0];
+              const type=node instanceof HTMLInputElement&&types.has(node.type)?node.type:undefined;
+              const kind=knownRoles.has(rawRole)?rawRole:tag==="input"?
+                (type==="checkbox"||type==="radio"?type:type==="range"?"slider":type==="number"?"spinbutton":
+                type&&["button","submit","reset","image"].includes(type)?"button":"input"):
+                tag==="a"||tag==="area"?"link":tag==="select"?"select":/^h[1-6]$/.test(tag)?"heading":
+                node.isContentEditable?"editable":rawRole?"other-role":tag;
+              const scope=node.parentElement?.closest("form,fieldset,li,article,tr,section,nav,dialog,[role=group],[role=row],[role=listitem]");
+              const style=getComputedStyle(node);
+              out.push({tag,kind,...(type?{inputType:type}:{}),
+                visible:node.getClientRects().length>0&&!["hidden","collapse"].includes(style.visibility),
+                disabled:node.matches(":disabled,[aria-disabled=true]"),
+                editable:node.isContentEditable||node.matches("textarea:not([readonly]):not(:disabled),input:not([readonly]):not(:disabled):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]):not([type=file]):not([type=range]):not([type=color])"),
+                ...(scope?{container:scope.tagName.toLowerCase()}:{}),
+                name:label(node),
+                ...(node instanceof HTMLSelectElement?{optionCount:node.options.length}:{}),
+                ...(node instanceof HTMLAnchorElement||node instanceof HTMLAreaElement?{href:node.href}:{})});
+            }
+          }
+          node=walker.nextNode();
+        }
+        return {controls:out,count,frames,shadows,truncated:!!node||overflow};
+      },{nodes:discoveryLimits.nodes,controls:discoveryLimits.controls});
+      report.scannedNodes=snapshot.count;report.frameCount=snapshot.frames;report.openShadowRootCount=snapshot.shadows;
+      report.controls=snapshot.controls.map(({name,href,...control},index)=>{
+        let link:DiscoveredControl["link"];
+        if(href){
+          try{
+            const url=new URL(href);
+            link=!["http:","https:"].includes(url.protocol)||url.username||url.password?{scope:"unsupported"}:
+              url.origin===entry.origin?{scope:"same-origin",destinationFingerprint:hash(url.href)}:{scope:"external"};
+          }catch{link={scope:"unsupported"};}
+        }
+        return {index,...control,...(name?{nameFingerprint:hash(entry.origin+"\0"+name)}:{}),...(link?{link}:{})};
+      });
+      if(snapshot.truncated)report.limitations.push("Inventory limit reached; additional elements may exist.");
+      if(snapshot.frames)report.limitations.push("Child frames are not traversed.");
+      if(snapshot.shadows)report.limitations.push("Open shadow roots are detected but not traversed; closed roots are not observable.");
+      if(report.blockedRequests)report.limitations.push("Some browser requests were blocked by the discovery policy.");
+      if(report.pageErrors)report.limitations.push("Page JavaScript errors were observed.");
+      report.status=snapshot.truncated||snapshot.frames||snapshot.shadows||report.blockedRequests||report.pageErrors?"partial":"observed";
+      return report;
+    } catch {
+      report.limitations.push("Navigation or DOM inspection did not complete; no controls were learned.");
+      report.controls=[];report.status="unavailable";return report;
+    } finally {await context.close();}
+  } finally {if(!suppliedBrowser)await browser.close();}
+}
+
+/** Latest observation per exact page; no merge into generation memory yet. */
+export async function saveApplicationDiscovery(workspace:string,report:ApplicationDiscovery):Promise<string>{
+  if(!["observed","partial"].includes(report.status))throw new Error("Only completed DOM observations can be saved");
+  if(!/^[a-f0-9]{64}$/.test(report.pageFingerprint)||new URL(report.siteOrigin).origin!==report.siteOrigin)throw new Error("Invalid discovery scope");
+  const folder=join(workspace,"application-discovery",hash(report.siteOrigin));
+  await mkdir(folder,{recursive:true});
+  const path=join(folder,report.pageFingerprint+".json"),temporary=path+"."+randomUUID()+".tmp";
+  try{await writeFile(temporary,JSON.stringify(report,null,2)+"\n",{mode:0o600});await rename(temporary,path);}
+  finally{await unlink(temporary).catch(()=>{});}
+  return path;
+}
