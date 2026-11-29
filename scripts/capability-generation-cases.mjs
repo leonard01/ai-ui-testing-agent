@@ -73,7 +73,7 @@ const identityRules={
  C15:[["assert-text","Order confirmed successfully",[]]],
  C16:[["assert-count","Duplicate action",["button"]]],
  C17:[["click","Open details page",["link"]],["assert-visible","Details ready",[]]],
- C18:[["fill","Task name",["textbox"]],["click","Add task",["button"]],["complete","Complete Review report",["checkbox"]],["click","Delete task",["button"]]]
+ C18:[["fill","Task name",["textbox"],"Review report"],["click","Add task",["button"]],["complete","Complete Review report",["checkbox"]],["assert-text",null,[],"1 task, 1 completed"],["click","Delete task",["button"],undefined,{role:"listitem",text:"Review report"}],["assert-text",null,[],"0 tasks, 0 completed"]]
 };
 export function auditCapabilityIdentity(id,definition){
  const rules=identityRules[id];
@@ -81,21 +81,24 @@ export function auditCapabilityIdentity(id,definition){
  const actions=definition.steps.map(s=>s.action);
  const issues=[],matched=[];
  let cursor=0;
- for(const [kind,name,roles,value] of rules){
+ for(const [kind,name,roles,value,within] of rules){
   const acceptableKinds=kind==="radio"||kind==="complete"?["click","check"]:[kind];
   const index=actions.findIndex((action,i)=>{
    if(i<cursor||!acceptableKinds.includes(action.kind))return false;
    const target=action.target;
    if(!target)return false;
+   // C18 binds workflow assertions to their actual place in the sequence.
+   if(name===null)return action.expected===value&&(action.match??"exact")==="exact";
    if(target.role&&roles.length&&!roles.includes(target.role))return false;
    // Role/name, visible text, labels and intent are possible candidate
    // descriptions. A separate execution oracle verifies actual resolution.
    if(!["role","label","placeholder","text","intent"].includes(target.by))return false;
    if((target.by==="role"?target.name:target.value)!==name)return false;
    if(value!==undefined&&action.value!==value)return false;
+   if(within&&(target.within?.role!==within.role||target.within?.text!==within.text))return false;
    return true;
   });
-  if(index<0)issues.push({kind,name,roles,...(value===undefined?{}:{value})});
+  if(index<0)issues.push({kind,name,roles,...(value===undefined?{}:name===null?{expected:value}:{value}),...(within?{within}:{})});
   else{matched.push({kind,name,step:index+1,strategy:actions[index].target.by});cursor=index+1;}
  }
  return {passed:issues.length===0,issues,matched,scope:"Named-target and option-value diagnostics only; exact DOM resolution, scope, extra actions and runtime effects are not established"};
