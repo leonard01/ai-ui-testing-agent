@@ -18,7 +18,7 @@ function subjects(state:State,requirements:string,now:number){
   const control=matches.length===1&&matches[0].index===n.controlIndex?matches[0]:undefined;
   if(!control||!kinds.has(control.kind))return [];
   const locations=positions(requirements,n.name);
-  return locations.length?[{name:n.name,index:n.controlIndex,kind:control.kind,locations}]:[];
+  return locations.length?[{name:n.name,index:n.controlIndex,kind:control.kind,fingerprint:n.nameFingerprint,locations}]:[];
  });
 }
 
@@ -40,10 +40,16 @@ export async function getDiscoveryGenerationHints(workspace:string,siteURL:strin
  // A known later-only state is not an entry observation, even at the same URL.
  const entryCandidate=(s:State)=>s.entryPage&&(!subsequent.has(s.id)||initial.has(s.id));
  const bySubject=new Map(states.map(s=>[s.id,subjects(s,source,now)]));
- const candidates:Array<{key:string;kind:string;hint:string;order:number}>=[];
+ const candidates:Array<{key:string;context:string;fingerprint:string;kind:string;hint:string;order:number}>=[];
+ const contexts=new Map<string,Set<State>>();
+ function observeContext(key:string,state:State){
+  const observations=contexts.get(key)??new Set<State>();
+  observations.add(state);contexts.set(key,observations);
+ }
  for(const state of states.filter(entryCandidate)){
+  observeContext("entry",state);
   for(const n of bySubject.get(state.id)??[]){
-   candidates.push({key:"entry:"+n.name,kind:n.kind,order:n.locations[0],hint:JSON.stringify({
+   candidates.push({key:"entry:"+n.name,context:"entry",fingerprint:n.fingerprint,kind:n.kind,order:n.locations[0],hint:JSON.stringify({
     control:n.name,observedKind:n.kind,context:"historical entry state",provenance:"tester-approved-name"
    })});
   }
@@ -68,6 +74,8 @@ export async function getDiscoveryGenerationHints(workspace:string,siteURL:strin
   const position=trigger.locations.find(i=>i>=afterPosition);
   if(position===undefined)return;
   const nextPosition=position+trigger.name.length,chain=[...history,trigger.name];
+  const context="after:"+JSON.stringify(chain);
+  observeContext(context,byId.get(edge.to)!);
   for(const n of bySubject.get(edge.to)??[]){
    const order=n.locations.find(i=>i>=nextPosition);
    if(n.name===trigger.name||order===undefined)continue;
@@ -75,7 +83,7 @@ export async function getDiscoveryGenerationHints(workspace:string,siteURL:strin
     previousControl:trigger.name,previousInteraction:"tester-attested click",provenance:"tester-approved-name",
     ...(chain.length>1?{precedingControls:chain.slice(0,-1)}:{})});
    // Never truncate a JSON hint in the prompt.
-   if(hint.length<=500)candidates.push({key:"after:"+JSON.stringify([chain,n.name]),kind:n.kind,order,hint});
+   if(hint.length<=500)candidates.push({key:"after:"+JSON.stringify([chain,n.name]),context,fingerprint:n.fingerprint,kind:n.kind,order,hint});
   }
   const nextVisited=new Set(visited);nextVisited.add(edge.to);
   const successors=byCapture.get(edge.sequenceId+":"+edge.toCapture)??[];
@@ -91,6 +99,18 @@ export async function getDiscoveryGenerationHints(workspace:string,siteURL:strin
  if(overflow)return [];
  const groups=new Map<string,typeof candidates>();
  for(const item of candidates)groups.set(item.key,[...(groups.get(item.key)??[]),item]);
- return [...groups.values()].filter(items=>new Set(items.map(i=>i.kind)).size===1)
+ // An unapproved observation can contradict an approved name without being
+ // eligible to supply a name itself. Check the original fingerprints across
+ // states reached in the same context, not merely approved candidates.
+ function consistent(item:typeof candidates[number]){
+  for(const state of contexts.get(item.context)??[]){
+   const matching=state.controls.filter(c=>c.nameFingerprint===item.fingerprint);
+   if(!matching.length)continue;
+   const visible=matching.filter(c=>c.visible);
+   if(visible.length!==1||visible[0].disabled||visible[0].kind!==item.kind)return false;
+  }
+  return true;
+ }
+ return [...groups.values()].filter(items=>new Set(items.map(i=>i.kind)).size===1&&items.every(consistent))
   .map(items=>items[0]).sort((a,b)=>a.order-b.order||a.key.localeCompare(b.key)).slice(0,MAX_HINTS).map(i=>i.hint);
 }
