@@ -4902,6 +4902,21 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           ? memoryHints.map(item => item.text).join(" ")
           : "No relevant verified prerequisite memory was used for this generation.";
         if(data.discoveryMemoryHintCount>0) $("application-memory-status").textContent+=" "+data.discoveryMemoryHintCount+" historical discovery hints supplied (advisory only).";
+        if(data.controlMemoryHintCount>0)$("application-memory-status").textContent+=" "+data.controlMemoryHintCount+" historical control hints supplied.";
+        if(data.memoryProvenance){
+          const trace=data.memoryProvenance;
+          const details=make("details");
+          details.append(make("summary","Memory provenance — "+trace.entries.length+" hints"));
+          details.append(make("p","These observations were supplied to the model; this does not prove the model used them to produce particular steps.","muted"));
+          if(trace.stored){
+            const link=make("a","View local provenance record");link.href="/api/generation-memory/"+encodeURIComponent(trace.operationId);link.target="_blank";link.rel="noopener noreferrer";details.append(link);
+          }else details.append(make("p","Local provenance record could not be saved.","error"));
+          for(const entry of trace.entries){
+            const runs=[...new Set(entry.sources.flatMap(s=>s.approval?[s.approval.runId]:[]))];
+            details.append(make("p",entry.kind+" · "+entry.sources.length+" source(s)"+(runs.length?" · source run: "+runs.join(", "):""),"muted"));
+          }
+          $("application-memory-status").append(details);
+        }
         renderSteps();
         $("generation-status").textContent = "Draft ready for review; nothing has been executed." +
           (coverageBlockers().length ? " Review or acknowledge unresolved requirement mappings before saving or running." : "") +

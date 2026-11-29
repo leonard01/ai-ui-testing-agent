@@ -5,6 +5,7 @@ import type { TestAction, RunReport } from "./domain.js";
 import { websiteOrigin } from "./site-storage.js";
 import {executionApprovalSchema,type ExecutionApproval} from "./execution-approval.js";
 import {readExecutionQuarantine,isExecutionQuarantined} from "./execution-memory-quarantine.js";
+import {memoryTraceEntry,memoryTraceSource,type MemoryTraceEntry} from "./generation-memory-trace.js";
 
 // First bounded locator-memory slice. Persist fingerprints, not raw page
 // URLs, control names, test instructions, fill values or assertion text.
@@ -153,14 +154,14 @@ function requestSubjects(requirements: string): string[] {
   }
   return [...result];
 }
-export async function getControlMemoryHints(workspace: string,siteURL: string,requirements: string): Promise<string[]> {
+export async function getControlMemoryContext(workspace: string,siteURL: string,requirements: string): Promise<{hints:string[];trace:MemoryTraceEntry[]}> {
   const origin=websiteOrigin(siteURL);
   const page=pageKey(siteURL);
   const now=Date.now();
   let quarantine:ReadonlySet<string>;
-  try{quarantine=await readExecutionQuarantine(workspace,siteURL);}catch{return [];}
+  try{quarantine=await readExecutionQuarantine(workspace,siteURL);}catch{return {hints:[],trace:[]};}
   const stored=(await records(workspace,origin)).filter(r=>!isExecutionQuarantined(quarantine,r.approval)&&r.page===page&&Date.parse(r.lastObservedAt)<=now&&now-Date.parse(r.lastObservedAt)<=30*86400000);
-  if(!stored.length)return [];
+  if(!stored.length)return {hints:[],trace:[]};
   const names=new Map(requestSubjects(requirements).map(n=>[subjectKey(origin,n),n]));
   const groups=new Map<string,ControlRecord[]>();
   for(const r of stored){
@@ -168,14 +169,19 @@ export async function getControlMemoryHints(workspace: string,siteURL: string,re
     const k=r.subject+"|"+r.operation;
     groups.set(k,[...(groups.get(k)??[]),r]);
   }
-  const hints:string[]=[];
+  const hints:string[]=[],trace:MemoryTraceEntry[]=[];
   for(const group of groups.values()){
     // Conflicting strategies/roles are withheld rather than silently chosen.
     if(group.length!==1)continue;
     const r=group[0],name=names.get(r.subject)!;
     const target=r.strategy==="role"?{by:"role",role:r.role,name}:{by:r.strategy,value:name};
-    hints.push(JSON.stringify({operation:r.operation,target,successfulRuns:r.successfulRuns}));
+    const hint=JSON.stringify({operation:r.operation,target,successfulRuns:r.successfulRuns});
+    hints.push(hint);
+    trace.push(memoryTraceEntry("control",hint,[memoryTraceSource(key(r),r.approval)]));
     if(hints.length===4)break;
   }
-  return hints;
+  return {hints,trace};
+}
+export async function getControlMemoryHints(workspace:string,siteURL:string,requirements:string):Promise<string[]>{
+  return (await getControlMemoryContext(workspace,siteURL,requirements)).hints;
 }

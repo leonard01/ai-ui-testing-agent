@@ -18,7 +18,7 @@ import { parseTestDefinition } from "./schema.js";
 import { requiresExactText } from "./assertion-repair-policy.js";
 import { assertCredentialsReviewed, unresolvedCredentialSteps } from "./credential-guard.js";
 import { getApplicationMemory, getMemorySuggestions } from "./application-memory.js";
-import { getControlMemoryHints, retainApprovedControls, classifyControlObservation, type ControlObservation } from "./control-memory.js";
+import { getControlMemoryContext, retainApprovedControls, classifyControlObservation, type ControlObservation } from "./control-memory.js";
 import { retainApprovedTransitions, classifyTransitionObservation, type ExecutionTransition } from "./execution-transition-memory.js";
 import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDraft } from "./draft-storage.js";
 import { ensureAllowedNavigation } from "./inspect.js";
@@ -29,6 +29,7 @@ import { getReconciledDiscoveryHints } from "./discovery-generation.js";
 import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import { runTest } from "./runner.js";
 import {makeExecutionApproval,executionStepFingerprint} from "./execution-approval.js";
+import {makeGenerationMemoryTrace,saveGenerationMemoryTrace,readGenerationMemoryTrace,memoryTraceEntry,memoryTraceSource} from "./generation-memory-trace.js";
 import {readExecutionQuarantine,isExecutionQuarantined,quarantineExecutionStep} from "./execution-memory-quarantine.js";
 import { preflightSelectors } from "./preflight.js";
 import { generatePlaywrightSpec } from "./export.js";
@@ -222,7 +223,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       capture.raw(call, output);
       return output;
     };
-    return {provider, observeResponse: capture.observe, snapshot:async (validation: "accepted" | "rejected")=>{
+    return {operationId,provider, observeResponse: capture.observe, snapshot:async (validation: "accepted" | "rejected")=>{
       if (records.length) {
         try { await usageStore.recordResult({operationId,validation}); }
         catch { storageFailed=true; }
@@ -702,6 +703,15 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       }
       if (req.method === "GET" && path === "/health") {
         json(res, 200, { ok: true });
+        return;
+      }
+      const tracePath=/^\/api\/generation-memory\/([a-f0-9-]{36})$/.exec(path);
+      if(req.method==="GET"&&tracePath){
+        try{
+          const trace=await readGenerationMemoryTrace(savedDir,tracePath[1]);
+          if(!trace){json(res,404,{error:"Generation memory trace not found"});return;}
+          json(res,200,trace);
+        }catch{json(res,500,{error:"Generation memory trace unavailable"});}
         return;
       }
       if (req.method === "GET" && path === "/api/ai-usage") {
@@ -2048,13 +2058,26 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           const memory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
             ? await getApplicationMemory(savedDir, input.baseURL) : null;
           const suggestions = getMemorySuggestions(memory, input.requirements);
-          const controlHints = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
-            ? await getControlMemoryHints(savedDir, input.baseURL, input.requirements) : [];
+          const controlMemory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
+            ? await getControlMemoryContext(savedDir, input.baseURL, input.requirements) : {hints:[],trace:[]};
+          const controlHints=controlMemory.hints;
           const useMemory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false;
           const stateMemory = useMemory
             ? await getReconciledDiscoveryHints(savedDir, input.baseURL, input.requirements)
-            : { hints: [], executionCount: 0 };
+            : { hints: [], executionCount: 0,trace:[] };
           const discoveryHints = stateMemory.hints;
+          const trace=makeGenerationMemoryTrace(tracked.operationId,input.baseURL,useMemory,[
+            ...suggestions.slice(0,4).map(item=>memoryTraceEntry("prerequisite",item.text,[memoryTraceSource(new URL(input.baseURL).origin+":"+item.kind)])),
+            ...controlMemory.trace,...stateMemory.trace
+          ]);
+          let traceAttempted=false,traceStored=false;
+          const tracedProvider:ModelProvider=async request=>{
+            if(!dryRun&&input.provider==="groq"&&!traceAttempted){
+              traceAttempted=true;
+              try{await saveGenerationMemoryTrace(savedDir,trace);traceStored=true;}catch{/* Local trace failure is visible but does not change generation. */}
+            }
+            return provider(request);
+          };
           const result = await generateDraft({
             baseURL: input.baseURL, requirements: input.requirements, model,
             retryMalformedOutput: !dryRun && input.provider === "groq",
@@ -2064,7 +2087,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             discoveryHints,
             instructionCoverage: input.provider === "groq",
             // Acknowledge warnings only after inspecting the actual draft.
-          }, provider);
+          }, tracedProvider);
           json(res, 200, {
             definition: result.definition, needsReview: true, provider: input.provider,
             aiUsage: input.provider==="groq" ? await tracked.snapshot("accepted") : undefined,
@@ -2073,6 +2096,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             controlMemoryHintCount: controlHints.length,
             discoveryMemoryHintCount: discoveryHints.length,
             executionTransitionHintCount: stateMemory.executionCount,
+            memoryProvenance: input.provider==="groq"?{operationId:trace.operationId,stored:traceStored,entries:trace.entries}:undefined,
             diagnostics: {
               provider: input.provider,
               model,

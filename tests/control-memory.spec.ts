@@ -87,6 +87,13 @@ test("approved browser execution learns unique controls and generation honors me
   expect(prompts.at(-1)).not.toContain("HISTORICAL CONTROL LOCATORS");
   const warm=await generate(true);
   expect(warm.controlMemoryHintCount).toBe(2);
+  expect(disabled.memoryProvenance.entries).toEqual([]);
+  expect(warm.memoryProvenance.stored).toBe(true);
+  expect(warm.memoryProvenance.entries.filter((e:any)=>e.kind==="control")).toHaveLength(2);
+  expect(warm.memoryProvenance.entries.filter((e:any)=>e.kind==="control").every((e:any)=>e.sources[0].approval.runId===passing.id)).toBe(true);
+  const trace=await (await fetch(api+"/api/generation-memory/"+warm.memoryProvenance.operationId)).json();
+  expect(trace.entries).toEqual(warm.memoryProvenance.entries);
+  expect(JSON.stringify(trace)).not.toContain("Save record");
   expect(prompts.at(-1)).toContain("HISTORICAL CONTROL LOCATORS");
   expect(prompts.at(-1)).toContain(JSON.stringify({operation:"click",target:save.action.target,successfulRuns:1}));
   expect(warm.needsReview).toBe(true);

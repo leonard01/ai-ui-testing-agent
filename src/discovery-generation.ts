@@ -1,6 +1,7 @@
 import {readDiscoveryKnowledge} from "./discovery-knowledge.js";
 import {createHash} from "node:crypto";
 import {getExecutionTransitionContext} from "./execution-transition-memory.js";
+import {memoryTraceEntry,memoryTraceSource,type MemoryTraceEntry} from "./generation-memory-trace.js";
 
 const MAX_AGE=30*86400000;
 const MAX_HINTS=4;
@@ -31,7 +32,7 @@ function subjects(state:State,requirements:string,now:number){
  * No raw URL, state fingerprint, arbitrary DOM content or assertion value.
  */
 async function collectGuidedContext(workspace:string,siteURL:string,requirements:string){
- const unavailable={hints:[] as string[],contexts:new Map<string,Set<State>>(),unavailable:true};
+ const unavailable={hints:[] as string[],trace:new Map<string,MemoryTraceEntry>(),contexts:new Map<string,Set<State>>(),unavailable:true};
  let knowledge:Knowledge;
  try{knowledge=await readDiscoveryKnowledge(workspace,siteURL);}catch{return unavailable;}
  // A truncated view can conceal conflicting evidence; fail closed.
@@ -43,7 +44,7 @@ async function collectGuidedContext(workspace:string,siteURL:string,requirements
  // A known later-only state is not an entry observation, even at the same URL.
  const entryCandidate=(s:State)=>s.entryPage&&(!subsequent.has(s.id)||initial.has(s.id));
  const bySubject=new Map(states.map(s=>[s.id,subjects(s,source,now)]));
- const candidates:Array<{key:string;context:string;fingerprint:string;kind:string;hint:string;order:number}>=[];
+ const candidates:Array<{key:string;context:string;fingerprint:string;kind:string;hint:string;order:number;sourceIds:string[]}>=[];
  const contexts=new Map<string,Set<State>>();
  function observeContext(key:string,state:State){
   const observations=contexts.get(key)??new Set<State>();
@@ -52,7 +53,7 @@ async function collectGuidedContext(workspace:string,siteURL:string,requirements
  for(const state of states.filter(entryCandidate)){
   observeContext("entry",state);
   for(const n of bySubject.get(state.id)??[]){
-   candidates.push({key:"entry:"+n.name,context:"entry",fingerprint:n.fingerprint,kind:n.kind,order:n.locations[0],hint:JSON.stringify({
+   candidates.push({key:"entry:"+n.name,context:"entry",fingerprint:n.fingerprint,kind:n.kind,order:n.locations[0],sourceIds:[state.id],hint:JSON.stringify({
     control:n.name,observedKind:n.kind,context:"historical entry state",provenance:"tester-approved-name"
    })});
   }
@@ -68,7 +69,7 @@ async function collectGuidedContext(workspace:string,siteURL:string,requirements
   byCapture.set(key,[...(byCapture.get(key)??[]),edge]);
  }
  let explored=0,overflow=false;
- function walk(edge:Edge,afterPosition:number,history:string[],visited:Set<string>){
+ function walk(edge:Edge,afterPosition:number,history:string[],visited:Set<string>,sourceIds:string[]){
   if(overflow||history.length>=MAX_HOPS||visited.has(edge.to))return;
   if(++explored>MAX_PATHS){overflow=true;return;}
   const trigger=bySubject.get(edge.from)?.find(n=>n.index===edge.interaction!.controlIndex&&n.kind===edge.interaction!.controlKind);
@@ -78,6 +79,7 @@ async function collectGuidedContext(workspace:string,siteURL:string,requirements
   if(position===undefined)return;
   const nextPosition=position+trigger.name.length,chain=[...history,trigger.name];
   const context="after:"+JSON.stringify(chain);
+  const sources=[...sourceIds,edge.from,edge.to,edge.sequenceId+":"+edge.fromCapture+":"+edge.toCapture];
   observeContext(context,byId.get(edge.to)!);
   for(const n of bySubject.get(edge.to)??[]){
    const order=n.locations.find(i=>i>=nextPosition);
@@ -86,18 +88,18 @@ async function collectGuidedContext(workspace:string,siteURL:string,requirements
     previousControl:trigger.name,previousInteraction:"tester-attested click",provenance:"tester-approved-name",
     ...(chain.length>1?{precedingControls:chain.slice(0,-1)}:{})});
    // Never truncate a JSON hint in the prompt.
-   if(hint.length<=500)candidates.push({key:"after:"+JSON.stringify([chain,n.name]),context,fingerprint:n.fingerprint,kind:n.kind,order,hint});
+   if(hint.length<=500)candidates.push({key:"after:"+JSON.stringify([chain,n.name]),context,fingerprint:n.fingerprint,kind:n.kind,order,hint,sourceIds:sources});
   }
   const nextVisited=new Set(visited);nextVisited.add(edge.to);
   const successors=byCapture.get(edge.sequenceId+":"+edge.toCapture)??[];
   // Multiple edges for the same capture pair are inconsistent evidence.
-  if(successors.length===1&&successors[0].from===edge.to)walk(successors[0],nextPosition,chain,nextVisited);
+  if(successors.length===1&&successors[0].from===edge.to)walk(successors[0],nextPosition,chain,nextVisited,sources);
  }
  for(const edge of edges){
   const root=byId.get(edge.from);
   if(!root||!entryCandidate(root)||edge.fromCapture!==1)continue;
   if((byCapture.get(edge.sequenceId+":"+edge.fromCapture)?.length??0)!==1)continue;
-  walk(edge,0,[],new Set([edge.from]));
+  walk(edge,0,[],new Set([edge.from]),[]);
  }
  if(overflow)return unavailable;
  const groups=new Map<string,typeof candidates>();
@@ -114,9 +116,16 @@ async function collectGuidedContext(workspace:string,siteURL:string,requirements
   }
   return true;
  }
- const hints=[...groups.values()].filter(items=>new Set(items.map(i=>i.kind)).size===1&&items.every(consistent))
-  .map(items=>items[0]).sort((a,b)=>a.order-b.order||a.key.localeCompare(b.key)).slice(0,MAX_HINTS).map(i=>i.hint);
- return {hints,contexts,unavailable:false};
+ const selected=[...groups.values()].filter(items=>new Set(items.map(i=>i.kind)).size===1&&items.every(consistent))
+  .sort((a,b)=>a[0].order-b[0].order||a[0].key.localeCompare(b[0].key)).slice(0,MAX_HINTS);
+ const hints=selected.map(items=>items[0].hint);
+ const trace=new Map<string,MemoryTraceEntry>();
+ for(const items of selected){
+  const hint=items[0].hint;
+  // Trace the selected candidate's actual observed path, not every competing context.
+  trace.set(hint,memoryTraceEntry("guided-discovery",hint,[...new Set(items[0].sourceIds)].map(id=>memoryTraceSource(id))));
+ }
+ return {hints,trace,contexts,unavailable:false};
 }
 
 export async function getDiscoveryGenerationHints(workspace:string,siteURL:string,requirements:string):Promise<string[]>{
@@ -133,7 +142,7 @@ export async function getReconciledDiscoveryHints(workspace:string,siteURL:strin
   collectGuidedContext(workspace,siteURL,requirements),
   getExecutionTransitionContext(workspace,siteURL,requirements)
  ]);
- if(guided.unavailable||execution.unavailable)return {hints:[] as string[],executionCount:0};
+ if(guided.unavailable||execution.unavailable)return {hints:[] as string[],executionCount:0,trace:[] as MemoryTraceEntry[]};
  const fingerprint=(name:string)=>createHash("sha256").update(new URL(siteURL).origin+"\0"+name).digest("hex");
  type Control={nameFingerprint?:string;visible:boolean;disabled:boolean;kind:string};
  function supports(controls:Control[],name:string,kind:string){
@@ -174,5 +183,7 @@ export async function getReconciledDiscoveryHints(workspace:string,siteURL:strin
   return true;
  });
  const hints=[...retained,...additions].slice(0,MAX_HINTS);
- return {hints,executionCount:hints.filter(raw=>JSON.parse(raw).provenance==="successful-run-observation").length};
+ const trace=hints.map(hint=>guided.trace.get(hint)??memoryTraceEntry("execution-transition",hint,execution.observations.map(t=>
+  memoryTraceSource(JSON.stringify([t.before.page,t.before.state,t.control,t.after.page,t.after.state]),t.approval))));
+ return {hints,trace,executionCount:hints.filter(raw=>JSON.parse(raw).provenance==="successful-run-observation").length};
 }
