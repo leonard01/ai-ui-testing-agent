@@ -1,10 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {mkdtemp,readFile,readdir,rm} from "node:fs/promises";
+import {mkdtemp,readFile,readdir,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {makeExecutionTransition,recordExecutionTransitions,getExecutionTransitionHints} from "../../dist/execution-transition-memory.js";
+import {makeExecutionTransition,recordExecutionTransitions,getExecutionTransitionHints,classifyTransitionObservation,retainApprovedTransitions} from "../../dist/execution-transition-memory.js";
 const origin="https://example.test",hash=s=>createHash("sha256").update(s).digest("hex");
 const now=new Date().toISOString();
 const state=(name,kind="button")=>{
@@ -52,5 +52,32 @@ test("execution retrieval requires a matching first click, new visible requested
   assert.deepEqual(await get(undefined,origin+"/other"),[]);
   await recordExecutionTransitions(root,origin,report,[makeExecutionTransition(before,state("Manage notifications","button"),origin,"Open settings")]);
   assert.deepEqual(await get(),[]);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test("transition candidates compare exact starting state and trigger without retaining observations",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"transition-approval-"));
+ try{
+  const before=state("Open settings");
+  const after=state("Settings ready","heading");
+  const observation=makeExecutionTransition(before,after,origin,"Open settings");
+  const alternative=makeExecutionTransition(before,state("Other settings","heading"),origin,"Open settings");
+  const classify=(value=observation)=>classifyTransitionObservation(root,origin,value);
+  assert.equal(await classify(),"new");
+  await assert.rejects(readdir(join(root,"execution-transition-memory")),{code:"ENOENT"});
+  await retainApprovedTransitions(root,origin,[observation]);
+  assert.equal(await classify(),"known");
+  assert.equal(await classify(alternative),"conflict");
+  const folder=join(root,"execution-transition-memory");
+  const path=join(folder,(await readdir(folder))[0]);
+  const raw=await readFile(path,"utf8");
+  assert.equal(await classify(),"known");
+  assert.equal(await readFile(path,"utf8"),raw);
+  const old=JSON.parse(raw);
+  old.transitions[0].before.observedAt=old.transitions[0].after.observedAt="2000-01-01T00:00:00.000Z";
+  await writeFile(path,JSON.stringify(old));
+  assert.equal(await classify(),"stale");
+  await writeFile(path,"{}");
+  assert.equal(await classify(),"unavailable");
  }finally{await rm(root,{recursive:true,force:true});}
 });

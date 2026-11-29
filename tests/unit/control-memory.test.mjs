@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtemp,readdir,readFile,writeFile,rm} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
-import {makeControlObservation,resolvedIntentLocator,recordVerifiedControls,getControlMemoryHints} from "../../dist/control-memory.js";
+import {makeControlObservation,resolvedIntentLocator,recordVerifiedControls,getControlMemoryHints,classifyControlObservation,retainApprovedControls} from "../../dist/control-memory.js";
 import {makeGenerationPrompt} from "../../dist/generation.js";
 const url="https://example.test/form?case=private-route";
 const action={kind:"fill",target:{by:"label",value:"Full name"},value:"PRIVATE_VALUE"};
@@ -77,4 +77,29 @@ test("live-resolved intent can teach only an exact supported role/name, never a 
   assert.equal(resolvedIntentLocator(action,{...evidence,...patch}),null);
  assert.equal(resolvedIntentLocator({...action,target:{...action.target,role:"checkbox"}},evidence),null);
  assert.equal(resolvedIntentLocator({...action,target:{...action.target,value:"Private secret@example.com"}},{...evidence,intent:"Private secret@example.com",name:"Private secret@example.com"}),null);
+});
+
+test("candidate classification distinguishes new, known, conflicting, stale and invalid control memory without writing",async()=>{
+ await withWorkspace(async workspace=>{
+  const o=makeControlObservation(url,url,action);
+  const alternative=makeControlObservation(url,url,{...action,target:{by:"role",role:"textbox",name:"Full name"}});
+  const classify=(value=o)=>classifyControlObservation(workspace,url,value);
+  assert.equal(await classify(),"new");
+  await assert.rejects(readdir(join(workspace,"control-memory")),{code:"ENOENT"});
+  await retainApprovedControls(workspace,url,[o]);
+  assert.equal(await classify(),"known");
+  assert.equal(await classify(alternative),"conflict");
+  assert.equal(await classify(makeControlObservation(url,url,{...action,target:{by:"label",value:"Other name"}})),"new");
+  const path=join(workspace,"control-memory",(await readdir(join(workspace,"control-memory")))[0]);
+  const original=await readFile(path,"utf8");
+  assert.equal(JSON.parse(original).records[0].successfulRuns,1);
+  assert.equal(await classify(),"known");
+  assert.equal(await readFile(path,"utf8"),original);
+  const old=JSON.parse(original);
+  old.records[0].lastObservedAt="2000-01-01T00:00:00.000Z";
+  await writeFile(path,JSON.stringify(old));
+  assert.equal(await classify(),"stale");
+  await writeFile(path,"{bad json");
+  assert.equal(await classify(),"unavailable");
+ });
 });
