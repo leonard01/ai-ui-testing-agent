@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { browserRequestDecision } from "./browser-request-policy.js";
 import { ensureAllowedNavigation } from "./inspect.js";
-import { captureGuidedDiscovery, saveApplicationDiscovery, type ApplicationDiscovery } from "./application-discovery.js";
+import { captureGuidedDiscovery, saveApplicationDiscovery, discoveryNameReview, type DiscoveryNameCandidate, type ApplicationDiscovery } from "./application-discovery.js";
 import { newDiscoverySequence, appendDiscoveryCapture, attestDiscoveryClick, saveDiscoverySequence, MAX_GUIDED_CAPTURES, type DiscoverySequence } from "./discovery-sequence.js";
 
 const SESSION_MS=15*60*1000;
@@ -70,7 +70,7 @@ export function createGuidedDiscovery(workspace:string,suppliedBrowser?:Browser)
    throw Error("Could not open the guided browser. Use an authorised same-origin application.");
   }finally{busy=false;}
  }
- async function capture(id:string){
+ async function capture(id:string,reviewNames=false){
   if(busy)throw Error("A guided operation is already running.");
   const current=session;
   if(!current||current.id!==id||current.page.isClosed())throw Error("Guided discovery session is closed or expired.");
@@ -80,7 +80,8 @@ export function createGuidedDiscovery(workspace:string,suppliedBrowser?:Browser)
    current.pendingAttestation=undefined;
    const url=current.page.url();
    const status=current.response?.url===url.split("#")[0]?current.response.status:null;
-   const discovery=await captureGuidedDiscovery(current.page,current.origin,status);
+   const candidates:DiscoveryNameCandidate[]=[];
+   const discovery=await captureGuidedDiscovery(current.page,current.origin,status,reviewNames?candidates:undefined);
    if(session!==current)throw Error("Guided discovery session closed during capture.");
    current.captures++;
    const saved=discovery.status==="observed"||discovery.status==="partial";
@@ -98,7 +99,7 @@ export function createGuidedDiscovery(workspace:string,suppliedBrowser?:Browser)
      // The observation exists, but a failed sequence write creates a gap.
     }
    }
-   return {discovery,saved,captures:current.captures,maxCaptures:MAX_CAPTURES,sequenceSaved,
+   return {discovery,saved,nameReview:saved&&reviewNames?discoveryNameReview(discovery,candidates):undefined,captures:current.captures,maxCaptures:MAX_CAPTURES,sequenceSaved,
     observedRelationships:current.sequence.relationships.length,
     attestation:current.pendingAttestation?{fromCapture:current.pendingAttestation.fromCapture,toCapture:current.pendingAttestation.toCapture}:undefined};
   }finally{busy=false;}
