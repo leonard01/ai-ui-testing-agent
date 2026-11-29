@@ -2,7 +2,7 @@
 
 **AI UI Testing Agent → AI-native test automation platform**
 
-Updated 25 November 2026 · Directional milestones, not fixed delivery dates.
+Updated 29 November 2026 · Directional milestones, not fixed delivery dates.
 
 ## Vision
 
@@ -16,7 +16,7 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 | --- | --- | --- |
 | v0.1–v0.2 | Natural-language browser tests, human review, Playwright execution, incremental editing, early site memory | Existing prototype |
 | v0.3 | Reliability, safe assertions, token efficiency, test workflow and failure repair | In development |
-| v0.4 | Persistent system memory, reusable workflows and requirements intelligence | Planned |
+| v0.4 | Independent application discovery, persistent evidence-based knowledge, state-aware generation and learning | Planned — next engineering priority |
 | v0.5 | Professional test workspace, reporting, CI/CD and multi-module foundations | Planned — UI milestone |
 | v0.6 | Initial REST API testing and shared platform integration | Planned |
 | Beyond v0.6 | Mixed-protocol execution, repository intelligence, broader integration and testing disciplines | Exploratory |
@@ -28,12 +28,24 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 - Improve locator and text-assertion repair, navigation, test organisation and execution results.
 - Complete applicable deterministic and live-model acceptance before release. General AND/NOT and independent multi-term checks remain tracked in the backlog; exact release scope is subject to acceptance and prioritisation.
 
-### v0.4 — Memory and requirements intelligence
-- Expand site memory beyond login prerequisites: verified locators, approved repairs, known navigation, reusable workflows, failure evidence and human-confirmed expectations.
-- Review, edit, disable, delete, import and export memory. Scope by application/environment; track evidence, provenance and freshness. Never silently learn bugs as expected behaviour or store secrets in memory.
-- Add a persistent requirements repository independent of individual scripts, with stable IDs, test/step links, coverage gaps and impact when requirements change.
-- Suggest tests and reusable workflows from known requirements and application context. Retrieve relevant knowledge rather than resending all historical context.
-- Retain human approval of expectations and distinguish observed behaviour, AI inference and confirmed requirements.
+### v0.4 — Application discovery and intelligence
+
+**Engineering pivot:** discovery and verified application knowledge are the foundation of test generation, rather than by-products of executing an AI-generated script. The existing runner, reviewer, validation and test infrastructure remain the foundation of the product.
+
+Development order:
+
+1. **Discovery architecture and contracts.** Define independent discovery boundaries, an evidence/provenance model, application/environment scope, stable identities and page/state representations. Establish migration or coexistence with the existing prerequisite and control-memory prototypes.
+2. **Read-only discovery.** Build a dedicated discovery entry point independent of test generation; catalogue supported HTML elements, semantics, interactions, hierarchy, containers, links and known navigation. Bound depth, page count, time and scope. Represent incomplete, blocked and ambiguous discovery explicitly; never claim comprehensive coverage from a partial crawl.
+3. **Persistent application knowledge.** Store verified observations and relationships, distinguish static page structure from dynamic state, and track source, freshness, conflicts and confidence. Support review, edit, disable and deletion; consider import/export after the core model stabilises. Do not retain credentials, raw form values or unnecessary sensitive DOM data.
+4. **State transitions and learning.** Record observed state changes from approved interactions; distinguish observations from inferred transitions and verified requirements. Explore state-changing workflows only with explicit authorization and suitable test data. Learn from successful approved runs and human-approved repairs without automatically treating observed behavior as correct.
+5. **Knowledge-informed generation.** Retrieve relevant context by application, state and test intent; preserve requirements, uncertainty, human review and deterministic validation. Offer meaningful, low-friction recovery for unknown or ambiguous targets. Avoid replaying or guessing actions solely to fill gaps in the model.
+6. **Measure effectiveness.** Run controlled comparisons on fixed scenarios with memory off, empty and populated. Track requirement, action, locator and assertion fidelity separately from schema validity, execution outcomes, reviewer effort and token cost. Establish a reproducible baseline before claiming improvement.
+
+The existing development branch's deterministic checkpoint is commit `78a7ea8` ([full CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46265081163)). The narrow control-memory implementation and its passing lifecycle tests are a starting point, not the final application knowledge architecture.
+
+A persistent requirements repository with stable IDs, test links, coverage gaps and change impact remains planned. Prioritize discovery and memory contracts before this work, broader provider integration and speculative prompt tuning. Preserve the longer-term unified platform vision.
+
+Acceptance for this milestone requires demonstrable independent discovery, isolated and reviewable evidence, conservative state/transition learning, generation consuming relevant evidence without overriding tester intent, and measured comparisons against the existing baseline. Exact release scope remains subject to evidence and acceptance.
 
 ### v0.5 — Professional test workspace and platform foundations
 - Consistent design system, dark/light themes, optional alternative dark theme and system preference; persist selection and validate accessibility contrast.
@@ -63,6 +75,7 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 
 ## Architectural principles
 
+- Discover and understand the application before generating tests; retrieve verified, relevant evidence rather than relying on model speculation.
 - AI for interpretation and recommendations; deterministic code for execution, validation and reporting wherever practical.
 - Human-controlled expectations; explicit authorization for state-changing or destructive actions.
 - Provider independence and measurable AI cost/quality.
