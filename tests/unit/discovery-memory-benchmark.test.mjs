@@ -37,3 +37,18 @@ test("matched schedule balances condition order and summaries exclude incomplete
  assert.equal(summary.byCondition.populated.assessed,5);
  assert.equal(summary.byCondition.off.passed,5);
 });
+
+test("first-pass fidelity distinguishes one model call with deterministic repair from clean output and retries",()=>{
+ const rows=[
+  {caseId:"DM01",condition:"off",outcome:"GEN-VALID",schemaAccepted:true,firstAttemptAccepted:true,modelCalls:1,responseDiagnostics:[{accepted:true,repairCount:0,repairedJSON:false}]},
+  {caseId:"DM02",condition:"off",outcome:"GEN-VALID",schemaAccepted:true,firstAttemptAccepted:true,modelCalls:1,responseDiagnostics:[{accepted:true,repairCount:1,repairedJSON:false}]},
+  {caseId:"DM03",condition:"off",outcome:"GEN-VALID",schemaAccepted:true,firstAttemptAccepted:false,modelCalls:2},
+  {caseId:"DM04",condition:"off",outcome:"GEN-FIDELITY-FAIL",schemaAccepted:true,firstAttemptAccepted:true,modelCalls:1},
+  {caseId:"DM05",condition:"off",outcome:"GEN-SCHEMA-FAIL",schemaAccepted:false,firstAttemptAccepted:false,modelCalls:2},
+  {caseId:"DM06",condition:"off",outcome:"NOT-ATTEMPTED"}
+ ];
+ const s=summarizeComparison(rows).byCondition.off;
+ assert.equal(s.planned,6);assert.equal(s.assessed,5);
+ assert.equal(s.firstAttemptAccepted,3);assert.equal(s.firstPassFidelity,2);
+ assert.equal(s.cleanFirstPassFidelity,1);assert.equal(s.passed,3);assert.equal(s.schemaAccepted,4);
+});
