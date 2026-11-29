@@ -512,3 +512,65 @@ test("successful live intent execution teaches a reusable exact locator without 
   expect(stored).not.toContain(url);
  }finally{await close(site);await rm(root,{recursive:true,force:true});}
 });
+
+
+test("approved locator repair teaches only after a successful rerun and is reused by generation @sanity",async({browser,request})=>{
+ const {getControlMemoryHints}=await import("../src/control-memory.js");
+ const root=await mkdtemp(join(tmpdir(),"repair-learning-"));
+ const site=createServer((_req,res)=>{
+  res.writeHead(200,{"Content-Type":"text/html"});
+  res.end('<!doctype html><button onclick="document.querySelector(\'h1\').textContent=\'Preferences saved\'">Save preferences</button><h1>Settings ready</h1>');
+ });
+ const baseURL=(await listen(site))+"/";
+ const original={schemaVersion:1,id:"repair-learning",title:"Save settings",version:1,steps:[
+  {id:"open",description:"Open settings",action:{kind:"navigate",url:baseURL}},
+  {id:"click",description:"Click Save preferences",action:{kind:"click",target:{by:"label",value:"Save preferences"}}},
+  {id:"verify",description:"Verify Preferences saved",action:{kind:"assert-visible",target:{by:"role",role:"heading",name:"Preferences saved"},provenance:"requirements"}}
+ ]};
+ const prompts:string[]=[];
+ const review=await createReviewServer(root,browser,async(input)=>{
+  prompts.push(input.prompt);
+  return JSON.stringify({...original,steps:original.steps.map((s,i)=>i===1?{...s,action:{kind:"click",target:{by:"role",role:"button",name:"Save preferences"}}}:s)});
+ });
+ const url=await listen(review);
+ const requirements="Click Save preferences. Verify Preferences saved is visible.";
+ const hints=()=>getControlMemoryHints(root,baseURL,requirements);
+ const post=async(path:string,data:unknown,status:number)=>{
+  const response=await request.post(url+path,{data:data as object});
+  expect(response.status(),await response.text()).toBe(status);
+  return response.json();
+ };
+ const run=async(id:string)=>{
+  const job=await post("/api/run",{id,baseURL,timeoutMs:1000},202);
+  let current:any;
+  await expect.poll(async()=>{
+   const response=await request.get(url+"/api/runs/"+job.id);
+   current=await response.json();
+   return current.state;
+  },{timeout:15000}).toBe("finished");
+  return current;
+ };
+ try{
+  const saved=await post("/api/save",{definition:original,baseURL,testName:"Repair learning"},200);
+  const failed=await run(saved.id);
+  expect(failed.report.status).toBe("execution-error");
+  expect(await hints()).toEqual([]);
+  const candidates=failed.report.steps[1].locatorAlternatives?.candidates??[];
+  const candidateIndex=candidates.findIndex((c:any)=>c.role==="button"&&c.name==="Save preferences");
+  expect(candidateIndex).toBeGreaterThanOrEqual(0);
+  const corrected=await post("/api/repair-target",{runId:failed.id,stepId:"click",candidateIndex,scope:"single"},201);
+  expect(corrected.approvedTarget).toEqual({by:"role",role:"button",name:"Save preferences"});
+  expect(await hints()).toEqual([]);
+  const stored=await (await request.get(url+"/api/tests/"+corrected.id)).json();
+  expect(stored.definition.steps[2]).toEqual(original.steps[2]);
+  const passed=await run(corrected.id);
+  expect(passed.report.status,JSON.stringify(passed.report.steps)).toBe("passed");
+  expect((await hints()).map(s=>JSON.parse(s))).toContainEqual({operation:"click",target:{by:"role",role:"button",name:"Save preferences"},successfulRuns:1});
+  await post("/api/generate",{baseURL,requirements,provider:"groq",useApplicationMemory:true},200);
+  await post("/api/generate",{baseURL,requirements,provider:"groq",useApplicationMemory:false},200);
+  expect(prompts).toHaveLength(2);
+  expect(prompts[0]).toContain("HISTORICAL CONTROL LOCATORS");
+  expect(prompts[0]).toContain('"target":{"by":"role","role":"button","name":"Save preferences"}');
+  expect(prompts[1]).not.toContain("HISTORICAL CONTROL LOCATORS");
+ }finally{await close(review);await close(site);await rm(root,{recursive:true,force:true});}
+});
