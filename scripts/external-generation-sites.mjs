@@ -60,3 +60,18 @@ export const externalInspectionVariants=[
  {id:"W08-email-placeholder",parentId:"W08",url:"https://demoqa.com/text-box",required:[{kind:"textbox",names:["Full Name"]},{kind:"textbox",names:["name@example.com"],type:"email"},{kind:"button",names:["Submit"]}]},
  {id:"W09-direct-demo",parentId:"W09",url:"https://jqueryui.com/resources/demos/accordion/default.html",required:[{kind:"tab",names:["Section 2"]}]}
 ];
+
+// Second-round entry points confirmed by preflight run 46254692024.
+// The original five scenarios remain unchanged for comparison.
+const variantCases=[
+ ["W05-products",'Enter "Top" into the field with placeholder Search Product. Click the Search button. Verify returned search results contain "Top".',[
+  fill("Search Product","Top"),button("Search"),{kind:"assert-text",expected:"Top",match:"contains",scope:"search-results"}]],
+ ["W08-email-placeholder",'Enter "QA Example" into Full Name. Enter "qa@example.com" into the field with placeholder name@example.com. Click Submit. Verify the displayed text "Name:QA Example" is visible. Verify the displayed text "Email:qa@example.com" is visible.',[
+  fill("Full Name","QA Example"),fill("name@example.com","qa@example.com"),button("Submit"),visible("Name:QA Example"),visible("Email:qa@example.com")]],
+ ["W09-direct-demo",'Click the accordion section labelled Section 2. Verify the text "Sed non urna. Donec et ante. Phasellus eu ligula. Vestibulum sit amet purus. Vivamus hendrerit, dolor at aliquet laoreet, mauris turpis porttitor velit, faucibus interdum tellus libero ac justo. Vivamus non quam. In suscipit faucibus urna." is visible.',[
+  named("click","Section 2",[],{targetStrategies:["text","intent"]}),visible("Sed non urna. Donec et ante. Phasellus eu ligula. Vestibulum sit amet purus. Vivamus hendrerit, dolor at aliquet laoreet, mauris turpis porttitor velit, faucibus interdum tellus libero ac justo. Vivamus non quam. In suscipit faucibus urna.")]]
+];
+export const externalVariantGenerationCases=variantCases.map(([id,instructions,expected])=>{
+ const variant=externalInspectionVariants.find(s=>s.id===id);
+ return {id,title:externalSites.find(s=>s.id===variant.parentId).name,url:variant.url,mode:"review",instructions,expected};
+});
