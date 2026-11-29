@@ -8,7 +8,8 @@ const simpleTarget=(v:unknown):string|undefined=>{
 };
 /** Correct a named click on a historically observed link only when the
  * requested click prefix and draft click prefix both exactly match a
- * tester-attested path. Role-free intent re-resolves live at execution.
+ * tester-attested path or a single approved execution transition with
+ * a uniquely visible current trigger. Role-free intent re-resolves live.
  * Never add steps, force a historical locator, or change explicit roles.
  */
 export function recoverDiscoveryLinkRoles(value:unknown,requirements:string,snapshot:PageSnapshot,hints:readonly string[]){
@@ -31,7 +32,7 @@ export function recoverDiscoveryLinkRoles(value:unknown,requirements:string,snap
   requested.push(match[1]);
  }
  const evidence=hints.flatMap(raw=>{
-  try{const h:unknown=JSON.parse(raw);return object(h)&&typeof h.control==="string"&&h.provenance==="tester-approved-name"?[h]:[];}catch{return [];}
+  try{const h:unknown=JSON.parse(raw);return object(h)&&typeof h.control==="string"&&["tester-approved-name","successful-run-observation"].includes(String(h.provenance))?[h]:[];}catch{return [];}
  });
  const repairs:string[]=[];
  const prefix:string[]=[];
@@ -47,9 +48,22 @@ export function recoverDiscoveryLinkRoles(value:unknown,requirements:string,snap
   // If the name already occurs on the initial page, current DOM evidence
   // may conflict with historical later-state knowledge. Leave unchanged.
   if(snapshot.controls.some(c=>c.name===name||c.visibleText===name))return step;
-  const matches=evidence.filter(h=>h.control===name&&h.context==="historical subsequent state"&&
-    h.previousInteraction==="tester-attested click"&&h.previousControl===history.at(-1)&&
-    JSON.stringify(h.precedingControls??[])===JSON.stringify(history.slice(0,-1)));
+  const matches=evidence.filter(h=>{
+    if(h.control!==name||h.previousControl!==history.at(-1)||
+       JSON.stringify(h.precedingControls??[])!==JSON.stringify(history.slice(0,-1)))return false;
+    if(h.provenance==="tester-approved-name")return h.context==="historical subsequent state"&&h.previousInteraction==="tester-attested click";
+    // Execution retrieval has already excluded unapproved, stale, conflicting
+    // and quarantined transitions. Never stitch execution-derived hops.
+    if(h.provenance!=="successful-run-observation"||h.context!=="historical observed subsequent state"||
+       h.previousInteraction!=="observed successful button click"||history.length!==1)return false;
+    const trigger=history[0];
+    const current=snapshot.controls.filter(c=>c.name===trigger||c.visibleText===trigger);
+    if(current.length!==1||current[0].kind!=="button"||current[0].hidden||current[0].disabled)return false;
+    const prior=steps[1];
+    if(!object(prior)||!object(prior.action)||!object(prior.action.target))return false;
+    const t=prior.action.target;
+    return (t.by==="role"&&t.role==="button")||(t.by==="intent"&&(t.role===undefined||t.role==="button"));
+  });
   if(matches.length!==1||matches[0].observedKind!=="link")return step;
   // Links are not in the supported role enum. Resolve the approved name
   // at runtime rather than preserving a guessed (or invalid) role.

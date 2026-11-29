@@ -34,3 +34,21 @@ test("later negative or conditional constraints prevent historical role relaxati
   " Don't continue."
  ])assert.equal(run(definition,requirements+suffix).repairs.length,0);
 });
+
+const executionEvidence={...evidence,context:"historical observed subsequent state",previousInteraction:"observed successful button click",provenance:"successful-run-observation"};
+test("approved one-hop execution evidence corrects the live DM03 wrong-role failure without changing its requested action",()=>{
+ const r=run(definition,requirements,snapshot,[JSON.stringify(executionEvidence)]);
+ assert.deepEqual(r.repairs,["discovery-link-intent:steps[2].action.target"]);
+ assert.deepEqual(r.value.steps[2].action.target,{by:"intent",value:"Manage notifications"});
+ assert.equal(r.value.steps[3],steps[3]);
+ assert.equal(run(definition,requirements,snapshot,[]).repairs.length,0);
+});
+test("execution correction requires a current unique enabled button and an exact safe trigger",()=>{
+ const hints=[JSON.stringify(executionEvidence)];
+ for(const controls of [[],[{name:"Open settings",kind:"link"}],[{name:"Open settings",kind:"button",disabled:true}],[{name:"Open settings",kind:"button",hidden:true}],[...snapshot.controls,...snapshot.controls]])assert.equal(run(definition,requirements,{...snapshot,controls},hints).repairs.length,0);
+ const wrongTrigger={steps:steps.map((s,i)=>i===1?{action:{...s.action,target:{...s.action.target,role:"checkbox"}}}:s)};
+ assert.equal(run(wrongTrigger,requirements,snapshot,hints).repairs.length,0);
+ assert.equal(run(definition,requirements+" Never click that link.",snapshot,hints).repairs.length,0);
+ assert.equal(run(definition,requirements,snapshot,[...hints,JSON.stringify({...executionEvidence,observedKind:"button"})]).repairs.length,0);
+ assert.equal(run(definition,requirements,snapshot,[JSON.stringify({...executionEvidence,previousInteraction:"browser-reported click"})]).repairs.length,0);
+});

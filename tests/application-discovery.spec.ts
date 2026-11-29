@@ -632,7 +632,7 @@ test("execution memory benchmark isolates explicitly approved training evidence 
     return JSON.stringify({schemaVersion:1,id:"execution-benchmark-mock",title:"Synthetic draft",version:1,steps:[
      {id:"open",description:"Open",action:{kind:"navigate",url:base},requirementIds:[]},
      ...scenario.expected.map((e:any,i:number)=>({id:"step-"+(i+1),description:e.kind+" "+e.name,
-      action:{kind:e.kind,target:{by:"intent",value:e.name},...(e.kind.startsWith("assert-")?{provenance:"requirements"}:{}),...("value" in e?{value:e.value}:{})},requirementIds:[]}))
+      action:{kind:e.kind,target:row.caseId==="DM03"&&i===1?{by:"role",role:"button",name:e.name}:{by:"intent",value:e.name},...(e.kind.startsWith("assert-")?{provenance:"requirements"}:{}),...("value" in e?{value:e.value}:{})},requirementIds:[]}))
     ]});
    }});
   expect(summary.memorySource).toBe("execution");
@@ -642,6 +642,10 @@ test("execution memory benchmark isolates explicitly approved training evidence 
   expect(summary.complete).toBe(true);
   expect(summary.comparison.matchedTriplets).toBe(4);
   expect(summary.providerOperations).toBe(12);
+  // Reproduce the live DM03 incorrect link role in every condition. Only
+  // approved execution memory is eligible to correct this synthetic draft.
+  expect(summary.rows.filter((r:any)=>r.caseId==="DM03").map((r:any)=>[r.condition,r.outcome])).toEqual([["populated","GEN-VALID"],["off","GEN-FIDELITY-FAIL"],["empty","GEN-FIDELITY-FAIL"]]);
+  expect(summary.comparison.populatedMinusOffPasses).toBe(1);
   expect(summary.rows.filter((r:any)=>r.condition!=="populated").every((r:any)=>r.controlHintCount===0&&r.executionTransitionHintCount===0)).toBe(true);
   expect(summary.rows.find((r:any)=>r.caseId==="DM01"&&r.condition==="populated").eligibleHintCoverage).toBe(false);
  }finally{await rm(root,{recursive:true,force:true});}
