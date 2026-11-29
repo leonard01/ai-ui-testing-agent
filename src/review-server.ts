@@ -23,7 +23,7 @@ import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDra
 import { ensureAllowedNavigation } from "./inspect.js";
 import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages } from "./application-discovery.js";
 import { createGuidedDiscovery } from "./guided-discovery.js";
-import { readDiscoveryKnowledge, updateDiscoveryName } from "./discovery-knowledge.js";
+import { readDiscoveryKnowledge, updateDiscoveryName, updateDiscoveryNames } from "./discovery-knowledge.js";
 import { getDiscoveryGenerationHints } from "./discovery-generation.js";
 import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import { runTest } from "./runner.js";
@@ -819,7 +819,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
-      if (req.method !== "POST" || !["/api/discovery-knowledge", "/api/discovery-knowledge/name", "/api/discover-application", "/api/discover-pages", "/api/guided-discovery/start", "/api/guided-discovery/capture", "/api/guided-discovery/attest", "/api/guided-discovery/close", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens"].includes(path)) {
+      if (req.method !== "POST" || !["/api/discovery-knowledge", "/api/discovery-knowledge/name", "/api/discovery-knowledge/names", "/api/discover-application", "/api/discover-pages", "/api/guided-discovery/start", "/api/guided-discovery/capture", "/api/guided-discovery/attest", "/api/guided-discovery/close", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens"].includes(path)) {
         json(res, 404, { error: "Not found" });
         return;
       }
@@ -1054,7 +1054,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         return;
       }
       if (path === "/api/guided-discovery/start" || path === "/api/guided-discovery/capture" || path === "/api/guided-discovery/attest" || path === "/api/guided-discovery/close") {
-        const input=body as {baseURL?:unknown;sessionId?:unknown;fromCapture?:unknown;toCapture?:unknown;controlName?:unknown}|null;
+        const input=body as {baseURL?:unknown;sessionId?:unknown;fromCapture?:unknown;toCapture?:unknown;controlName?:unknown;reviewNames?:unknown}|null;
         if(path==="/api/guided-discovery/close"){
           if(typeof input?.sessionId!=="string"||!RUN_ID.test(input.sessionId)){json(res,400,{error:"Invalid guided session ID."});return;}
           const closed=await guidedDiscovery.close(input.sessionId);
@@ -1075,14 +1075,14 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         try{
           const result=base?await guidedDiscovery.start(base.href):path==="/api/guided-discovery/attest"?
             await guidedDiscovery.attest(input!.sessionId as string,input!.fromCapture,input!.toCapture,input!.controlName):
-            await guidedDiscovery.capture(input!.sessionId as string);
+            await guidedDiscovery.capture(input!.sessionId as string,input?.reviewNames===true);
           json(res,200,result);
         }catch(error){
           json(res,422,{error:error instanceof Error?error.message:"Guided discovery could not complete."});
         }finally{activePreflight=false;}
         return;
       }
-      if (path === "/api/discovery-knowledge/name") {
+      if (path === "/api/discovery-knowledge/name" || path === "/api/discovery-knowledge/names") {
         if(activeRun||activePreflight||activeDeletion){
           json(res,409,{error:"Finish the active application operation before changing knowledge."});return;
         }
@@ -1090,7 +1090,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         try{base=validatedBaseURL((body as {baseURL?:unknown}|null)?.baseURL);}
         catch{json(res,400,{error:"Enter a valid application URL."});return;}
         activePreflight=true;
-        try{json(res,200,await updateDiscoveryName(savedDir,base.href,body));}
+        try{json(res,200,await (path.endsWith("/names")?updateDiscoveryNames: updateDiscoveryName)(savedDir,base.href,body));}
         catch(error){json(res,422,{error:error instanceof Error?error.message:"Could not update the approved control name."});}
         finally{activePreflight=false;}
         return;
@@ -1108,7 +1108,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           json(res,409,{error:"Finish the active browser operation before discovering pages."});return;
         }
         let base: URL;
-        const input=body as {baseURL?:unknown;additionalURLs?:unknown}|null;
+        const input=body as {baseURL?:unknown;additionalURLs?:unknown;reviewNames?:unknown}|null;
         try {
           base=validatedBaseURL(input?.baseURL);
           discoveryPageURLs(base.href,input?.additionalURLs);
@@ -1117,7 +1117,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         activePreflight=true;
         try{
-          const pages=await discoverApplicationPages(savedDir,base.href,input?.additionalURLs,suppliedBrowser);
+          const pages=await discoverApplicationPages(savedDir,base.href,input?.additionalURLs,suppliedBrowser,input?.reviewNames===true);
           json(res,200,{pages});
         }catch{
           json(res,422,{error:"Application page discovery could not start or complete."});
