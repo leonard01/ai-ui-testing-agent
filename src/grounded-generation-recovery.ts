@@ -15,11 +15,11 @@ export function recoverGroundedGeneration(value: unknown, requirements: string, 
     if (!record(step) || !record(step.action)) return step;
     const action = step.action;
     const target = action.target;
-    if (action.kind !== "click" || !record(target) ||
-        target.by !== "role" || target.role !== "link" ||
-        typeof target.name !== "string" || !target.name.trim() ||
-        Object.keys(target).some(k=>!["by","role","name"].includes(k))) return step;
-    const name = target.name;
+    if (action.kind !== "click" || !record(target)) return step;
+    const name = target.by==="role" && target.role==="link" && Object.keys(target).every(k=>["by","role","name"].includes(k))
+      ? target.name : target.by==="label" && Object.keys(target).every(k=>["by","value"].includes(k))
+      ? target.value : undefined;
+    if(typeof name!=="string"||!name.trim())return step;
     if (!clauses.some(clause => clause === "Click " + name + "." || clause === "Click " + name)) return step;
     const matches = snapshot.controls.filter(c=>c.name===name || c.visibleText===name);
     if (matches.length !== 1 || matches[0].kind !== "link" || matches[0].visibleText !== name ||
@@ -76,11 +76,13 @@ export function recoverGroundedGeneration(value: unknown, requirements: string, 
     if (!record(action)) return {value:repairs.length?{...value,steps}:value,repairs};
     const target=action.target;
     if (subject!==expected && subject.includes(expected) && snapshot.sampleText.includes(subject) &&
-        action.kind==="assert-text" && action.expected===subject &&
-        (action.match===undefined || action.match==="exact") && !Object.hasOwn(action,"scope") &&
+        action.kind==="assert-text" &&
+        ((action.expected===subject && (action.match===undefined || action.match==="exact")) ||
+         (action.expected===expected && action.match==="contains")) && !Object.hasOwn(action,"scope") &&
         record(target) && ((target.by==="role" && target.role==="status" &&
           Object.keys(target).every(k=>["by","role"].includes(k))) ||
-          (target.by==="text" && target.value===subject && Object.keys(target).length===2))) {
+          (target.by==="text" && target.value===subject && Object.keys(target).length===2 &&
+           action.expected===subject && action.match!=="contains"))) {
       repairs.push("explicit-contains-comparison:steps[1].action");
       steps[1]={...step,action:{...action,target:{by:"text",value:subject},expected,match:"contains"}};
     }
