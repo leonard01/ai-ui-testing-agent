@@ -144,3 +144,17 @@ The proposed release criteria are documented in [the roadmap](../ROADMAP.md#v04-
 [CI 46277629392](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46277629392) passed at `ef8c9b2`: 365 unit tests, 63 sanity browser executions and 54 targeted browser executions (overlapping suites, not unique test counts). The injected-provider integration now deliberately reproduces DM03's incorrect later-state link role in every condition and demonstrates recovery only in the populated condition. This verifies the correction path, not a live improvement estimate.
 
 Repeat the original six scenarios, all three conditions, identical model/response/reasoning/completion settings, and unchanged oracle. Record clean first-pass, first-model-pass and final fidelity separately; inspect actual provider categories and bounded schema diagnostics on interruption. The second live run is explicitly opted in by this commit. Do not change the scoring oracle or pool incomplete unmatched rows to claim an improvement. No further model calls are required merely to establish deterministic correction behavior.
+
+
+### Second live comparison — provider-limited
+
+[Live run 46277986877](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46277986877) at `39bec74` stopped on an explicit upstream HTTP 429 (`rate-limit`) during its second generation operation. DM01/off passed on one model call after a recorded JSON repair (2070 tokens); no matched triplets completed. Do not interpret this as evidence that memory worsened or improved. The precise diagnostic now distinguishes this provider failure from a schema or fidelity failure. Deterministic CI passed at the same commit. Do not immediately repeat the live run against the same exhausted provider quota.
+
+To conserve quota without altering the test descriptions or oracle, run a complete matched triplet, or a small group of triplets, explicitly:
+
+```powershell
+node scripts/discovery-memory-benchmark.mjs --live --cases=DM03
+node scripts/discovery-memory-benchmark.mjs --live --cases=DM05,DM06
+```
+
+Use the optional `discovery_cases` input with the `discovery-memory` workflow profile when dispatch is available. Blank retains all six cases. The original condition rotation is preserved for every selected case, even when run independently. Each report records selected IDs and whether the full corpus was selected. Completion is relative to the selected batch, not the full suite. Never combine individual off/empty/populated rows across interrupted runs to manufacture a matched triplet. Report complete triplets with their commit, settings, seed provenance and selection; a subset cannot establish the full acceptance gate. These changes do not trigger further live inference.
