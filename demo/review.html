@@ -4701,10 +4701,12 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         $("application-memory-status").textContent = memoryHints.length
           ? memoryHints.map(item => item.text).join(" ")
           : "No relevant verified prerequisite memory was used for this generation.";
+        if(data.discoveryMemoryHintCount>0) $("application-memory-status").textContent+=" "+data.discoveryMemoryHintCount+" historical discovery hints supplied (advisory only).";
         renderSteps();
         $("generation-status").textContent = "Draft ready for review; nothing has been executed." +
           (coverageBlockers().length ? " Review or acknowledge unresolved requirement mappings before saving or running." : "") +
           (data.generationAttempts > 1 ? " One extra AI call was used to correct the draft format." : "") +
+          (data.discoveryMemoryHintCount>0 ? " "+data.discoveryMemoryHintCount+" discovery hints supplied; review against current evidence." : "") +
           (data.diagnostics?.blockingCredentialSteps?.length
             ? " BLOCKED: Save Test and Save & Run require approved login credentials. See the red blocker panel in Test Editor."
             : "") +
