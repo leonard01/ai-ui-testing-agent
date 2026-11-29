@@ -1,0 +1,145 @@
+import {mkdir,cp,writeFile} from "node:fs/promises";
+import {existsSync} from "node:fs";
+import {join} from "node:path";
+import {randomUUID} from "node:crypto";
+import {execFileSync} from "node:child_process";
+import {loadEnvFile} from "node:process";
+import {pathToFileURL} from "node:url";
+import {setTimeout as delay} from "node:timers/promises";
+import {chromium} from "playwright";
+import {createReviewServer} from "../dist/review-server.js";
+import {getDiscoveryGenerationHints} from "../dist/discovery-generation.js";
+import {createDiscoveryBenchmarkSite} from "./discovery-benchmark-site.mjs";
+import {seedDiscoveryBenchmark} from "./seed-discovery-benchmark.mjs";
+import {discoveryBenchmarkCases,discoveryBenchmarkVersion,scoreDiscoveryDraft} from "./discovery-benchmark-cases.mjs";
+
+export const conditions=Object.freeze(["off","empty","populated"]);
+const memoryDirs=["application-discovery","application-discovery-sequences","application-discovery-names"];
+const completed=new Set(["GEN-VALID","GEN-FIDELITY-FAIL","GEN-SCHEMA-FAIL"]);
+export function pairedSchedule(cases=discoveryBenchmarkCases){
+ return cases.flatMap((c,i)=>conditions.map((_,j)=>({caseId:c.id,condition:conditions[(i+j)%conditions.length]})));
+}
+export function summarizeComparison(rows,cases=discoveryBenchmarkCases){
+ const byCondition=Object.fromEntries(conditions.map(condition=>{
+  const r=rows.filter(x=>x.condition===condition),done=r.filter(x=>completed.has(x.outcome));
+  const tokens=r.filter(x=>Number.isFinite(x.totalTokens));
+  return [condition,{planned:cases.length,assessed:done.length,passed:done.filter(x=>x.outcome==="GEN-VALID").length,
+   schemaAccepted:done.filter(x=>x.schemaAccepted).length,tokenMeasured:tokens.length,
+   totalTokens:tokens.length?tokens.reduce((sum,x)=>sum+x.totalTokens,0):null}];
+ }));
+ const pairs=cases.flatMap(c=>{
+  const r=conditions.map(condition=>rows.find(x=>x.caseId===c.id&&x.condition===condition));
+  if(!r.every(x=>x&&completed.has(x.outcome)))return [];
+  return [{caseId:c.id,off:r[0].outcome,empty:r[1].outcome,populated:r[2].outcome,
+   populatedVsOff:Number(r[2].outcome==="GEN-VALID")-Number(r[0].outcome==="GEN-VALID")}];
+ });
+ return {byCondition,matchedTriplets:pairs.length,pairedOutcomes:pairs,
+  populatedMinusOffPasses:pairs.length?pairs.reduce((sum,r)=>sum+r.populatedVsOff,0):null};
+}
+async function listen(server){
+ await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+ return "http://127.0.0.1:"+server.address().port;
+}
+async function close(server){if(server?.listening){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}}
+async function post(url,body){
+ const response=await fetch(url+"/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(240000)});
+ return {status:response.status,data:await response.json()};
+}
+const providerStop=data=>[401,403,429].includes(data.providerStatus)||["authentication","quota","rate-limit"].includes(data.category);
+
+/** Matched generation only. Never executes a generated test or writes to the
+ * user's real saved workspace. Optional injection is for deterministic CI. */
+export async function runDiscoveryMemoryBenchmark({output,browser,provider,intervalMs=60000,cases=discoveryBenchmarkCases}){
+ if(!Number.isFinite(intervalMs)||intervalMs<0)throw Error("Invalid interval");
+ await mkdir(output,{recursive:false});
+ const rows=pairedSchedule(cases).map(r=>({...r,outcome:"NOT-ATTEMPTED"}));
+ const summary={benchmark:"discovery-memory",version:discoveryBenchmarkVersion,
+  sha:"unknown",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",
+  reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",
+  mode:provider?"injected-provider":"live",startedAt:new Date().toISOString(),providerOperations:0,rows};
+ try{summary.sha=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();}catch{}
+ const persist=async()=>{
+  summary.comparison=summarizeComparison(rows,cases);
+  summary.complete=summary.comparison.matchedTriplets===cases.length;
+  await writeFile(join(output,"summary.json"),JSON.stringify(summary,null,2)+"\n");
+ };
+ const workspaces=Object.fromEntries(conditions.map(c=>[c,join(output,c)]));
+ const servers={};
+ let ownedBrowser,site,stop=false;
+ try{
+  await persist();
+  const origin=await listen(site=createDiscoveryBenchmarkSite());
+  const trainingBrowser=browser??(ownedBrowser=await chromium.launch());
+  for(const path of Object.values(workspaces))await mkdir(path);
+  summary.memorySeed=await seedDiscoveryBenchmark(workspaces.populated,origin,trainingBrowser);
+  // Off contains the same captured knowledge, but generation opts out.
+  for(const dir of memoryDirs)await cp(join(workspaces.populated,dir),join(workspaces.off,dir),{recursive:true});
+  const urls={};
+  for(const condition of conditions){
+   servers[condition]=await createReviewServer(workspaces[condition],trainingBrowser,provider);
+   urls[condition]=await listen(servers[condition]);
+  }
+  await persist();
+  for(const row of rows){
+   if(stop)break;
+   const c=cases.find(x=>x.id===row.caseId),baseURL=origin+c.entry,workspace=workspaces[row.condition];
+   try{
+    const hints=await getDiscoveryGenerationHints(workspace,baseURL,c.instructions);
+    if(row.condition==="empty"&&(hints.length||[...memoryDirs,"application-memory","control-memory"].some(dir=>existsSync(join(workspace,dir)))))throw Error("Empty condition contaminated");
+    if(row.condition!=="empty"&&!hints.length)throw Error("Seeded case has no relevant evidence");
+    row.expectedDiscoveryHints=row.condition==="populated"?hints.length:0;
+    if(summary.providerOperations)await delay(intervalMs);
+    summary.providerOperations++;
+    const started=Date.now();
+    const {status,data}=await post(urls[row.condition],{baseURL,requirements:c.instructions,provider:"groq",useApplicationMemory:row.condition!=="off"});
+    row.durationMs=Date.now()-started;row.httpStatus=status;
+    row.modelCalls=data.aiUsage?.modelCalls??null;
+    row.generationAttempts=data.generationAttempts??data.attempts??null;
+    const usage=data.aiUsage?.summary;
+    row.totalTokens=usage?.requests>0&&usage.unknownRequests===0?usage.totalTokens:null;
+    row.inputTokens=row.totalTokens!==null?usage.inputTokens:null;
+    row.outputTokens=row.totalTokens!==null?usage.outputTokens:null;
+    row.discoveryHintCount=data.discoveryMemoryHintCount??null;
+    row.controlHintCount=data.controlMemoryHintCount??null;
+    row.prerequisiteHintCount=Array.isArray(data.memorySuggestions)?data.memorySuggestions.length:null;
+    row.schemaAccepted=status===200&&!!data.definition;
+    row.firstAttemptAccepted=row.schemaAccepted&&row.generationAttempts===1;
+    if(row.schemaAccepted){
+     if(row.discoveryHintCount!==row.expectedDiscoveryHints||row.controlHintCount!==0||row.prerequisiteHintCount!==0||data.needsReview!==true)throw Error("Memory condition mismatch");
+     row.staticChecks=scoreDiscoveryDraft(data.definition,c,baseURL);
+     row.outcome=row.staticChecks.passed?"GEN-VALID":"GEN-FIDELITY-FAIL";
+    }else if(data.category==="schema-validation"){
+     row.outcome="GEN-SCHEMA-FAIL";
+    }else{
+     row.outcome=data.source==="inspection"?"UNAVAILABLE":"PROVIDER-OR-GENERATION-ERROR";
+     if(providerStop(data))stop=true;
+    }
+   }catch{
+    row.outcome="HARNESS-ERROR";stop=true;
+   }finally{await persist();}
+  }
+ }finally{
+  for(const server of Object.values(servers))await close(server);
+  await close(site);await ownedBrowser?.close();
+  summary.finishedAt=new Date().toISOString();await persist();
+ }
+ return summary;
+}
+async function main(){
+ const args=process.argv.slice(2);
+ if(!args.includes("--live")||args.some(a=>a!=="--live"&&!a.startsWith("--interval-ms=")))throw Error("Explicit --live required; optional --interval-ms=60000");
+ if(existsSync(".env"))loadEnvFile(".env");
+ if(!process.env.GROQ_API_KEY?.trim())throw Error("Configure GROQ_API_KEY locally or in the trusted workflow");
+ process.env.GROQ_MODEL??="openai/gpt-oss-20b";
+ process.env.GROQ_RESPONSE_POLICY??="json";
+ process.env.GROQ_REASONING_EFFORT??="low";
+ process.env.GROQ_MAX_COMPLETION_TOKENS??="2500";
+ const intervalMs=Number(args.find(a=>a.startsWith("--interval-ms="))?.slice(14)??60000);
+ const root="regression-history";await mkdir(root,{recursive:true});
+ const output=join(root,"live-discovery-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomUUID().slice(0,8));
+ const summary=await runDiscoveryMemoryBenchmark({output,intervalMs});
+ console.log(JSON.stringify({output,complete:summary.complete,comparison:summary.comparison},null,2));
+ // Model fidelity failures are measured outcomes, not harness infrastructure failures.
+ if(!summary.complete)process.exitCode=1;
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(()=>{console.error("Discovery memory benchmark did not complete; inspect local evidence.");process.exitCode=2;});
