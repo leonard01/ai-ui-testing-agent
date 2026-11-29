@@ -24,3 +24,13 @@ test("does not apply discovery repair without exact positive requested and gener
  const incorrectPrefix={steps:steps.map((s,i)=>i===1?{action:{...s.action,target:{by:"intent",value:"Different"}}}:s)};
  assert.equal(run(incorrectPrefix).repairs.length,0);
 });
+
+test("later negative or conditional constraints prevent historical role relaxation",()=>{
+ for(const suffix of [
+  " Do not click Manage notifications.",
+  " Never click that link.",
+  " Only if the account is active.",
+  " Proceed without opening notifications.",
+  " Don't continue."
+ ])assert.equal(run(definition,requirements+suffix).repairs.length,0);
+});
