@@ -3,12 +3,13 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { browserRequestDecision } from "./browser-request-policy.js";
 import { ensureAllowedNavigation } from "./inspect.js";
 import { captureGuidedDiscovery, saveApplicationDiscovery } from "./application-discovery.js";
+import { newDiscoverySequence, appendDiscoveryCapture, saveDiscoverySequence, MAX_GUIDED_CAPTURES, type DiscoverySequence } from "./discovery-sequence.js";
 
 const SESSION_MS=15*60*1000;
-const MAX_CAPTURES=20;
+const MAX_CAPTURES=MAX_GUIDED_CAPTURES;
 interface Session {
  id:string; origin:string; browser:Browser; ownsBrowser:boolean; context:BrowserContext; page:Page;
- timer:ReturnType<typeof setTimeout>; captures:number; response?:{url:string;status:number};
+ timer:ReturnType<typeof setTimeout>; captures:number; sequence:DiscoverySequence; response?:{url:string;status:number};
 }
 
 /** A single short-lived browser session for explicit human navigation.
@@ -44,7 +45,7 @@ export function createGuidedDiscovery(workspace:string,suppliedBrowser?:Browser)
    const id=randomUUID();
    const timer=setTimeout(()=>{void close(id);},SESSION_MS);
    timer.unref();
-   const current:Session={id,origin:entry.origin,browser,ownsBrowser:!suppliedBrowser,context,page,timer,captures:0};
+   const current:Session={id,origin:entry.origin,browser,ownsBrowser:!suppliedBrowser,context,page,timer,captures:0,sequence:newDiscoverySequence(entry.origin)};
    session=current;
    page.on("close",()=>{void close(id);});
    context.on("page",popup=>{if(popup!==page)void popup.close().catch(()=>{});});
@@ -82,8 +83,19 @@ export function createGuidedDiscovery(workspace:string,suppliedBrowser?:Browser)
    if(session!==current)throw Error("Guided discovery session closed during capture.");
    current.captures++;
    const saved=discovery.status==="observed"||discovery.status==="partial";
-   if(saved)await saveApplicationDiscovery(workspace,discovery);
-   return {discovery,saved,captures:current.captures,maxCaptures:MAX_CAPTURES};
+   let sequenceSaved=false;
+   if(saved){
+    await saveApplicationDiscovery(workspace,discovery);
+    const next=appendDiscoveryCapture(current.sequence,discovery,current.captures);
+    try{
+     await saveDiscoverySequence(workspace,next);
+     current.sequence=next;sequenceSaved=true;
+    }catch{
+     // The observation exists, but a failed sequence write creates a gap.
+    }
+   }
+   return {discovery,saved,captures:current.captures,maxCaptures:MAX_CAPTURES,sequenceSaved,
+    observedRelationships:current.sequence.relationships.length};
   }finally{busy=false;}
  }
  return {start,capture,close,isOpen:()=>!!session||busy};
