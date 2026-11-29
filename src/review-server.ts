@@ -19,6 +19,7 @@ import { requiresExactText } from "./assertion-repair-policy.js";
 import { assertCredentialsReviewed, unresolvedCredentialSteps } from "./credential-guard.js";
 import { getApplicationMemory, getMemorySuggestions, observeSuccessfulRun } from "./application-memory.js";
 import { getControlMemoryHints, recordVerifiedControls, type ControlObservation } from "./control-memory.js";
+import { recordExecutionTransitions, type ExecutionTransition } from "./execution-transition-memory.js";
 import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDraft } from "./draft-storage.js";
 import { ensureAllowedNavigation } from "./inspect.js";
 import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages } from "./application-discovery.js";
@@ -1746,8 +1747,10 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
               entry.runId = run.id;
               try {
                 const controlObservations: ControlObservation[] = [];
+        const transitionObservations: ExecutionTransition[] = [];
                 const report = await runTest(definition, {
                   onVerifiedControl: observation => controlObservations.push(observation),
+          onVerifiedTransition: observation => transitionObservations.push(observation),
                   baseURL: base.href, outputDir: run.outputDir, timeoutMs,
                   onAssertionSearchIndex: (stepId, evidence) =>
                     run.assertionSearchIndex?.set(stepId, evidence),
@@ -1757,6 +1760,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
                 // Store only bounded evidence after a complete successful approved run.
                 await observeSuccessfulRun(savedDir, base.href, definition, report).catch(() => {});
                 await recordVerifiedControls(savedDir, base.href, report, controlObservations).catch(() => {});
+          await recordExecutionTransitions(savedDir, base.href, report, transitionObservations).catch(() => {});
                 await persistRun(run, "finished").catch(() => {
                   // A full disk should not change the already produced verdict.
                 });
@@ -1828,8 +1832,10 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         // Execute only when explicitly requested, using the *saved* approved test.
         // Runs are serialized to avoid opening several Chromiums on old laptops.
         const controlObservations: ControlObservation[] = [];
+                const transitionObservations: ExecutionTransition[] = [];
         void runTest(definition, {
           onVerifiedControl: observation => controlObservations.push(observation),
+                  onVerifiedTransition: observation => transitionObservations.push(observation),
           baseURL: base.href, outputDir: job.outputDir, timeoutMs,
           onAssertionSearchIndex: (stepId, entries) => job.assertionSearchIndex?.set(stepId, entries),
           onElementSearchIndex: (stepId, entries) => retainElementEvidence(job, stepId, entries),
@@ -1837,6 +1843,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           job.report = report;
           await observeSuccessfulRun(savedDir, base.href, definition, report).catch(() => {});
           await recordVerifiedControls(savedDir, base.href, report, controlObservations).catch(() => {});
+                await recordExecutionTransitions(savedDir, base.href, report, transitionObservations).catch(() => {});
           await persistRun(job, "finished").catch(() => {});
           job.state = "finished";
         }).catch(async () => {
