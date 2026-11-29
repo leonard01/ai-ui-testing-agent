@@ -28,15 +28,23 @@ const proposalSchema = z.object({
  * Legacy model responses remain reviewable during the transition.
  */
 export function decodeEmbeddedCoverage(candidate: Record<string, unknown>, instructions: string) {
-  const {coverage, requirementNotes, ...definition} = candidate;
+  const {coverage, requirementNotes, requirementIds: misplacedRootIds, ...definition} = candidate;
   if (!Array.isArray(definition.steps)) return {candidate: definition, proposal: coverage};
   const embedded = definition.steps.some(step => step && typeof step === "object" && ("requirementIds" in step || "requirementNotes" in step))
-    || requirementNotes !== undefined;
+    || requirementNotes !== undefined || Object.hasOwn(candidate, "requirementIds");
   if (!embedded) return {candidate: definition, proposal: coverage};
   const source = sourceRequirements(instructions);
   const known = new Set(source.map(row => row.id));
   const links = new Map<string, string[]>();
   const problems: string[] = [];
+  // A root list cannot establish which step satisfies a requirement. Keep only
+  // the explicit step-local mappings and surface the invalid placement for review.
+  if (Object.hasOwn(candidate, "requirementIds")) {
+    problems.push("Requirement IDs were incorrectly supplied at the test root; only step-local mappings are usable.");
+    if (!Array.isArray(misplacedRootIds) || misplacedRootIds.some(id => typeof id !== "string" || !known.has(id))) {
+      problems.push("Invalid or unknown root requirement IDs.");
+    }
+  }
   const prerequisites: string[] = [];
   const noteSources: unknown[] = requirementNotes === undefined ? [] : [requirementNotes];
   const steps = definition.steps.map(step => {
