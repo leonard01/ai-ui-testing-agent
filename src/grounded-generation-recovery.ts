@@ -7,6 +7,7 @@ export function recoverGroundedGeneration(value: unknown, requirements: string, 
   const record = (v: unknown): v is Record<string, unknown> =>
     !!v && typeof v === "object" && !Array.isArray(v);
   if (!record(value) || !Array.isArray(value.steps)) return {value, repairs: []};
+  const originalSteps = value.steps;
   const repairs: string[] = [];
   // Only the standalone imperative is supported; explicit link-role constraints,
   // complex clauses and duplicate controls are not eligible for conversion.
@@ -22,6 +23,20 @@ export function recoverGroundedGeneration(value: unknown, requirements: string, 
     if(typeof name!=="string"||!name.trim())return step;
     if (!clauses.some(clause => clause === "Click " + name + "." || clause === "Click " + name)) return step;
     const matches = snapshot.controls.filter(c=>c.name===name || c.visibleText===name);
+    // A button's accessible name is not necessarily a form label. Repair
+    // only an exact requested click, with unique initial-page evidence and
+    // no associated label with that name anywhere in the snapshot.
+    if(target.by==="label" && matches.length===1 &&
+       matches[0].kind==="button" && matches[0].name===name &&
+       !matches[0].hidden && !matches[0].disabled &&
+       !snapshot.controls.some(c=>c.label===name || c.placeholder===name) &&
+       originalSteps.slice(0,index).every(prior=>record(prior)&&record(prior.action)&&
+         (prior.action.kind==="fill"||prior.action.kind==="select-option"||
+          prior.action.kind==="check"||prior.action.kind==="uncheck"||
+          (prior.action.kind==="navigate"&&prior===originalSteps[0]&&prior.action.url===snapshot.url)))){
+      repairs.push("grounded-button-name:steps["+index+"].action.target");
+      return {...step,action:{...action,target:{by:"role",role:"button",name}}};
+    }
     if (matches.length !== 1 || matches[0].kind !== "link" || matches[0].visibleText !== name ||
         matches[0].hidden || matches[0].disabled || snapshot.sampleText.includes(name)) return step;
     repairs.push("grounded-link-text:steps["+index+"].action.target");
