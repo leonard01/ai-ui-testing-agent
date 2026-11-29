@@ -38,3 +38,30 @@ Run 46234906852; commit 95e6c13; same model, JSON policy, low reasoning, 2500 co
 | C18 | Fidelity failure | Completion omitted entirely; delete target name does not match actual button |
 
 Original inspection diagnostics (run 46234961203, commit 9560313) confirmed missing link discovery, option values, container text and visible paragraphs. Enhanced inspection build, unit tests, fixture and inspection checks, sanity and targeted regression passed (run 46235477268, commit e958e3d). Enhanced combined generation is a separate pinned run 46235477267. Do not infer causation from single stochastic samples. Radio click can be a valid alternative; the initial structural oracle intentionally remains frozen for comparability while the identity audit checks alternate action and actual option value separately.
+
+## Enhanced inspection comparison
+
+Run 46235477267; commit e958e3d. All 18 cases attempted, no rate limits. Nine GEN-VALID, five GF, four GEN-FIDELITY-FAIL. All nine deterministic controls passed. The named-target audit passed for the nine structurally valid cases, but does not establish runtime resolution.
+
+| Case | Original | Enhanced |
+|---|---|---|
+| C01 | GEN-VALID | GF: root requirementIds |
+| C02 | GEN-VALID | GEN-VALID |
+| C03 | GF | Fidelity: assert-text substituted for assert-visible |
+| C04 | GEN-VALID | Fidelity: assert-text substituted for assert-visible |
+| C05 | GEN-VALID | GEN-VALID |
+| C06 | GF | GF: missing provenance |
+| C07 | GF | GF: missing provenance |
+| C08 | GEN-VALID | GF: root requirementIds |
+| C09 | Fidelity | GEN-VALID |
+| C10 | GEN-VALID | GEN-VALID |
+| C11 | Fidelity | GEN-VALID |
+| C12 | Fidelity | GEN-VALID |
+| C13 | GEN-VALID | GEN-VALID |
+| C14 | GEN-VALID | GEN-VALID |
+| C15 | Fidelity | Fidelity: unrelated state-changing click; changed assertion |
+| C16 | GEN-VALID | GEN-VALID |
+| C17 | Fidelity | GF: unsupported link role and root requirementIds |
+| C18 | Fidelity | Fidelity: incomplete workflow and incorrect status |
+
+Scoping improved from 1/4 to 4/4; overall structural score stayed 9/18. These are single stochastic observations. Root-level requirement ID recovery must never infer step mappings or suppress review warnings. Clarify provenance, visible versus text assertions, exact comparison and supported link locator strategy in the generation prompt. The queued extended run 46236625243 remains pinned to pre-fix commit 956584a and is a baseline for the 22 new scenarios, not validation of these fixes.
