@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increment 2 implemented; maintainer authorises progression · Increment 2a and 3 ready for implementation
+**Status:** Increment 2a implemented · Increment 3 approved for implementation
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -205,6 +205,15 @@ Maintainer feedback after increment 2 implementation (30 November 2026):
 | Delete saved elements | Explicitly remove a saved element from that URL's collection with confirmation. Preserve other records. Rediscover to add it again. |
 
 Keep the current 10-item pagers, page scoping, atomic persistence, rediscovery safeguards and no-AI path. Once flows reference elements, prevent deletion of referenced elements and identify the dependent flows; do not cascade-delete or silently break flows. This dependency rule is a proposed flow-design safeguard.
+
+**Implementation.** Scan history retains the 30 most recent distinct saveable URLs whose requested page was observed, including pages with no saved elements. History is stored independently from saved elements. Selecting a history entry fills the address field. Saved element edits change only the name. Confirmed deletion keeps the page revision and invalidates its outstanding scan results so re-adding a control begins with a fresh scan.
+
+### Increment 2a manual acceptance
+
+1. Start the review server and the 23-control fixture using [the increment 2 setup](#12-increment-2-implementation-and-manual-acceptance). In a fresh acceptance workspace, scan `http://127.0.0.1:3201/`, select `button11` on page two, return to page one, and choose **Add all on current page**. Check that 11 rows are selected across all pages. Choose **Save selected elements** to retain them.
+2. Scan `http://127.0.0.1:3201/other` and leave its controls unsaved. Stop the fixture and restart the review server. Both addresses should be available under **Previously scanned pages**. Choosing one fills **Page URL**. Use **Recall saved elements** to check the empty `/other` scope and the 11 saved records at `/`.
+3. Edit one saved name, recall the page again, and check the new name. Choose **Delete** on another row, cancel the confirmation, and check the list. Then confirm the deletion and check that only the selected row disappears. Start the fixture again and scan before re-adding that element.
+4. Scan `/` again and use **Add all on current page** on a page with both saved overlaps and eligible new rows. Confirm that overlapping rows stay unselected and the batch still needs explicit approval.
 
 ## 14. Increment 3 — manual single-page flow authoring
 

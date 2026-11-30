@@ -425,6 +425,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <form id="element-scan-form">
           <label for="element-scan-url">Page URL</label>
           <input id="element-scan-url" type="url" required maxlength="2048" autocomplete="off" value="http://127.0.0.1:3000">
+          <label for="element-scan-history">Previously scanned pages</label>
+          <select id="element-scan-history"><option value="">Choose a scanned page</option></select>
+          <p id="element-history-status" role="status" class="muted"></p>
           <div class="actions">
             <button type="button" id="element-recall-button" class="secondary">Recall saved elements</button>
             <button type="submit" id="element-scan-button">Scan page</button>
@@ -434,7 +437,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <div id="element-saved-results" class="catalog-table-wrap" hidden>
           <h3>Saved elements</h3>
           <table class="catalog-table" aria-label="Saved elements">
-            <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Observed state</th><th scope="col">Potential interactions</th><th scope="col">Observed at</th></tr></thead>
+            <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Observed state</th><th scope="col">Potential interactions</th><th scope="col">Observed at</th><th scope="col">Manage</th></tr></thead>
             <tbody id="element-saved-rows"></tbody>
           </table>
           <div class="actions" aria-label="Saved element pages">
@@ -454,6 +457,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             <button type="button" id="element-scan-previous" class="secondary" aria-label="Previous found page">Previous</button>
             <span id="element-scan-range" aria-live="polite"></span>
             <button type="button" id="element-scan-next" class="secondary" aria-label="Next found page">Next</button>
+            <button type="button" id="element-select-page" class="secondary" hidden>Add all on current page</button>
           </div>
           <div id="element-save-actions" hidden>
             <div id="element-confirm-review" hidden>
@@ -5223,30 +5227,37 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     (() => {
       const url = $("element-scan-url"), button = $("element-scan-button");
       const recall = $("element-recall-button"), save = $("element-save-button"), confirmNew = $("element-confirm-new");
+      const history = $("element-scan-history"), addPage = $("element-select-page");
       const scanStatus = $("element-scan-status"), savedStatus = $("element-saved-status"), saveStatus = $("element-save-status");
       const types = { button: "Button", link: "Link", textbox: "Text field", checkbox: "Checkbox", radio: "Radio button",
         dropdown: "Dropdown", file: "File input", slider: "Slider", date: "Date input", time: "Time input", number: "Number input",
         color: "Color input", disclosure: "Disclosure", switch: "Switch" };
-      let scan = null, saved = null, foundElements = [], storedPositions = new Map(), busy = false, readable = false;
+      let scan = null, saved = null, foundElements = [], storedPositions = new Map(), busy = false, readable = false, savedEdit = null;
       const selected = new Set();
       const post = (action, payload) => requestJSON("/api/discovery-elements/" + action, { method: "POST",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
 
-      function paginate(prefix, renderRow) {
+      function paginate(prefix, renderRow, afterRender) {
         const rows = $(prefix + "-rows"), results = $(prefix + "-results"), range = $(prefix + "-range");
         const previous = $(prefix + "-previous"), next = $(prefix + "-next"), pageSize = 10;
         let elements = [], index = 0;
+        const current = () => elements.slice(index * pageSize, (index + 1) * pageSize);
         function render() {
           const start = index * pageSize, end = Math.min(start + pageSize, elements.length);
-          rows.replaceChildren(...elements.slice(start, end).map(renderRow));
+          rows.replaceChildren(...current().map(renderRow));
           results.hidden = elements.length === 0;
           previous.disabled = index === 0;
           next.disabled = end === elements.length;
           range.textContent = elements.length ? `${start + 1}–${end} of ${elements.length}` : "";
+          afterRender?.();
         }
         previous.onclick = () => { index--; render(); };
         next.onclick = () => { index++; render(); };
-        return { show(items) { elements = items; index = 0; render(); }, render };
+        return { show(items, reset = true) {
+          elements = items;
+          index = reset ? 0 : Math.min(index, Math.max(0, Math.ceil(items.length / pageSize) - 1));
+          render();
+        }, current, render };
       }
       function elementCells(element) {
         const observed = [element.visible ? "Visible" : "Hidden"];
@@ -5290,40 +5301,102 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if (existing) nameCell.append(make("p", existing.id === element.id ? `Saved as ${existing.name}` : `Review: overlaps saved position for ${existing.name}`, "muted"));
         row.append(selectCell, nameCell, ...elementCells(element));
         return row;
-      });
+      }, updateActions);
       const recalled = paginate("element-saved", element => {
-        const row = make("tr"), observedAt = make("time", new Date(element.observedAt).toLocaleString()), timeCell = make("td");
+        const row = make("tr"), observedAt = make("time", new Date(element.observedAt).toLocaleString()), timeCell = make("td"), controls = make("td");
+        const nameCell = make("td", element.name);
         row.dataset.elementId = element.id;
         observedAt.dateTime = element.observedAt;
         timeCell.append(observedAt);
-        row.append(make("td", element.name), ...elementCells(element), timeCell);
+        if (savedEdit?.id === element.id) {
+          const input = make("input"), apply = make("button", "Save name", "secondary"), cancel = make("button", "Cancel", "secondary");
+          input.type = "text";
+          input.maxLength = 120;
+          input.value = savedEdit.name;
+          input.setAttribute("aria-label", "Saved element name");
+          input.oninput = () => { savedEdit.name = input.value; };
+          apply.type = cancel.type = "button";
+          apply.disabled = !readable;
+          apply.onclick = () => changeSaved("rename", element, { name: savedEdit.name });
+          cancel.onclick = () => { savedEdit = null; recalled.render(); };
+          nameCell.replaceChildren(input);
+          controls.append(apply, cancel);
+        } else {
+          const edit = make("button", "Edit name", "secondary"), remove = make("button", "Delete", "danger");
+          edit.type = remove.type = "button";
+          edit.disabled = remove.disabled = !readable;
+          edit.setAttribute("aria-label", `Edit name of ${element.name}`);
+          remove.setAttribute("aria-label", `Delete saved element ${element.name}`);
+          edit.onclick = () => { savedEdit = { id: element.id, name: element.name }; recalled.render(); $("element-saved-rows").querySelector('input[aria-label="Saved element name"]').focus(); };
+          remove.onclick = () => {
+            if (window.confirm(`Delete saved element “${element.name}”?`)) void changeSaved("remove", element, { confirmed: true });
+          };
+          controls.append(edit, remove);
+        }
+        row.append(nameCell, ...elementCells(element), timeCell, controls);
         return row;
       });
+      const eligibleOnPage = () => found.current().filter(element => !storedPositions.has(element.locator.selector));
       function updateActions() {
         const available = !!canSave(), requiresReview = available && saved.elements.length > 0;
         $("element-save-actions").hidden = !available;
         $("element-confirm-review").hidden = !requiresReview;
         $("element-selected-count").textContent = `${selected.size} selected across all pages`;
         save.disabled = busy || !available || selected.size === 0 || (requiresReview && !confirmNew.checked);
+        addPage.hidden = !available;
+        addPage.disabled = busy || !available || eligibleOnPage().every(element => selected.has(element.id));
       }
+      addPage.onclick = () => {
+        if (addPage.disabled) return;
+        for (const element of eligibleOnPage()) selected.add(element.id);
+        confirmNew.checked = false;
+        found.render();
+      };
       function setBusy(value) {
         busy = value;
-        url.disabled = button.disabled = recall.disabled = value;
+        url.disabled = button.disabled = recall.disabled = history.disabled = value;
         $("element-scan-results").inert = $("element-saved-results").inert = value;
         updateActions();
       }
-      function showSaved(result) {
+      function showSaved(result, resetPage = true) {
         saved = result;
         readable = true;
         storedPositions = new Map(result.elements.map(element => [element.locator.selector, element]));
         for (const element of foundElements) if (storedPositions.has(element.locator.selector)) selected.delete(element.id);
         confirmNew.checked = false;
-        recalled.show(result.elements);
+        if (savedEdit && !result.elements.some(element => element.id === savedEdit.id)) savedEdit = null;
+        recalled.show(result.elements, resetPage);
         savedStatus.textContent = result.elements.length ? "Saved observations. Scan the page to find elements to add." : "No saved elements for this page.";
       }
       async function loadSaved(address) {
         try { showSaved(await post("recall", { url: address })); }
-        catch (error) { readable = false; savedStatus.textContent = error.message || "Could not recall saved elements."; }
+        catch (error) { readable = false; savedStatus.textContent = error.message || "Could not recall saved elements."; recalled.render(); }
+      }
+      async function changeSaved(action, element, fields) {
+        if (busy || !readable) return;
+        setBusy(true);
+        try {
+          const result = await post(action, { url: saved.url, id: element.id, expectedRevision: saved.revision, ...fields });
+          if (action === "remove") clearFound();
+          savedEdit = null;
+          showSaved(result, false);
+          if (action === "rename") savedStatus.textContent = "Saved element name updated.";
+          else savedStatus.textContent = "Saved element deleted. Scan the page to add it again.";
+        } catch (error) { savedStatus.textContent = error.message || "Could not update the saved element."; }
+        finally { setBusy(false); found.render(); }
+      }
+      function syncHistorySelection() {
+        try { history.value = new URL(url.value.trim()).href; }
+        catch { history.value = ""; }
+        if (!history.value) history.value = "";
+      }
+      async function loadHistory() {
+        try {
+          const result = await post("history", {});
+          history.replaceChildren(new Option("Choose a scanned page", ""), ...result.urls.map(address => new Option(address, address)));
+          syncHistorySelection();
+          $("element-history-status").textContent = "";
+        } catch (error) { $("element-history-status").textContent = error.message || "Could not read scanned pages."; }
       }
       function clearFound() {
         scan = null;
@@ -5336,12 +5409,20 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       }
       url.addEventListener("input", () => {
         saved = null;
+        savedEdit = null;
         readable = false;
         storedPositions.clear();
         savedStatus.textContent = "";
         recalled.show([]);
         clearFound();
+        syncHistorySelection();
       });
+      history.onchange = () => {
+        if (!history.value || busy) return;
+        url.value = history.value;
+        url.dispatchEvent(new Event("input"));
+      };
+      if (!authenticationDiscoveryEnabled) void loadHistory();
       recall.onclick = async () => {
         if (busy) return;
         setBusy(true);
@@ -5365,7 +5446,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           const count = report.elements.length;
           const countMessage = count ? `${count} interactive ${count === 1 ? "element" : "elements"} found.` : "No standard interactive elements found.";
           const message = report.status === "observed" ? countMessage : report.status === "partial" ? `Partial scan. ${countMessage}` : "Could not scan the page.";
-          scanStatus.textContent = [message, ...report.limitations, report.saveUnavailable].filter(Boolean).join(" ");
+          scanStatus.textContent = [message, ...report.limitations, report.saveUnavailable, report.historyWarning].filter(Boolean).join(" ");
+          if (report.status === "observed" || report.status === "partial") void loadHistory();
         } catch (error) {
           scanStatus.textContent = error.message || "Could not scan the page.";
         } finally {

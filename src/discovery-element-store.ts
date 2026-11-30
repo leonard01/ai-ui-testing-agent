@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { discoveryElementActions, discoveryLimits, type scanPageElements } from "./application-discovery.js";
+import { replaceDiscoveryJSON } from "./discovery-local-json.js";
 
 const maxStoredElements = 2000;
 const maxStoreBytes = 3 * 1024 * 1024;
@@ -23,7 +24,7 @@ const savedElement = z.object({
   return actions.length === element.actions.length && actions.every((action, index) => action === element.actions[index]);
 });
 const collection = z.object({ schemaVersion: z.literal(1), url: z.string(), revision: revision.min(1),
-  elements: z.array(savedElement).min(1).max(maxStoredElements) }).strict().refine(saved =>
+  elements: z.array(savedElement).max(maxStoredElements) }).strict().refine(saved =>
   new Set(saved.elements.map(element => element.id)).size === saved.elements.length &&
   new Set(saved.elements.map(element => element.locator.selector)).size === saved.elements.length);
 type Collection = z.infer<typeof collection>;
@@ -31,6 +32,9 @@ type ScanReport = Awaited<ReturnType<typeof scanPageElements>>;
 const recallInput = z.object({ url: z.string() }).strict();
 const saveInput = recallInput.extend({ scanId: uuid, expectedRevision: revision, confirmNew: z.boolean().optional(),
   selected: z.array(z.object({ id: uuid, name: z.string().trim().pipe(name) }).strict()).min(1).max(discoveryLimits.controls) });
+const changeInput = recallInput.extend({ id: uuid, expectedRevision: revision });
+const renameInput = changeInput.extend({ name: z.string().trim().pipe(name) });
+const deleteInput = changeInput.extend({ confirmed: z.literal(true) });
 const writes = new Set<string>();
 
 export class DiscoveryElementStoreError extends Error {
@@ -64,6 +68,33 @@ export function createDiscoveryElementStore(root: string) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return { schemaVersion: 1, url, revision: 0, elements: [] };
       throw new DiscoveryElementStoreError(500, "Saved elements could not be read. The stored file was left in place.");
     }
+  }
+
+  async function withPageWrite<T>(url: string, operation: () => Promise<T>): Promise<T> {
+    const file = fileFor(url);
+    if (writes.has(file)) throw new DiscoveryElementStoreError(409, "Another change is in progress for this page. Recall saved items before trying again.");
+    writes.add(file);
+    try { return await operation(); }
+    finally { writes.delete(file); }
+  }
+
+  async function update(url: string, expectedRevision: number, change: (elements: Collection["elements"]) => Promise<Collection["elements"]>) {
+    return withPageWrite(url, async () => {
+      const current = await read(url);
+      if (current.revision !== expectedRevision)
+        throw new DiscoveryElementStoreError(409, "Saved elements changed. Recall them before trying again.");
+      const elements = await change(current.elements);
+      try {
+        const next = collection.parse({ ...current, revision: current.revision + 1, elements });
+        const json = JSON.stringify(next, null, 2) + "\n";
+        if (Buffer.byteLength(json) > maxStoreBytes) throw new DiscoveryElementStoreError(409, "This page has reached the saved element storage limit.");
+        await replaceDiscoveryJSON(fileFor(url), json);
+        return next;
+      } catch (error) {
+        if (error instanceof DiscoveryElementStoreError) throw error;
+        throw new DiscoveryElementStoreError(500, "Could not save elements. Recall the saved list before trying again.");
+      }
+    });
   }
 
   return {
@@ -104,37 +135,45 @@ export function createDiscoveryElementStore(root: string) {
       if (selectedById.size !== selected.length || additions.length !== selected.length)
         throw new DiscoveryElementStoreError(400, "Some selected elements do not belong to this scan.");
 
-      const file = fileFor(url);
-      if (writes.has(file)) throw new DiscoveryElementStoreError(409, "Another save is in progress. Recall saved elements before trying again.");
-      writes.add(file);
-      const temporary = `${file}.${randomUUID()}.tmp`;
-      try {
-        const current = await read(url);
-        if (current.revision !== expectedRevision)
-          throw new DiscoveryElementStoreError(409, "Saved elements changed. Recall them before trying again.");
-        const positions = new Set(current.elements.map(element => element.locator.selector));
+      const next = await update(url, expectedRevision, async elements => {
+        const positions = new Set(elements.map(element => element.locator.selector));
         if (additions.some(element => positions.has(element.locator.selector)))
           throw new DiscoveryElementStoreError(409, "A selected position overlaps a saved element. Review the saved list and select only new elements.");
-        if (current.elements.length && !confirmNew)
+        if (elements.length && !confirmNew)
           throw new DiscoveryElementStoreError(409, "Review the selected controls and confirm each is new before saving.");
-        if (current.elements.length + additions.length > maxStoredElements)
+        if (elements.length + additions.length > maxStoredElements)
           throw new DiscoveryElementStoreError(409, "This page has reached the saved element limit.");
 
-        const next = collection.parse({ ...current, revision: current.revision + 1, elements: [...current.elements, ...additions] });
-        const json = JSON.stringify(next, null, 2) + "\n";
-        if (Buffer.byteLength(json) > maxStoreBytes) throw new DiscoveryElementStoreError(409, "This page has reached the saved element storage limit.");
-        await mkdir(directory, { recursive: true, mode: 0o700 });
-        await writeFile(temporary, json, { flag: "wx", mode: 0o600 });
-        await rename(temporary, file);
-        scans.delete(scanId);
-        return next;
-      } catch (error) {
-        if (error instanceof DiscoveryElementStoreError) throw error;
-        throw new DiscoveryElementStoreError(500, "Could not save elements. Recall the saved list before trying again.");
-      } finally {
-        await unlink(temporary).catch(() => {});
-        writes.delete(file);
-      }
+        return [...elements, ...additions];
+      });
+      scans.delete(scanId);
+      return next;
+    },
+
+    async rename(input: unknown) {
+      const parsed = renameInput.safeParse(input);
+      if (!parsed.success) throw new DiscoveryElementStoreError(400, "Enter a valid name for the saved element.");
+      const { id, expectedRevision, name } = parsed.data;
+      const url = canonicalDiscoveryPageURL(parsed.data.url);
+      if (!url) throw new DiscoveryElementStoreError(400, urlError);
+      return update(url, expectedRevision, async elements => {
+        if (!elements.some(element => element.id === id)) throw new DiscoveryElementStoreError(409, "This element is no longer saved for the page.");
+        return elements.map(element => element.id === id ? { ...element, name } : element);
+      });
+    },
+
+    async remove(input: unknown) {
+      const parsed = deleteInput.safeParse(input);
+      if (!parsed.success) throw new DiscoveryElementStoreError(400, "Confirm deletion of a saved element.");
+      const { id, expectedRevision } = parsed.data;
+      const url = canonicalDiscoveryPageURL(parsed.data.url);
+      if (!url) throw new DiscoveryElementStoreError(400, urlError);
+      const next = await update(url, expectedRevision, async elements => {
+        if (!elements.some(element => element.id === id)) throw new DiscoveryElementStoreError(409, "This element is no longer saved for the page.");
+        return elements.filter(element => element.id !== id);
+      });
+      for (const [scanId, scan] of scans) if (scan.url === url) scans.delete(scanId);
+      return next;
     },
   };
 }

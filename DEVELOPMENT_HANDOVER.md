@@ -6,7 +6,7 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 ## Active Codex handover — element refinements and manual flow authoring
 
-**Date:** 30 November 2026. Start from the latest remote HEAD on `feat/discovery-authentication`. The maintainer reports increment 2 implemented and requests the next handover. No application code is changed by this handover.
+**Date:** 30 November 2026. Implementation started at remote `939f970`, with [baseline CI passing](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46423835570). The maintainer approved increments 2a and 3 after increment 2.
 
 ### A. Element management refinements (increment 2a)
 
@@ -17,6 +17,10 @@ Follow [section 13 of the design](docs/design/discovery.md#13-element-management
 - Edit saved element names and delete saved elements with explicit confirmation. Preserve IDs and locators when renaming. Never cascade-delete. Preserve the existing scan and rediscovery safeguards.
 
 Complete targeted tests and make a reviewable checkpoint before B.
+
+**Implementation checkpoint.** Current-page bulk selection retains selections elsewhere and leaves saved overlaps unavailable. The last 30 successfully observed saveable addresses are stored separately, including scans without saved controls. Name-only edits preserve IDs and locators. Confirmed removal retains the page revision and requires a fresh scan to add the control again. See the [2a manual checklist](docs/design/discovery.md#increment-2a-manual-acceptance).
+
+**Local validation.** Typecheck, build, 6 focused storage tests, and all 5 element Discovery browser tests passed. Browser coverage includes page-local selection, unsaved scan history after restart, saved name edits and confirmed deletion.
 
 ### B. Manual flow editor (increment 3)
 

@@ -106,3 +106,26 @@ test("competing writes and stale revisions cannot drop another selection", async
   await assert.rejects(losingStore.save(losingInput), { status: 409 });
   assert.deepEqual(await store.recall({ url }), winner.value);
 });
+
+test("rename and confirmed removal preserve identity, reject stale writes, and require a fresh scan to re-add", async t => {
+  const { root, store } = await fixture(t);
+  const first = element(1), second = element(2);
+  const initial = await store.save(request(store.registerScan(url, report(first, second)), 0, [choice(first), choice(second)]));
+  const renamed = await store.rename({ url, id: first.id, name: " New label ", expectedRevision: initial.revision });
+  assert.deepEqual(renamed.elements, [{ ...initial.elements[0], name: "New label" }, initial.elements[1]]);
+  await assert.rejects(store.rename({ url, id: first.id, name: "Stale", expectedRevision: initial.revision }), { status: 409 });
+  await assert.rejects(store.rename({ url, id: first.id, name: "  ", expectedRevision: renamed.revision }), { status: 400 });
+  await assert.rejects(store.remove({ url, id: first.id, confirmed: false, expectedRevision: renamed.revision }), { status: 400 });
+  assert.deepEqual(await store.recall({ url }), renamed);
+  const replacement = element(1);
+  const previousScan = store.registerScan(url, report(replacement));
+  const removed = await store.remove({ url, id: first.id, confirmed: true, expectedRevision: renamed.revision });
+  assert.deepEqual(removed.elements, [initial.elements[1]]);
+  await assert.rejects(store.save(request(previousScan, removed.revision, [choice(replacement)], true)), { status: 409 });
+  const empty = await store.remove({ url, id: second.id, confirmed: true, expectedRevision: removed.revision });
+  assert.deepEqual(empty.elements, []);
+  assert.deepEqual(await createDiscoveryElementStore(root).recall({ url }), empty);
+  await assert.rejects(store.save(request(store.registerScan(url, report(replacement)), 0, [choice(replacement)])), { status: 409 });
+  const discovered = await store.save(request(store.registerScan(url, report(replacement)), empty.revision, [choice(replacement)]));
+  assert.equal(discovered.elements[0].id, replacement.id);
+});

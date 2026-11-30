@@ -24,7 +24,8 @@ import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDra
 import { ensureAllowedNavigation } from "./inspect.js";
 import {filterInitialMemoryHints} from "./initial-memory-validation.js";
 import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages, discoveryLimits, scanPageElements } from "./application-discovery.js";
-import { createDiscoveryElementStore, DiscoveryElementStoreError } from "./discovery-element-store.js";
+import { canonicalDiscoveryPageURL, createDiscoveryElementStore, DiscoveryElementStoreError } from "./discovery-element-store.js";
+import { createDiscoveryScanHistory } from "./discovery-scan-history.js";
 import { createGuidedDiscovery } from "./guided-discovery.js";
 import { readDiscoveryFlowWorkspace, saveDiscoveryFlowWorkspace, DiscoveryFlowStorageError } from "./discovery-flow-storage.js";
 import { DiscoveryCredentialVaultError } from "./discovery-credential-vault.js";
@@ -221,6 +222,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     .replace("const advancedDiscoveryEnabled = false;", "const advancedDiscoveryEnabled = " + advancedDiscovery + ";");
   const savedDir = resolve(outputDir);
   const discoveryElements = createDiscoveryElementStore(savedDir);
+  const discoveryScanHistory = createDiscoveryScanHistory(savedDir);
   const discoveryCredentials = createDiscoveryCredentials(savedDir, discoveryVaultKey);
   const discoveryAuth = createDiscoveryAuth(savedDir, discoveryVaultKey);
   const authOperations = {
@@ -910,7 +912,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       }
       const credentialAction = /^\/api\/discovery-credentials\/(status|save|remove)$/.exec(path)?.[1] as "status" | "save" | "remove" | undefined;
       const authAction = /^\/api\/discovery-auth\/(prepare|run|retain|list|quarantine|suggest)$/.exec(path)?.[1] as keyof typeof authOperations | undefined;
-      if (req.method !== "POST" || (!credentialAction && !authAction && !advancedDiscoveryRoutes.has(path) && !["/api/discovery-elements/scan", "/api/discovery-elements/recall", "/api/discovery-elements/save", "/api/discovery-flows/read", "/api/discovery-flows/save", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
+      const elementAction = /^\/api\/discovery-elements\/(scan|history|recall|save|rename|remove)$/.exec(path)?.[1];
+      if (req.method !== "POST" || (!credentialAction && !authAction && !elementAction && !advancedDiscoveryRoutes.has(path) && !["/api/discovery-flows/read", "/api/discovery-flows/save", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
         json(res, 404, { error: "Not found" });
         return;
       }
@@ -933,7 +936,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         json(res, 503, { error: "Advanced discovery is paused." });
         return;
       }
-      if (path === "/api/discovery-elements/scan") {
+      if (elementAction === "scan") {
         const value = (body as { url?: unknown } | null)?.url;
         if (typeof value !== "string" || value.length > discoveryLimits.urlChars) {
           json(res, 400, { error: "Enter a valid HTTP or HTTPS page URL." });
@@ -948,16 +951,26 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         try {
           const report = await scanPageElements(url.href, suppliedBrowser);
-          json(res, 200, { ...report, ...discoveryElements.registerScan(value, report) });
+          const address = canonicalDiscoveryPageURL(value);
+          let historyWarning: string | undefined;
+          if (address && report.requestedPageMatched && (report.status === "observed" || report.status === "partial")) {
+            try { await discoveryScanHistory.record(address); }
+            catch { historyWarning = "The scan succeeded, but this page could not be added to scan history."; }
+          }
+          json(res, 200, { ...report, ...discoveryElements.registerScan(value, report), historyWarning });
         } catch {
           json(res, 502, { error: "The browser could not scan this page." });
         }
         return;
       }
-      if (path === "/api/discovery-elements/recall" || path === "/api/discovery-elements/save") {
+      if (elementAction === "history") {
+        try { json(res, 200, { urls: await discoveryScanHistory.list() }); }
+        catch { json(res, 500, { error: "Previously scanned pages could not be read. The history file was left in place." }); }
+        return;
+      }
+      if (elementAction === "recall" || elementAction === "save" || elementAction === "rename" || elementAction === "remove") {
         try {
-          const result = path.endsWith("/recall") ? await discoveryElements.recall(body) : await discoveryElements.save(body);
-          json(res, 200, result);
+          json(res, 200, await discoveryElements[elementAction](body));
         } catch (error) {
           if (error instanceof DiscoveryElementStoreError) json(res, error.status, { error: error.message });
           else json(res, 500, { error: "Saved elements are unavailable." });

@@ -105,7 +105,7 @@ test("scan one rendered page for editable sequential element names and transient
       expect((await request.post(reviewURL + path, { data: {} })).status(), path).toBe(503);
     }
     expect((await scan("file:///etc/passwd")).status()).toBe(400);
-    expect(await readdir(root)).toEqual([]);
+    expect(await readdir(root)).toEqual(["discovery-scan-history.json"]);
     expect(providerCalls).toBe(0);
   } finally {
     await close(review);
@@ -138,7 +138,7 @@ test("the scanner reports partial coverage and clears found results after an HTT
     await scan("/missing");
     await expect(status).toContainText("HTTP error");
     await expect(table).toBeHidden();
-    expect(await readdir(root)).toEqual([]);
+    expect(await readdir(root)).toEqual(["discovery-scan-history.json"]);
   } finally {
     await close(review);
     await close(fixture);
@@ -224,7 +224,7 @@ test("save across found pages, recall offline after restart, and review addition
     expect(siteRequests).toBe(0);
     await scanFromWorkspace(page);
     await expect(scanRange).toHaveText("1–10 of 23");
-    expect(await readdir(root)).toEqual([]);
+    expect(await readdir(root)).toEqual(["discovery-scan-history.json"]);
     const firstRow = found.locator("tbody tr").first();
     await firstRow.getByRole("textbox").fill("Primary test control");
     await firstRow.getByRole("checkbox").check();
@@ -309,6 +309,96 @@ test("save across found pages, recall offline after restart, and review addition
     await expect(savedRows.first()).toHaveAttribute("data-element-id", firstId!);
     await expect(found).toBeHidden();
     expect(await readSaved()).toEqual(secondSave);
+    expect(providerCalls).toBe(0);
+  } finally {
+    await close(review);
+    await close(fixture);
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("bulk selection is page-local and saved element management works after restart @sanity", async ({ page, browser, request }) => {
+  test.setTimeout(75_000);
+  const root = await mkdtemp(join(tmpdir(), "element-management-"));
+  const fixture = createDiscoveryElementsFixture();
+  let requests = 0, providerCalls = 0;
+  fixture.on("request", () => { requests++; });
+  const makeReview = () => createReviewServer(root, browser, async () => { providerCalls++; throw Error("Unexpected model call"); });
+  let review = await makeReview();
+  try {
+    const address = (await listen(fixture)) + "/";
+    const pageURL = page.getByLabel("Page URL", { exact: true });
+    const history = page.getByLabel("Previously scanned pages");
+    const found = page.getByRole("table", { name: "Discovered elements" });
+    const saved = page.getByRole("table", { name: "Saved elements" });
+    const next = page.getByRole("button", { name: "Next found page" });
+    const previous = page.getByRole("button", { name: "Previous found page" });
+    const addAll = page.getByRole("button", { name: "Add all on current page" });
+    const recall = page.getByRole("button", { name: "Recall saved elements" });
+    const counter = page.locator("#element-selected-count");
+    let reviewURL: string;
+    const open = async () => {
+      reviewURL = await listen(review);
+      await page.goto(reviewURL);
+      await page.getByRole("button", { name: "Discovery", exact: true }).click();
+    };
+    const readSaved = async () => {
+      const response = await request.post(reviewURL + "/api/discovery-elements/recall", { data: { url: address } });
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    await open();
+    await pageURL.fill(address);
+    await scanFromWorkspace(page);
+    await next.click();
+    await found.getByRole("checkbox", { name: "Select button11", exact: true }).check();
+    await previous.click();
+    await addAll.click();
+    await expect(counter).toHaveText("11 selected across all pages");
+    expect((await readSaved()).elements).toEqual([]);
+    await next.click();
+    await expect(found.locator('input[type="checkbox"]:checked')).toHaveCount(1);
+    await page.getByRole("button", { name: "Save selected elements" }).click();
+    await expect(page.locator("#element-save-status")).toHaveText("Saved 11 elements.");
+    const initial = await readSaved();
+    expect(initial.elements).toHaveLength(11);
+    await scanFromWorkspace(page);
+    await expect(found.locator('input[type="checkbox"]:disabled')).toHaveCount(10);
+    await expect(addAll).toBeDisabled();
+    await next.click();
+    await addAll.click();
+    await expect(counter).toHaveText("9 selected across all pages");
+    await expect(found.getByRole("checkbox", { name: "Select button11", exact: true })).toBeDisabled();
+    await pageURL.fill(address + "other");
+    await scanFromWorkspace(page);
+    await expect(history.locator("option").filter({ hasText: address + "other" })).toHaveCount(1);
+
+    await close(review);
+    review = await makeReview();
+    const beforeRecall = requests;
+    await open();
+    await history.selectOption(address + "other");
+    await expect(pageURL).toHaveValue(address + "other");
+    await recall.click();
+    await expect(page.locator("#element-saved-status")).toContainText("No saved elements");
+    await history.selectOption(address);
+    await recall.click();
+    await saved.getByRole("button", { name: "Edit name of button1", exact: true }).click();
+    await saved.getByRole("textbox", { name: "Saved element name" }).fill("Retained primary control");
+    await saved.getByRole("button", { name: "Save name", exact: true }).click();
+    await expect(saved.getByText("Retained primary control", { exact: true })).toBeVisible();
+    const renamed = await readSaved();
+    expect(renamed.elements).toEqual([{ ...initial.elements[0], name: "Retained primary control" }, ...initial.elements.slice(1)]);
+
+    const remove = saved.getByRole("button", { name: "Delete saved element button2", exact: true });
+    page.once("dialog", dialog => dialog.dismiss());
+    await remove.click();
+    expect(await readSaved()).toEqual(renamed);
+    page.once("dialog", dialog => dialog.accept());
+    await remove.click();
+    await expect(page.locator("#element-saved-status")).toContainText("Saved element deleted");
+    expect((await readSaved()).elements).toEqual(renamed.elements.filter((element: {name: string}) => element.name !== "button2"));
+    expect(requests).toBe(beforeRecall);
     expect(providerCalls).toBe(0);
   } finally {
     await close(review);
