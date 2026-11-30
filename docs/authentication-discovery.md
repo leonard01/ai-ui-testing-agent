@@ -4,6 +4,8 @@
 
 The Discovery workspace lets a tester edit reusable sign-in and sign-out flows, verify them against named accounts, and separately approve their verification for site memory. A flow belongs to an application origin and environment. The editor exposes the default environment for each origin. The same sign-in flow can be checked against several roles.
 
+**Paused on 30 November 2026.** Normal startup disables this experimental subsystem. The maintainer has paused this acceptance pack in favour of single-page reusable flows. To resume isolated authentication testing later, explicitly opt in with `export ENABLE_AUTH_DISCOVERY=1` (Git Bash) or `$env:ENABLE_AUTH_DISCOVERY='1'` (PowerShell) before starting the server. Keep the original vault key and stored data. Do not treat paused tests as passed.
+
 ## Local acceptance fixture
 
 Use Node 22, install the locked dependencies, and install Chromium. Start the synthetic site and review server in separate terminals.

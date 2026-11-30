@@ -41,7 +41,7 @@ async function setup(request: APIRequestContext, browser: Browser) {
   const review = await createReviewServer(root, browser, async input => {
     prompts.push(input.prompt);
     return provider(input);
-  }, randomBytes(32).toString("base64"));
+  }, randomBytes(32).toString("base64"), true);
   servers.push(review);
   const reviewURL = await open(review);
   const scope = { origin, environmentId: defaultDiscoveryEnvironment };
@@ -220,4 +220,44 @@ test("the editor separates reviewing, running and retaining verification and sho
     await expect(page.locator("#draft-auth-prerequisite-content")).toContainText("fill credential · label · Password · password reference");
     expect(f.submissions()).toBe(1);
   } finally { await f.close(); }
+});
+
+test("paused authentication is unavailable by default even with retained evidence; ordinary generation remains available @sanity", async ({ request, browser, page }) => {
+  test.setTimeout(100_000);
+  const f = await setup(request, browser);
+  let paused: Server | undefined;
+  try {
+    const result = await f.run((await f.prepare()).approvalId);
+    expect(result.status).toBe("verified");
+    await f.retain(result.runId);
+    const fixture = fixtureProvider();
+    paused = await createReviewServer(f.root, browser, fixture, undefined, false);
+    const url = await open(paused);
+    await page.goto(url);
+    await page.locator("#nav-discovery").click();
+    await expect(page.locator("#discovery-paused-note")).toBeVisible();
+    await expect(page.locator("#authentication-discovery-editor")).toBeHidden();
+    await expect(page.locator("#flow-account-add")).toBeHidden();
+    await page.locator("#nav-new").click();
+    await expect(page.locator("#open-flow-discovery")).toBeHidden();
+    for (const endpoint of ["discovery-flows/read", "discovery-flows/save", "discovery-credentials/status", "discovery-credentials/save", "discovery-credentials/remove", "discovery-auth/prepare", "discovery-auth/run", "discovery-auth/retain", "discovery-auth/list", "discovery-auth/quarantine", "discovery-auth/suggest"]) {
+      const response = await request.post(url + "/api/" + endpoint, { data: f.scope });
+      expect(response.status(), endpoint).toBe(503);
+    }
+    const response = await request.post(url + "/api/generate", { data: {
+      baseURL: f.scope.origin + "/login", requirements: "Sign in as Standard\nVerify that Dashboard is visible", provider: "fixture", useApplicationMemory: true,
+    } });
+    expect(response.status()).toBe(200);
+    const generated = await response.json();
+    expect(generated.definition.steps.length).toBeGreaterThan(0);
+    expect(generated.authenticationPrerequisite).toBeUndefined();
+    expect(f.submissions()).toBe(1);
+    expect(await f.memory()).toHaveLength(1);
+  } finally {
+    if (paused) {
+      paused.closeAllConnections();
+      await new Promise<void>(resolve => paused!.close(() => resolve()));
+    }
+    await f.close();
+  }
 });

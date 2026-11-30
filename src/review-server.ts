@@ -204,13 +204,13 @@ export function diagnoseRun(report: RunReport): { kind: string; explanation: str
  * Saving an approved draft never executes it. Safe for local development only:
  * there is deliberately no public-network listener or user authentication.
  */
-export async function createReviewServer(outputDir = "generated", suppliedBrowser?: Browser, groqOverride?: ModelProvider, discoveryVaultKey?: string) {
+export async function createReviewServer(outputDir = "generated", suppliedBrowser?: Browser, groqOverride?: ModelProvider, discoveryVaultKey?: string, authenticationDiscoveryEnabled = process.env.ENABLE_AUTH_DISCOVERY === "1") {
   // Temporary release gate: production reinterpretation is disabled; injected mock providers retain regression coverage.
   const incrementalReinterpretationEnabled = groqOverride !== undefined;
   const html = (await readFile(new URL("../demo/review.html", import.meta.url), "utf8")).replace(
     "const incrementalReinterpretationEnabled = false;",
     "const incrementalReinterpretationEnabled = " + incrementalReinterpretationEnabled + ";",
-  );
+  ).replace("const authenticationDiscoveryEnabled = false;", "const authenticationDiscoveryEnabled = " + authenticationDiscoveryEnabled + ";");
   const savedDir = resolve(outputDir);
   const discoveryCredentials = createDiscoveryCredentials(savedDir, discoveryVaultKey);
   const discoveryAuth = createDiscoveryAuth(savedDir, discoveryVaultKey);
@@ -914,6 +914,10 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         body = await readJSON(req);
       } catch (error) {
         json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+        return;
+      }
+      if (!authenticationDiscoveryEnabled && (credentialAction || authAction || path === "/api/discovery-flows/read" || path === "/api/discovery-flows/save")) {
+        json(res, 503, { error: "Authentication discovery is paused while single-page flows are developed." });
         return;
       }
       if (credentialAction || authAction) {
@@ -2102,7 +2106,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             ? await getControlMemoryContext(savedDir, input.baseURL, input.requirements) : {hints:[],trace:[]};
           let controlHints=controlMemory.hints;
           const useMemory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false;
-          let authenticationPrerequisite = (body as Record<string, unknown>)?.useApplicationMemory !== false
+          let authenticationPrerequisite = authenticationDiscoveryEnabled && (body as Record<string, unknown>)?.useApplicationMemory !== false
             ? await discoveryAuth.offer(input.baseURL, input.requirements) : undefined;
           const stateMemory = useMemory
             ? await getReconciledDiscoveryHints(savedDir, input.baseURL, input.requirements)

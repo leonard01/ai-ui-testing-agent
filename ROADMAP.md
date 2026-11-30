@@ -32,6 +32,8 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 
 **Engineering pivot:** discovery and verified application knowledge are the foundation of test generation, rather than by-products of executing an AI-generated script. The existing runner, reviewer, validation and test infrastructure remain the foundation of the product.
 
+**Current development priority (30 November 2026): simple single-page reusable flows.** Authentication-specific discovery is temporarily disabled by default; the implemented editor, vault, runner, retention, tests and feedback are preserved. Ordinary test generation and existing read-only discovery remain available. Establish manual single-page flow authoring, ordered element/action references, deterministic approved execution, concise candidate summaries, bounded semantic retrieval and model selection/composition before reintroducing authentication, accounts, multi-page dependencies or credentials. Do not require a vault key for this phase. The initial fixture should have a small number of distinct flows on one page, with independent outcomes; no new live provider use without approval.
+
 Development order:
 
 1. **Discovery architecture and contracts.** Define independent discovery boundaries, an evidence/provenance model, application/environment scope, stable identities and page/state representations. Establish migration or coexistence with the existing prerequisite and control-memory prototypes.

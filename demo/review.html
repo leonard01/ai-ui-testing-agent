@@ -421,6 +421,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       <main id="workspace-main" data-workspace="instructions">
     <section id="discovery-flow-panel" aria-labelledby="discovery-flow-heading">
       <h2 id="discovery-flow-heading">Application discovery</h2>
+      <p id="discovery-paused-note" class="sub">The authentication prototype is paused. Simple single-page reusable flows are the next development milestone. Existing read-only application discovery remains available in Test Instructions.</p>
+      <div id="authentication-discovery-editor" hidden>
       <p class="sub">Start with reusable authentication flows and named accounts. Drafts are not verified application knowledge.</p>
       <label for="flow-site-url">Discovery site URL</label>
       <input id="flow-site-url" type="url" autocomplete="off" value="http://127.0.0.1:3000">
@@ -494,6 +496,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <button type="button" id="flow-save">Save discovery drafts</button>
       </fieldset>
       <p id="flow-error" role="alert" class="error"></p>
+      </div>
     </section>
     <section id="instructions-screen" aria-labelledby="instructions-heading">
       <div id="site-memory-option" class="site-memory-option">
@@ -526,8 +529,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <p id="url-source-status" class="muted" role="status">Using the URL entered above. Select a recent website to switch.</p>
         <div class="note" style="margin:12px 0">
           <strong>Application discovery · experimental</strong>
-          <p class="muted">New application? Start with reusable authentication flows in the dedicated Discovery workspace.</p>
-          <button type="button" id="open-flow-discovery" class="secondary">Open Discovery workspace</button>
+          <p id="authentication-discovery-link-note" class="muted" hidden>New application? Start with reusable authentication flows in the dedicated Discovery workspace.</p>
+          <button type="button" id="open-flow-discovery" class="secondary" hidden>Open Discovery workspace</button>
           <p class="muted">Inventory the application entry page and up to four additional pages before writing a test. No AI calls or automatic control interactions. Use an authorised test environment; loading a page may itself have effects.</p>
           <label for="discovery-urls">Additional pages (optional)</label>
           <textarea id="discovery-urls" rows="4" maxlength="8192" placeholder="/products&#10;/cart&#10;/checkout" aria-describedby="discovery-urls-help"></textarea>
@@ -5164,7 +5167,13 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       button.addEventListener("click", () => button.id === "nav-new" ? startNewTest() : showWorkspace(button.dataset.view));
     }
     // Discovery drafts are separate from test authoring and from trusted memory.
+    const authenticationDiscoveryEnabled = false; // Explicit server-side development opt-in only.
+    $("authentication-discovery-editor").hidden = !authenticationDiscoveryEnabled;
+    $("discovery-paused-note").hidden = authenticationDiscoveryEnabled;
+    $("open-flow-discovery").hidden = !authenticationDiscoveryEnabled;
+    $("authentication-discovery-link-note").hidden = !authenticationDiscoveryEnabled;
     (() => {
+      if (!authenticationDiscoveryEnabled) return;
       const defaultEnvironment="00000000-0000-4000-8000-000000000001";
       let workspace=null,accountId="",flowId="",stepId="",dirty=false,busy=false;
       let credential=null,credentialStatus="",credentialLookup=0;

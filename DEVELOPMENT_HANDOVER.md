@@ -4,6 +4,12 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`, tracking issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160). Confirm current HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [authentication design and acceptance checklist](docs/authentication-discovery.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval.
 
+## Current scope — single-page flows first
+
+**Current development priority (30 November 2026): simple single-page reusable flows.** Authentication-specific discovery is temporarily disabled by default; the implemented editor, vault, runner, retention, tests and feedback are preserved. Ordinary test generation and existing read-only discovery remain available. Establish manual single-page flow authoring, ordered element/action references, deterministic approved execution, concise candidate summaries, bounded semantic retrieval and model selection/composition before reintroducing authentication, accounts, multi-page dependencies or credentials. Do not require a vault key for this phase. The initial fixture should have a small number of distinct flows on one page, with independent outcomes; no new live provider use without approval.
+
+The authentication-specific workspace and its routes are gated by `ENABLE_AUTH_DISCOVERY=1` (default off). Generation does not retrieve retained authentication prerequisites while disabled. Existing stored records are not migrated or deleted. Tests explicitly enable the paused subsystem; the new disabled-path test checks that retained evidence cannot be offered. The authentication acceptance pack is suspended, not passed. Prior manual findings AUTH-R01–R09 remain open. Next: agree a minimal generic flow contract and UI, use a controlled single-page fixture, benchmark candidate retrieval/selection against independent expectations, then extend only after this works. No new generic flow editor or semantic retrieval is implemented by this gate.
+
 ## Checkpoints and implementation
 
 | Checkpoint | Functionality and design |
@@ -24,7 +30,7 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 - A Windows unit run under concurrent browser load hit an existing CLI subprocess timeout. The unchanged rerun with four workers passed 406/406. Both GitHub runs skipped the live Groq job.
 - The local UI checkpoint `83f2aae` passed all six Discovery browser tests and all 12 smoke cases in one run. Two smoke cases had timed out on the previous Windows run. They passed unchanged on the targeted rerun. The regression now verifies that the prerequisite expands in Test Draft and does not submit another login.
 - The final code checkpoint `83f2aae` is on the remote feature branch. Its [full GitHub CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46382576696) passed typecheck, build, 406 unit tests, 366 browser tests, and 12 independent smoke tests on Node 22. The live Groq job was skipped. The supplementary Windows full browser run was stopped after the exact GitHub gate passed. It showed timing-sensitive failures in existing cases, including a navigation exceeding its unchanged 300 ms deadline.
-- Next step is maintainer manual acceptance of the feature branch using the synthetic fixture. Record any discrepancies against the checklist and reproduce them before changing production code. The full deterministic green result applies to the code at `83f2aae`.
+- Historical next step (now suspended): maintainer manual acceptance using the synthetic authentication fixture. Resume only after the single-page flow milestone and explicit approval. The full deterministic green result applies to the code at `83f2aae`.
 - Use `npm run typecheck`, `npm run build`, `npm run test:unit`, `npx playwright test tests/discovery-auth.spec.ts tests/discovery-flow-editor.spec.ts`, `npm run test:sanity`, `npm run test:smoke`, and `npm test`. Browser and HTTP regression tests need loopback access. The isolated runner is separate from the Playwright test page and supports the normal `PLAYWRIGHT_BROWSERS_PATH` configuration.
 
 ## Independent review checkpoint
@@ -33,7 +39,7 @@ The maintainer has agreed to use Codex for implementation and the ChatGPT projec
 
 ## Manual acceptance and boundaries
 
-Follow the [manual checklist](docs/authentication-discovery.md#manual-acceptance-checklist) using the bundled synthetic fixture. The fixture covers two roles, multi-page sign-in, logout, invalid credentials, a public false-success outcome, and generation with Site Memory enabled or disabled. Use **Prewritten demonstration · no AI**. Running a verification and retaining it are separate user decisions.
+When authentication is re-enabled for its own acceptance, follow the [manual checklist](docs/authentication-discovery.md#manual-acceptance-checklist) using the bundled synthetic fixture. The fixture covers two roles, multi-page sign-in, logout, invalid credentials, a public false-success outcome, and generation with Site Memory enabled or disabled. Use **Prewritten demonstration · no AI**. Running a verification and retaining it are separate user decisions.
 
 The local server assumes a single process and a separately provisioned vault key. Preserve the key for an existing vault. External assets, WebSockets, service workers, popups, SSO and MFA are unsupported in the isolated verification context. Use HTTPS except for local loopback fixtures. Site Memory treats retained state fingerprints as historical observations. Account overrides in Test Instructions, the test editor, and ordinary execution remain deferred, alongside network/API testing and autonomous exploration.
 

@@ -48,6 +48,6 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 
 ## Scope boundaries
 
-- Current next milestone: finish authentication discovery on feat/discovery-authentication, with secure multi-account management, deterministic verification and explicit memory retention. Read docs/authentication-discovery.md and issue #160.
+- Current next milestone: establish simple single-page reusable flows without credentials, account selection, authentication, navigation between pages or multi-page state dependencies. Authentication discovery is paused by default; keep its code, data and opt-in regression tests. Read DEVELOPMENT_HANDOVER.md and docs/engineering-reviews.md. Do not resume #160 implementation until the maintainer approves.
 - Account overrides in Test Instructions, post-generation editor and per-execution selection are explicitly deferred until discovery is complete, with a zero-AI-call design. Preserve intentional invalid credentials in negative tests.
 - SSO/MFA and bounded autonomous exploration are later phases. API testing is later; current focus is discovery and memory effectiveness.

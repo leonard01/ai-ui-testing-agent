@@ -10,7 +10,7 @@ const synthetic = { username: "fixture-account@example.test", password: "synthet
 const key = () => randomBytes(32).toString("base64");
 
 async function start(t, root, vaultKey) {
-  const server = await createReviewServer(root, undefined, undefined, vaultKey);
+  const server = await createReviewServer(root, undefined, undefined, vaultKey, true);
   await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise(resolve => server.close(() => resolve())));
   const url = `http://127.0.0.1:${server.address().port}`;

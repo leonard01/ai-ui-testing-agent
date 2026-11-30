@@ -8,7 +8,7 @@ import {createReviewServer} from "../src/review-server.js";
 
 test("discovery flow workspace API saves and restores drafts and multiple account profiles @sanity",async({browser,request})=>{
  const root=await mkdtemp(join(tmpdir(),"discovery-flow-api-"));
- const server=await createReviewServer(root,browser);
+ const server=await createReviewServer(root,browser,undefined,undefined,true);
  try{
   await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
   const url="http://127.0.0.1:"+(server.address() as AddressInfo).port;
