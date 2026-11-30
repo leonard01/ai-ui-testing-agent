@@ -15,7 +15,7 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 ## Feature design
 
 - Use [the feature design template](docs/design/feature-template.md) for substantial new functionality. Agree the objective first, then work through the remaining design sections with the maintainer. Use concise text, diagrams and mock-ups. Record decisions and reasons as they are agreed; do not treat proposals as approved requirements.
-- The active [Discovery design](docs/design/discovery.md) is the canonical record of the current design discussion. Increment 1 works according to the maintainer. Increment 2 is approved by the maintainer for bounded implementation; all subsequent increments and unresolved design decisions remain on hold. Previous technical plans are historical context.
+- The active [Discovery design](docs/design/discovery.md) is the canonical record of the current design discussion. Increment 1 works according to the maintainer. Increment 2 is implemented; the maintainer has requested three element management refinements and is designing increment 3. Follow the next handover and design. Flow authoring and other unresolved proposals are on hold until approved. Previous technical plans are historical context.
 
 ## Working practice
 
@@ -53,6 +53,6 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 
 ## Scope boundaries
 
-- Current implementation scope: Discovery increment 2 only: paginate found and saved elements (10 per page), explicitly save selected elements to local URL-scoped JSON, recall all saved elements for a URL without scanning, and rediscover to add. Keep stable saved IDs/names, avoid silent duplicates or remapping, preserve existing data on failure. Read docs/design/discovery.md for acceptance and approved implementation defaults; no AI, flows, authentication or advanced memory integration. Stop after validation and handover. Authentication discovery remains paused by default; do not resume #160 until the maintainer approves.
+- Next bounded scope: the three requested element management refinements (current-page select all, previously scanned URL dropdown, edit/delete saved elements). See docs/design/discovery.md section 13. Flow authoring is in design, not yet approved for implementation; see section 14. Preserve existing data, deterministic regression coverage and ordinary test workflows. No live AI, authentication, flow execution or test generation integration. Authentication discovery remains paused; do not resume #160 without approval.
 - Account overrides in Test Instructions, post-generation editor and per-execution selection are explicitly deferred until discovery is complete, with a zero-AI-call design. Preserve intentional invalid credentials in negative tests.
 - SSO/MFA and bounded autonomous exploration are later phases. API testing is later; current focus is discovery and memory effectiveness.

@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increment 1 accepted by maintainer · Increment 2 implemented for independent review and manual acceptance
+**Status:** Increment 2 implemented; maintainer requests refinements · Increment 3 flow authoring in design
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -131,7 +131,8 @@ The selection UI, interaction choices, validation mechanism and exact implementa
 | --- | --- | --- |
 | 1 | Single-page interactive-element scan and list | On a controlled page, identify supported interactive controls, exclude passive content, display sequential editable names, types and potential actions; no AI calls or intentional interactions. Report unsupported or incomplete coverage. |
 | 2 | Pagination, local element persistence and recall | 10 per page; save explicitly selected elements; recall by URL after restart without a scan; rediscover to add; preserve prior IDs/names; no silent overwrite or duplicates. |
-| 3 | Basic single-page flows | Deferred until the element foundation works. |
+| 2a | Element management refinements | Select all eligible candidates on current page; recall previously scanned URLs; edit and delete saved elements. |
+| 3 | Basic single-page flow authoring | Design in review; create, edit, reorder, save and recall ordered element/action steps. Execution is a later increment. |
 
 Authentication, semantic matching, flow composition and advanced discovery are outside increment 1.
 
@@ -190,3 +191,67 @@ On rediscovery, a position that overlaps a saved locator is flagged and cannot b
 4. Stop the fixture, reload the review UI, and recall the same URL. Restart the review server and recall again while the fixture is still stopped. Check the same saved names and list size. Recall `http://127.0.0.1:3201/other` for an empty list. A URL ending in `#fragment` should show the supported scope error.
 5. Restart the fixture in its original mode. Restore the original URL and scan again. Check that previously saved positions are flagged and their saved names remain intact. Restart the fixture with `node dist/demo/discovery-elements-fixture.js --append`, scan the same URL, and select `button24` on the last page. Confirm the selected control is new, then save. Check that the saved count grew by one.
 6. Restart the fixture with `--remove`, then scan the same URL. The saved list should still contain `button23` and `button24`. Stop the fixture and scan again to verify that the scan error leaves the saved list available. The automated tests cover invalid files and failed writes with synthetic data.
+
+
+## 13. Element management refinements — next handover
+
+Maintainer feedback after increment 2 implementation (30 November 2026):
+
+| Requirement | Acceptance |
+| --- | --- |
+| Add all on current page | Select all eligible found rows on the current 10-item page; preserve selections on other pages. Existing duplicate/ambiguity restrictions and explicit Save selected approval still apply. |
+| Previously scanned URLs | Select a previously scanned URL or type a new one. Proposed: keep a bounded local history of successful scans, including scans without saved elements; selecting a URL does not automatically visit the site. |
+| Edit saved elements | Edit the display name, preserving element ID and locator. Proposed initial edit scope: name only; changing target/locator requires rediscovery and explicit review later. |
+| Delete saved elements | Explicitly remove a saved element from that URL's collection with confirmation. Preserve other records. Rediscover to add it again. |
+
+Keep the current 10-item pagers, page scoping, atomic persistence, rediscovery safeguards and no-AI path. Once flows reference elements, prevent deletion of referenced elements and identify the dependent flows; do not cascade-delete or silently break flows. This dependency rule is a proposed flow-design safeguard.
+
+## 14. Increment 3 — manual single-page flow authoring (design under review)
+
+**Objective:** construct reusable ordered interactions from saved elements, without AI or browser execution.
+
+### Agreed user direction
+
+- Discovery has separate sub-items **Elements** and **Flows**.
+- Select a page URL; select an existing saved flow for that URL or create a new named flow.
+- Select a saved element for each step; show only its available interactions in an interaction dropdown.
+- Add, edit and delete steps.
+- Save and recall flows locally per URL. Flow name required.
+
+### Proposed minimal editor
+
+```text
+Discovery
+  Elements
+  Flows
+
+Page URL       [ http://127.0.0.1:3000/     v ]
+Saved flow     [ Create new / Add task     v ]
+Flow name      [ Add task                   ]
+
+#  Element       Interaction      Value            Edit   Remove
+1  Task entry    Enter text       Review report     ...    x
+2  Add button    Click            —                 ...    x
+
+[ Add step ]     [ Move up / down ]
+[ Save flow ]    [ Delete flow ]
+```
+
+| Additional proposal | Why |
+| --- | --- |
+| Required value only when the selected interaction needs it (e.g. text, option or number) | A step must be complete without exposing technical locator fields. Use synthetic non-secret values; parameterisation later. |
+| Move steps up/down, insert at an explicit position | Execution order is part of the flow, not incidental UI order. |
+| Unique nonblank flow name per URL; stable flow and step IDs | Reliable recall and editing without duplicate names or identity changes. |
+| Save changes, create new, delete existing; warn on unsaved changes when switching | Avoid accidentally overwriting another flow or losing edits. |
+| Reference saved element IDs, not display names or duplicated locator strings | Element rename remains safe; resolve references within exact URL scope. |
+| Prevent deleting an element used by a saved flow; show dependent flows | Avoid broken references. Do not silently substitute another element or cascade-delete. |
+| At least one complete step; validate element/action compatibility and required data | Reject missing or invalid references and incompatible actions. Changing element clears incompatible action/value. |
+| Label saved flows as not yet executed/validated | Authoring does not demonstrate the interaction worked. |
+
+Use existing action contracts where compatible; only expose actions actually supported by the first future execution slice, or mark unsupported ones clearly. The exact action/value contract and eligible types remain to be agreed. Keep single-page scope; do not add navigation, assertions, authentication, AI, parameters, semantic retrieval, flow composition or test generation in this authoring increment.
+
+### Proposed acceptance (before implementation approval)
+
+Create a named two-step flow from saved controls; edit/reorder/delete steps; reject incomplete/invalid steps; save, reload and recall unchanged order/values/IDs; create another flow on the same URL; isolate a second URL; rename a referenced element without breaking the flow; block deletion of referenced elements; delete a flow explicitly. No target-page visit or model request during authoring or recall.
+
+Next design checkpoint: agree the above proposals and exact initial action/value coverage. Only then implement flow authoring. Execute/validate flows and select one saved flow during ordinary test creation in separate subsequent increments.

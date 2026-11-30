@@ -4,7 +4,13 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) remains paused.
 
-## Active Codex handover — Discovery increment 2
+## Next Codex handover — element refinements and flow design
+
+The maintainer reports increment 2 implemented and requests three refinements: add all eligible found elements on the current page when saving; a dropdown of previously scanned URLs; edit and delete saved elements. Record these in the next implementation batch. See [element management refinements](docs/design/discovery.md#13-element-management-refinements--next-handover) for acceptance and proposed defaults. No application code changed by this handover.
+
+The maintainer is now designing a separate Flows sub-item: named single-page flows referencing saved elements, compatible interaction dropdowns, add/edit/delete steps and URL-scoped save/recall. See [flow authoring design](docs/design/discovery.md#14-increment-3--manual-single-page-flow-authoring-design-under-review). Reordering, required action values, stable references, unique names and referential deletion safeguards are proposed additions for approval. Do not implement flow authoring until design approval. Execution, test creation integration, AI, assertions, multi-page flows and authentication remain deferred. Do not start a broader redesign or live-model work.
+
+## Historical Codex handover — Discovery increment 2
 
 **Approved by maintainer:** 30 November 2026. Increment 1 is accepted for progression. Increment 2 implements pagination, local persistence, recall and rediscovery. The [approved acceptance criteria](docs/design/discovery.md#11-increment-2-acceptance) and [manual checklist](docs/design/discovery.md#12-increment-2-implementation-and-manual-acceptance) cover this checkpoint.
 
