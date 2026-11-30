@@ -4,13 +4,17 @@
 
 Repository: leonard01/ai-ui-testing-agent. Active discovery branch: feat/discovery-authentication. Code checkpoint: 4404809d1a1f5be1b3351628e9a30aa24110c833. This document is a snapshot, not an assertion that later HEAD is unchanged. Read AGENTS.md, docs/authentication-discovery.md, ROADMAP.md, README.md and issue #160 (https://github.com/leonard01/ai-ui-testing-agent/issues/160). Do not merge into main.
 
-## Immediate task: reproduce and resolve UI regression
+## Active work on authentication discovery
+
+Branch start verified against `origin/feat/discovery-authentication` at `1ac2dbfd42dd7659653968b1357d821d38440fb0`. The baseline CI log confirms the readiness test at `tests/review.spec.ts:1677` and the failing smoke tests hit the same strict-locator ambiguity. The Discovery workspace now labels its input “Discovery site URL”. The editor regression checks both accessible names. See the notes below for the pre-fix CI baseline and the remaining milestones.
+
+## Pre-fix UI regression baseline
 
 Latest CI at 4404809: https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46368758859. Typecheck, build, 401/401 unit tests, schema and capability checks passed. Sanity: 61 passed, 12 failed. Targeted regression and full browser/smoke gates did not run after sanity failure. Earlier editor commit 0e6814f also failed CI (run 46368319349). The previous storage commit d478e35 passed CI (run 46367575479).
 
 Known reproducible failure: existing tests/e2e-smoke.spec.ts uses page.getByLabel("Application URL"). The new Discovery screen in demo/review.html adds #flow-site-url with the same label as #base-url (Application URL (required)). Playwright strict mode finds both even when one screen is hidden. The log for job 141680458511 reports this at proposeFixture line 51, affecting many smoke cases. tests/review.spec.ts:1677 also failed in the sanity run; inspect full failure output to confirm its cause rather than assuming all 12 are identical.
 
-First reproduce on a local targeted spec, inspect the rendered DOM/accessibility names, fix the ambiguous UI field naming or scope according to the intended design, and preserve regression assertions. Run the independent Discovery editor spec, affected smoke/review specs, unit tests and sanity. Audit full CI after the correction. Do not hide failures or weaken tests. No provider calls needed.
+Verify the correction with the Discovery editor, affected smoke and review specs, and the sanity suite. The original failing assertions are preserved. No provider calls are needed.
 
 ## Implemented discovery slices
 

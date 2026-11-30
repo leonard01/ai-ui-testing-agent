@@ -12,9 +12,10 @@ test("edit reusable authentication flow and multiple accounts through independen
   await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
   const url="http://127.0.0.1:"+(server.address() as AddressInfo).port;
   await page.goto(url);
+  await expect(page.getByLabel("Application URL")).toHaveCount(1);
   await page.locator("#nav-discovery").click();
   await expect(page.locator("#instructions-screen")).toBeHidden();
-  await page.locator("#flow-site-url").fill("https://example.test/login");
+  await page.getByLabel("Discovery site URL").fill("https://example.test/login");
   await page.locator("#flow-load").click();
   await expect(page.locator("#flow-workspace-editor")).toBeVisible();
   await page.locator("#flow-account-add").click();
