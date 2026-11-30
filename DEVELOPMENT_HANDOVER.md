@@ -20,6 +20,12 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 **Targeted validation.** Local typecheck, build and all three flow-verification Chromium tests passed. The fixture independently recorded all five interactions. The tests exercised dirty drafts, duplicate requests, invalid or stale snapshots, a manually corrected rerun, missing and ambiguous controls, changed or sensitive controls, redirects, new windows, same-document URL changes and setup errors. They also checked that requests to unapproved documents were blocked, the records stayed unchanged and no provider or persistent run output was used.
 
+**Local regression.** All 417 unit tests passed with loopback access. The combined existing Discovery and runner browser run passed 13 of 14 tests. The ordinary assertion-evidence case recorded the expected observed text but its locator evaluation reached the 150 ms timeout before it could report the mismatch. The same case passed unchanged in isolation. Both manual fixture modes responded successfully and the missing-button mode omitted only the task button.
+
+**GitHub validation.** Implementation commit `dfbcdb1` passed the [full deterministic CI gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46433099315). Typecheck, build, 417 unit tests, 12 independent smoke tests, 376 browser and structured-runner tests, and the capability checks passed. The live Groq job was skipped.
+
+**Next step.** Independent review and maintainer acceptance of increment 4. Use the fixture's missing-button mode to verify the failure counts and manual rerun.
+
 ## Historical Codex handover — element refinements and manual flow authoring
 
 **Date:** 30 November 2026. Implementation started at remote `939f970`, with [baseline CI passing](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46423835570). The maintainer approved increments 2a and 3 after increment 2.
