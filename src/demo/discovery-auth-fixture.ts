@@ -38,6 +38,7 @@ export function createDiscoveryAuthFixture(externalDestination?: string) {
         if (path === "/multi-login") return send(response, form("/multi-login", "username"));
         if (path === "/next") return send(response, form("/next", "password"));
         if (path === "/public-login") return send(response, form("/public-login", "full"));
+        if (path === "/transient-login") return send(response, form("/transient-login", "full"));
         if (path === "/redirect-login") return send(response, form("/redirect-login", "full"));
         if (path === "/public") return send(response, "<h1>Public page</h1>");
         if (path === "/fixture-status") return send(response, `<h1>Login submissions</h1><p>${counters.loginSubmissions}</p>`);
@@ -56,6 +57,7 @@ export function createDiscoveryAuthFixture(externalDestination?: string) {
         if (path === "/redirect-login" && externalDestination) return redirect(response, "/redirect-hop", 307);
         if (path === "/redirect-hop" && externalDestination) return redirect(response, externalDestination, 307);
         if (path === "/public-login") return redirect(response, "/public");
+        if (path === "/transient-login") return send(response, "<h1>Dashboard</h1>");
         const body = await fields(request);
         if (path === "/multi-login") {
           const token = randomUUID();

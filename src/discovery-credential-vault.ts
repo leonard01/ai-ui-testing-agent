@@ -12,6 +12,17 @@ const credentialsSchema = z.object({
 export type DiscoveryCredentials = z.infer<typeof credentialsSchema>;
 export const discoveryCredentialVersionSchema = version;
 export const discoveryCredentialsInputSchema = credentialsSchema;
+
+/** Detect credentials copied into authored text or a path segment without
+ * treating an incidental character in a label as a credential reference. */
+export function containsDiscoveryCredential(value: string, credentials: DiscoveryCredentials) {
+  let text = value;
+  if (value.startsWith("/")) {
+    try { text = decodeURIComponent(value); } catch { return true; }
+  }
+  const segments = text.startsWith("/") ? text.split("/") : [text];
+  return Object.values(credentials).some(secret => segments.includes(secret) || text === secret || secret.length >= 8 && text.includes(secret));
+}
 const envelopeSchema = z.object({
   schemaVersion: z.literal(1),
   version,

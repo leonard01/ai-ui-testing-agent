@@ -166,19 +166,45 @@ test("suggestions, multi-page login and approval invalidation after edits and ro
   } finally { await f.close(); }
 });
 
-test("public outcomes and chained cross-origin credential redirects fail closed @sanity", async ({ request, browser }) => {
+test("public or transient outcomes and chained cross-origin credential redirects fail closed @sanity", async ({ request, browser }) => {
   test.setTimeout(65_000);
   const f = await setup(request, browser);
   try {
     const publicFlow = f.flow("Public redirect", "/public-login", [username(), password(), click("Sign in"), visible("Public page")]);
+    const transient = f.flow("Transient login marker", "/transient-login", [username(), password(), click("Sign in"), visible("Dashboard")]);
     const external = f.flow("Cross-origin redirect", "/redirect-login", [username(), password(), click("Sign in"), path("/dashboard")]);
-    await f.saveFlows([f.login, publicFlow, external]);
+    await f.saveFlows([f.login, publicFlow, transient, external]);
     const publicResult = await f.run((await f.prepare(publicFlow.id)).approvalId);
     expect(publicResult).toMatchObject({ status: "failed", reason: "outcome-unverified" });
     await f.retain(publicResult.runId, 409);
+    expect(await f.run((await f.prepare(transient.id)).approvalId)).toMatchObject({ status: "failed", reason: "outcome-unverified" });
     const outside = await f.run((await f.prepare(external.id)).approvalId);
     expect(outside).toMatchObject({ status: "failed", reason: "origin-blocked" });
     expect(f.remoteRequests()).toBe(0);
     expect(await f.memory()).toEqual([]);
+  } finally { await f.close(); }
+});
+
+test("the Discovery editor separates reviewing, running and retaining verification @sanity", async ({ request, browser, page }) => {
+  test.setTimeout(60_000);
+  const f = await setup(request, browser);
+  try {
+    await page.goto(f.reviewURL);
+    await page.getByRole("button", { name: "Discovery", exact: true }).click();
+    await page.getByLabel("Discovery site URL").fill(f.scope.origin);
+    await page.getByRole("button", { name: "Open application" }).click();
+    await page.getByLabel("Additional protected pages (optional)").fill("/account");
+    await page.getByRole("button", { name: "Review verification run" }).click();
+    const plan = page.locator("#flow-auth-preview");
+    await expect(plan).toContainText("Primary sign-in, revision 1, entry /login");
+    await expect(plan).toContainText("Standard (Member)");
+    expect(f.submissions()).toBe(0);
+    await page.getByRole("button", { name: "Approve and run verification" }).click();
+    await expect(page.locator("#flow-auth-result")).toContainText("4 steps passed", { timeout: 40_000 });
+    expect(f.submissions()).toBe(1);
+    expect(await f.memory()).toEqual([]);
+    await page.getByRole("button", { name: "Approve and retain verification" }).click();
+    await expect(page.locator("#flow-auth-records")).toContainText("Primary sign-in · Standard · current");
+    expect(await f.memory()).toHaveLength(1);
   } finally { await f.close(); }
 });

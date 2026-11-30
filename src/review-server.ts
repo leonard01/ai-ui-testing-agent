@@ -28,7 +28,7 @@ import { createGuidedDiscovery } from "./guided-discovery.js";
 import { readDiscoveryFlowWorkspace, saveDiscoveryFlowWorkspace, DiscoveryFlowStorageError } from "./discovery-flow-storage.js";
 import { DiscoveryCredentialVaultError } from "./discovery-credential-vault.js";
 import { createDiscoveryCredentials } from "./discovery-credentials.js";
-import { createDiscoveryAuth } from "./discovery-auth.js";
+import { createDiscoveryAuth, supportsDiscoveryAuthEntry } from "./discovery-auth.js";
 import { suggestDiscoveryAuthentication } from "./discovery-auth-suggestions.js";
 import { readDiscoveryKnowledge, updateDiscoveryName, updateDiscoveryNames } from "./discovery-knowledge.js";
 import { getReconciledDiscoveryHints } from "./discovery-generation.js";
@@ -2102,13 +2102,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             ? await getControlMemoryContext(savedDir, input.baseURL, input.requirements) : {hints:[],trace:[]};
           let controlHints=controlMemory.hints;
           const useMemory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false;
-          const authenticationPrerequisite = (body as Record<string, unknown>)?.useApplicationMemory !== false
+          let authenticationPrerequisite = (body as Record<string, unknown>)?.useApplicationMemory !== false
             ? await discoveryAuth.offer(input.baseURL, input.requirements) : undefined;
-          const authenticationHint = authenticationPrerequisite && useMemory
-            ? "The explicit sign-in instruction matches a tester-approved historical Discovery verification. Treat it as a separately reviewable prerequisite. Preserve the sign-in requirement and all subsequent steps. Do not invent credentials, copy discovery actions, or change any expectation based on historical verification."
-            : undefined;
-          const authenticationTrace = authenticationHint && authenticationPrerequisite
-            ? [memoryTraceEntry("prerequisite", authenticationHint, [memoryTraceSource(authenticationPrerequisite.memoryId)])] : [];
           const stateMemory = useMemory
             ? await getReconciledDiscoveryHints(savedDir, input.baseURL, input.requirements)
             : { hints: [], executionCount: 0,trace:[] };
@@ -2116,7 +2111,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           let executionCount=stateMemory.executionCount,withheldMemoryHintCount=0;
           let trace=makeGenerationMemoryTrace(tracked.operationId,input.baseURL,useMemory,[
             ...suggestions.slice(0,4).map(item=>memoryTraceEntry("prerequisite",item.text,[memoryTraceSource(new URL(input.baseURL).origin+":"+item.kind)])),
-            ...controlMemory.trace,...stateMemory.trace,...authenticationTrace
+            ...controlMemory.trace,...stateMemory.trace
           ]);
           let traceAttempted=false,traceStored=false;
           const tracedProvider:ModelProvider=async request=>{
@@ -2130,14 +2125,22 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             baseURL: input.baseURL, requirements: input.requirements, model,
             retryMalformedOutput: !dryRun && input.provider === "groq",
             observeResponse: input.provider === "groq" ? tracked.observeResponse : undefined,
-            prerequisiteHints: authenticationHint ? [authenticationHint] : [],
             prepareMemory:snapshot=>{
               const selected=filterInitialMemoryHints(snapshot,input.baseURL,input.requirements,controlMemory,stateMemory);
               controlHints=selected.control.hints;discoveryHints=selected.state.hints;
               executionCount=selected.state.trace.filter(e=>e.kind==="execution-transition").length;
               withheldMemoryHintCount=selected.withheld;
+              if(authenticationPrerequisite&&!supportsDiscoveryAuthEntry(snapshot,input.baseURL,authenticationPrerequisite.steps)){
+                authenticationPrerequisite=undefined;
+                withheldMemoryHintCount++;
+              }
+              const authenticationHint = authenticationPrerequisite && useMemory
+                ? "The explicit sign-in instruction matches a tester-approved historical Discovery verification. Treat it as a separately reviewable prerequisite. Preserve the sign-in requirement and all subsequent steps. Do not invent credentials, copy discovery actions, or change any expectation based on historical verification."
+                : undefined;
+              const authenticationTrace = authenticationHint && authenticationPrerequisite
+                ? [memoryTraceEntry("prerequisite", authenticationHint, [memoryTraceSource(authenticationPrerequisite.memoryId)])] : [];
               trace=makeGenerationMemoryTrace(tracked.operationId,input.baseURL,useMemory,[...selected.control.trace,...selected.state.trace,...authenticationTrace]);
-              return {controlHints,discoveryHints};
+              return {controlHints,discoveryHints,prerequisiteHints:authenticationHint?[authenticationHint]:[]};
             },
             instructionCoverage: input.provider === "groq",
             // Acknowledge warnings only after inspecting the actual draft.

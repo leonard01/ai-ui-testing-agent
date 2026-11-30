@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright";
 import { captureExecutionDiscovery } from "./application-discovery.js";
 import { createDiscoveryAuthTransport } from "./discovery-auth-transport.js";
-import { type DiscoveryCredentials } from "./discovery-credential-vault.js";
+import { containsDiscoveryCredential, type DiscoveryCredentials } from "./discovery-credential-vault.js";
 import { discoveryPathSchema, type DiscoveryFlowDraft, type DiscoveryFlowStep } from "./discovery-flow.js";
 
 const stepTimeout = 3500;
@@ -44,8 +44,7 @@ async function assertion(page: Page, expected: Assertion, wait: boolean) {
 function safePagePath(page: Page, origin: string, credentials: DiscoveryCredentials) {
   const url = new URL(page.url());
   if (url.origin !== origin || url.username || url.password || url.search || url.hash || !discoveryPathSchema.safeParse(url.pathname).success) return null;
-  const decoded = decodeURIComponent(url.pathname);
-  return Object.values(credentials).some(value => decoded.includes(value)) ? null : url.pathname;
+  return containsDiscoveryCredential(url.pathname, credentials) ? null : url.pathname;
 }
 
 async function observe(page: Page, origin: string, status: number | null): Promise<AuthenticatedState | undefined> {
@@ -157,6 +156,15 @@ export async function runDiscoveryAuthentication(flow: DiscoveryFlowDraft, crede
         // or markers reachable without signing in cannot verify this outcome.
         if (!await visitGuest(observedPath, async (guest, status) =>
           status >= 200 && status < 500 && (status >= 400 || !await assertion(guest, outcome, false)))) throw Error();
+        // A submit handler can briefly show a positive marker. Confirm the
+        // authorized session can independently return to the protected page.
+        const wasObserving = observing;
+        observing = true;
+        try {
+          const status = await open(page, flow.origin, observedPath);
+          if (status < 200 || status >= 400 || safePagePath(page, flow.origin, credentials) !== observedPath || !await assertion(page, outcome, true)) throw Error();
+          checkOrigin(page);
+        } finally { observing = wasObserving; }
       }
       if (countSteps) stepsPassed++;
       outcomePhase = false;
@@ -176,7 +184,7 @@ export async function runDiscoveryAuthentication(flow: DiscoveryFlowDraft, crede
       const initial = await observe(page, flow.origin, documentStatus.get(page) ?? null);
       if (initial) states.push(initial);
       for (const path of paths) {
-        if (!discoveryPathSchema.safeParse(path).success || Object.values(credentials).some(secret => decodeURIComponent(path).includes(secret))) throw Error();
+        if (!discoveryPathSchema.safeParse(path).success || containsDiscoveryCredential(path, credentials)) throw Error();
         const status = await open(page, flow.origin, path);
         checkOrigin(page);
         if (status < 200 || status >= 400 || safePagePath(page, flow.origin, credentials) !== path) throw Error();

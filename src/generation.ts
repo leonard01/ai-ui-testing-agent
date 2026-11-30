@@ -42,7 +42,7 @@ export interface DraftOptions {
   /** Advisory discovery observations, never executable paths or expectations. */
   discoveryHints?: string[];
   /** Resolve historical context against the actual entry snapshot before any provider call. */
-  prepareMemory?: (snapshot:PageSnapshot)=>{controlHints:string[];discoveryHints:string[]};
+  prepareMemory?: (snapshot:PageSnapshot)=>{controlHints:string[];discoveryHints:string[];prerequisiteHints?:string[]};
   /** UI generation requests independent review of each source instruction. */
   instructionCoverage?: boolean;
   proceedUnresolved?: boolean;
@@ -145,11 +145,11 @@ export async function generateDraft(
     );
   }
   const instructions = options.requirements ?? "";
-  const hints = options.prerequisiteHints ?? [];
   const coverageEnabled = options.instructionCoverage === true;
   const continuation = options.continuation;
   const parseDefinition = continuation ? parseContinuationDefinition : parseTestDefinition;
   const memory=options.prepareMemory?.(snapshot)??{controlHints:options.controlHints??[],discoveryHints:options.discoveryHints??[]};
+  const hints = memory.prerequisiteHints ?? options.prerequisiteHints ?? [];
   const { system, prompt } = makeGenerationPrompt(instructions, snapshot, hints, coverageEnabled, continuation, memory.controlHints, memory.discoveryHints);
   const overridePrompt = options.proceedUnresolved ? "\nThe tester explicitly requests an attempt despite uncertain functionality. Retain EVERY instruction and provide executable intent actions for each, even if targets are not yet identifiable. Do not substitute unrelated assertions. Mark uncertainties honestly." : "";
   const policy = groqResponsePolicy();

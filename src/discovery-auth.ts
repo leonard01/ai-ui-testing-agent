@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { createDiscoveryCredentialVault } from "./discovery-credential-vault.js";
+import { containsDiscoveryCredential, createDiscoveryCredentialVault } from "./discovery-credential-vault.js";
 import {
   discoveryFingerprint, freshDiscoveryAuth, readDiscoveryAuthMemory, sameAuthPin, writeDiscoveryAuthMemory,
   type DiscoveryAuthMemory, type DiscoveryAuthPin,
 } from "./discovery-auth-memory.js";
 import { discoveryOutcome, runDiscoveryAuthentication, type DiscoveryAuthRunResult } from "./discovery-auth-runner.js";
-import { discoveryFlowReviewProblems, discoveryPathSchema, type DiscoveryAccount, type DiscoveryFlowDraft } from "./discovery-flow.js";
+import { discoveryFlowReviewProblems, discoveryPathSchema, type DiscoveryAccount, type DiscoveryFlowDraft, type DiscoveryFlowStep } from "./discovery-flow.js";
 import { DiscoveryFlowStorageError, discoveryScopeSchema, withDiscoveryWorkspace, type DiscoveryFlowWorkspace, type DiscoveryScope } from "./discovery-flow-storage.js";
+import type { PageSnapshot } from "./inspect.js";
 
 const uuid = z.string().uuid();
 const prepareRequest = discoveryScopeSchema.extend({
@@ -20,6 +21,21 @@ const quarantineRequest = discoveryScopeSchema.extend({ memoryId: uuid, confirmQ
 const lifetime = 10 * 60_000;
 const maxPending = 30;
 export const defaultDiscoveryEnvironment = "00000000-0000-4000-8000-000000000001";
+
+export function supportsDiscoveryAuthEntry(snapshot: PageSnapshot, baseURL: string, steps: DiscoveryFlowStep[]) {
+  if (snapshot.url !== new URL(baseURL).href) return false;
+  const first = steps[0];
+  if (!first || !(first.kind === "fill-credential" || first.kind === "click" || first.kind === "press")) return false;
+  const { target } = first;
+  const matches = snapshot.controls.filter(control => !control.hidden && (
+    target.strategy === "role" ? control.kind === target.role && control.name === target.name
+      : target.strategy === "label" ? control.label === target.name : control.placeholder === target.name
+  ));
+  if (matches.length !== 1 || matches[0].disabled) return false;
+  if (first.kind !== "fill-credential") return true;
+  const type = matches[0].type?.toLowerCase() ?? (matches[0].kind === "textbox" ? "text" : "");
+  return first.field === "password" ? type === "password" : ["text", "tel", "email"].includes(type);
+}
 
 type Selection = { scope: DiscoveryScope; pin: DiscoveryAuthPin; setup?: DiscoveryAuthMemory; paths: string[] };
 type Prepared = Selection & { expires: number };
@@ -89,6 +105,11 @@ export function createDiscoveryAuth(root: string, key?: string) {
           problems.push("Use canonical same-origin paths in the entry and flow steps");
         const outcome = discoveryOutcome(flow);
         if (flow.kind === "authentication" && outcome?.kind === "assert-hidden") problems.push("Use a visible signed-in control or a protected path for login verification");
+        if (flow.kind === "authentication") {
+          const passwordStep = flow.steps.map(step => step.kind === "fill-credential" && step.field === "password").lastIndexOf(true);
+          if (passwordStep >= 0 && !flow.steps.slice(passwordStep + 1).some(step => step.kind === "click" || step.kind === "press" && step.key === "Enter"))
+            problems.push("Put a submit click or Enter action after the password reference");
+        }
         if (flow.kind === "logout" && (paths.length || flow.steps.some(step => step.kind === "fill-credential")))
           problems.push("Logout uses an approved sign-in prerequisite and allows only logout actions");
         if (new Set(paths).size !== paths.length) problems.push("Use each observation path once");
@@ -130,7 +151,7 @@ export function createDiscoveryAuth(root: string, key?: string) {
           const credentials = await vault().resolve(account, plan.pin.credentialVersion);
           // Credential values must not have been copied into labels or approved paths.
           const authored = [flow, ...(setup ? [setup] : [])].flatMap(item => [item.name, item.entryPath, ...item.steps.flatMap(step => "target" in step ? [step.target.name] : [step.path])]);
-          if ([...authored, ...plan.paths, account.name, account.role].some(value => Object.values(credentials).some(secret => value.includes(secret))))
+          if ([...authored, ...plan.paths, account.name, account.role].some(value => containsDiscoveryCredential(value, credentials)))
             throw new DiscoveryFlowStorageError(400, "Remove credential values from flow paths or labels before execution");
           const result = await runDiscoveryAuthentication(flow, credentials, plan.paths, setup);
           const runId = randomUUID();

@@ -4,9 +4,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDiscoveryAuth, defaultDiscoveryEnvironment } from "../../dist/discovery-auth.js";
+import { createDiscoveryAuth, defaultDiscoveryEnvironment, supportsDiscoveryAuthEntry } from "../../dist/discovery-auth.js";
 import { discoveryFingerprint, writeDiscoveryAuthMemory } from "../../dist/discovery-auth-memory.js";
-import { createDiscoveryCredentialVault } from "../../dist/discovery-credential-vault.js";
+import { containsDiscoveryCredential, createDiscoveryCredentialVault } from "../../dist/discovery-credential-vault.js";
 import { readDiscoveryFlowWorkspace, saveDiscoveryFlowWorkspace } from "../../dist/discovery-flow-storage.js";
 
 test("generation uses exactly one current vault version and withholds reverted profiles and negative instructions", async t => {
@@ -47,4 +47,24 @@ test("generation uses exactly one current vault version and withholds reverted p
   workspace = await save({ accounts: [{ ...workspace.accounts[0], role: account.role }] });
   assert.equal(workspace.accounts[0].profileRevision, 3);
   assert.equal(await offer(), undefined);
+});
+
+test("current entry must uniquely support the retained flow's first action", () => {
+  const url = "https://example.test/login";
+  const control = { kind: "textbox", name: "Email", label: "Email", type: "email" };
+  const step = { id: randomUUID(), kind: "fill-credential", field: "username", target: { strategy: "label", name: "Email" } };
+  const snapshot = { url, title: "Sign in", headings: [], statusText: [], sampleText: [] };
+  assert.equal(supportsDiscoveryAuthEntry({ ...snapshot, controls: [control] }, url, [step]), true);
+  for (const controls of [[], [control, control], [{ ...control, disabled: true }], [{ ...control, hidden: true }], [{ ...control, type: "password" }]]) {
+    assert.equal(supportsDiscoveryAuthEntry({ ...snapshot, controls }, url, [step]), false);
+  }
+  assert.equal(supportsDiscoveryAuthEntry({ ...snapshot, url: url + "/moved", controls: [control] }, url, [step]), false);
+});
+
+test("credential detection blocks copied values and tolerates incidental short substrings", () => {
+  const credentials = { username: "a", password: "synthetic@fixture" };
+  assert.equal(containsDiscoveryCredential("/dashboard", credentials), false);
+  assert.equal(containsDiscoveryCredential("Standard account", credentials), false);
+  assert.equal(containsDiscoveryCredential("/users/a/details", credentials), true);
+  assert.equal(containsDiscoveryCredential("/fixture/synthetic%40fixture", credentials), true);
 });
