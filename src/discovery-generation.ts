@@ -137,9 +137,9 @@ export async function getDiscoveryGenerationHints(workspace:string,siteURL:strin
  * in a complete competing state is reason to withhold, not to choose a winner.
  * Preserve distinct provenance; execution-only evidence stays advisory.
  */
-export async function getReconciledDiscoveryHints(workspace:string,siteURL:string,requirements:string){
+export async function getReconciledDiscoveryHints(workspace:string,siteURL:string,requirements:string,includeGuided=true){
  const [guided,execution]=await Promise.all([
-  collectGuidedContext(workspace,siteURL,requirements),
+  includeGuided ? collectGuidedContext(workspace,siteURL,requirements) : {hints:[],trace:new Map<string,MemoryTraceEntry>(),contexts:new Map<string,Set<State>>(),unavailable:false},
   getExecutionTransitionContext(workspace,siteURL,requirements)
  ]);
  if(guided.unavailable||execution.unavailable)return {hints:[] as string[],executionCount:0,trace:[] as MemoryTraceEntry[]};

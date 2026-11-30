@@ -1,4 +1,4 @@
-import {test,expect} from "@playwright/test";
+import {test,expect,type Browser} from "@playwright/test";
 // Runner-owned tracing must not overlap with Playwright worker tracing.
 test.use({trace:"off"});
 import {createServer,type Server} from "node:http";
@@ -8,6 +8,11 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createReviewServer} from "../src/review-server.js";
 import {discoverApplication,discoveryLimits,saveApplicationDiscovery,discoveryPageURLs} from "../src/application-discovery.js";
+import type {ModelProvider} from "../src/generation.js";
+
+function createAdvancedDiscoveryServer(workspace: string, browser: Browser, provider?: ModelProvider) {
+ return createReviewServer(workspace, browser, provider, undefined, false, {advancedDiscovery:true});
+}
 
 async function listen(server:Server){
  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
@@ -36,7 +41,7 @@ test("independent discovery inventories a page, blocks writes and saves only str
  });
  const url=await listen(site);
  let providerCalls=0;
- const review=await createReviewServer(workspace,browser,async()=>{providerCalls++;throw Error("Discovery must not invoke AI");});
+ const review=await createAdvancedDiscoveryServer(workspace,browser,async()=>{providerCalls++;throw Error("Discovery must not invoke AI");});
  const base=await listen(review);
  try{
   await page.goto(base);
@@ -138,7 +143,7 @@ test("user-supplied pages are discovered separately, without learning redirected
  });
  const url=await listen(site);
  let providerCalls=0;
- const review=await createReviewServer(workspace,browser,async()=>{providerCalls++;throw Error("No AI");});
+ const review=await createAdvancedDiscoveryServer(workspace,browser,async()=>{providerCalls++;throw Error("No AI");});
  const api=await listen(review);
  try{
   await page.goto(api);
@@ -198,7 +203,7 @@ test("guided discovery observes manually authenticated pages and distinct same-U
  });
  const url=await listen(site);
  let providerCalls=0;
- const review=await createReviewServer(workspace,browser,async()=>{providerCalls++;throw Error("No AI");});
+ const review=await createAdvancedDiscoveryServer(workspace,browser,async()=>{providerCalls++;throw Error("No AI");});
  const api=await listen(review);
  try{
   await page.goto(api);
@@ -290,14 +295,15 @@ test("discovery memory supplies relevant historical state hints to review-only g
   res.end(req.url==="/details"?'<h1>Details ready</h1>':'<button onclick="location.href=\'/details\'">Open details</button>');
  });
  const base=(await listen(site))+"/",prompts:string[]=[];
- const review=await createReviewServer(workspace,browser,async request=>{
+ const provider: ModelProvider = async request=>{
   prompts.push(request.prompt);
   return JSON.stringify({schemaVersion:1,id:"discovery-generated",title:"Discover details",version:1,steps:[
    {id:"open",description:"Open application",action:{kind:"navigate",url:base},requirementIds:[]},
    {id:"click",description:"Click Open details",action:{kind:"click",target:{by:"role",role:"button",name:"Open details"}},requirementIds:["R1"]},
    {id:"verify",description:"Verify Details ready",action:{kind:"assert-visible",target:{by:"intent",value:"Details ready"},provenance:"requirements"},requirementIds:["R2"]}
   ]});
- });
+ };
+ const review=await createAdvancedDiscoveryServer(workspace,browser,provider);
  const api=await listen(review);
  const post=async(path:string,body:unknown)=>{
   const response=await fetch(api+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -337,6 +343,14 @@ test("discovery memory supplies relevant historical state hints to review-only g
   expect(prompts.at(-1)).toContain("Never introduce additional actions");
   expect(warm.definition.steps).toHaveLength(3);
   expect(warm.definition.steps.at(-1).action.provenance).toBe("requirements");
+  const paused=await createReviewServer(workspace,browser,provider);
+  try {
+   const response=await fetch((await listen(paused))+"/api/generate", {method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({baseURL:base,requirements:"Click Open details. Verify Details ready is visible.",provider:"groq",useApplicationMemory:true})});
+   expect(response.status).toBe(200);
+   expect((await response.json()).discoveryMemoryHintCount).toBe(0);
+   expect(prompts.at(-1)).not.toContain("HISTORICAL APPLICATION DISCOVERY");
+  } finally { await close(paused); }
  }finally{await close(review);await close(site);await rm(workspace,{recursive:true,force:true});}
 });
 
@@ -348,7 +362,7 @@ test("automatic name candidates are transient and bulk approval saves only selec
  });
  const base=(await listen(site))+"/";
  let calls=0;
- const review=await createReviewServer(workspace,browser,async()=>{calls++;throw Error("No model expected");});
+ const review=await createAdvancedDiscoveryServer(workspace,browser,async()=>{calls++;throw Error("No model expected");});
  const api=await listen(review);
  const post=async(path:string,body:unknown)=>page.request.post(api+path,{data:body});
  try{
@@ -389,7 +403,7 @@ test("opt-in guided recorder proposes one click and requires explicit confirmati
   res.end('<button onclick="document.querySelector(\'#panel\').hidden=false">Open panel</button><section id="panel" hidden><h1>Panel ready</h1><button onclick="document.querySelector(\'#next\').hidden=false">Open next</button><input aria-label="Text"></section><section id="next" hidden><h1>Next ready</h1></section>');
  });
  const base=(await listen(site))+"/";
- const review=await createReviewServer(workspace,browser,async()=>{throw Error("No model expected");});
+ const review=await createAdvancedDiscoveryServer(workspace,browser,async()=>{throw Error("No model expected");});
  const api=await listen(review);
  const post=async(path:string,body:unknown)=>{const response=await page.request.post(api+path,{data:body});expect(response.status()).toBe(200);return response.json();};
  try{
@@ -534,7 +548,7 @@ test("approved locator repair requires explicit memory retention after rerun and
   {id:"verify",description:"Verify Preferences saved",action:{kind:"assert-visible",target:{by:"role",role:"heading",name:"Preferences saved"},provenance:"requirements"}}
  ]};
  const prompts:string[]=[];
- const review=await createReviewServer(root,browser,async(input)=>{
+ const review=await createAdvancedDiscoveryServer(root,browser,async(input)=>{
   prompts.push(input.prompt);
   return JSON.stringify({...original,steps:original.steps.map((s,i)=>i===1?{...s,action:{kind:"click",target:{by:"role",role:"button",name:"Save preferences"}}}:s)});
  });
@@ -698,8 +712,8 @@ for(const source of ["guided","execution"] as const){
    else await seedExecutionBenchmark(root,origin,browser);
    const frozen=await captureMemory();
    expect(Object.keys(frozen).length).toBeGreaterThan(0);
-   warm=await createReviewServer(root,browser,provider);
-   cold=await createReviewServer(empty,browser,provider);
+   warm=await createAdvancedDiscoveryServer(root,browser,provider);
+   cold=await createAdvancedDiscoveryServer(empty,browser,provider);
    const warmURL=await listen(warm),coldURL=await listen(cold);
    const compare=async(condition:"off"|"empty"|"populated",suffix:string)=>{
     const api=condition==="empty"?coldURL:warmURL;

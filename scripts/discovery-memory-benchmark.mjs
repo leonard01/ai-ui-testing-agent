@@ -106,7 +106,7 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
   for(const dir of memoryDirs)if(existsSync(join(workspaces.populated,dir)))await cp(join(workspaces.populated,dir),join(workspaces.off,dir),{recursive:true});
   const urls={};
   for(const condition of conditions){
-   servers[condition]=await createReviewServer(workspaces[condition],trainingBrowser,provider);
+   servers[condition]=await createReviewServer(workspaces[condition],trainingBrowser,provider,undefined,false,{advancedDiscovery:true});
    urls[condition]=await listen(servers[condition]);
   }
   await persist();

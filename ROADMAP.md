@@ -32,9 +32,9 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 
 **Engineering pivot:** discovery and verified application knowledge are the foundation of test generation, rather than by-products of executing an AI-generated script. The existing runner, reviewer, validation and test infrastructure remain the foundation of the product.
 
-**Current development priority (30 November 2026): [interactive element scanning, increment 1](docs/design/discovery.md).** Scan one page, classify standard interactive controls, assign editable sequential names, retain scan-local locator information and display possible actions without AI. Approval/persistence and simple single-page flows are subsequent increments. The broader direction below is historical context, not current implementation scope.
+**Current checkpoint (30 November 2026): [interactive element scanning, increment 1](docs/design/discovery.md).** The initial scan is implemented for maintainer review. It classifies one rendered page's standard controls, assigns editable sequential names and retains scan-local locator candidates. Approval, persistence and flow work await separate scope approval.
 
-**Earlier scope — simple single-page reusable flows (deferred):** Authentication-specific discovery is temporarily disabled by default; the implemented editor, vault, runner, retention, tests and feedback are preserved. Ordinary test generation and existing read-only discovery remain available. Establish manual single-page flow authoring, ordered element/action references, deterministic approved execution, concise candidate summaries, bounded semantic retrieval and model selection/composition before reintroducing authentication, accounts, multi-page dependencies or credentials. Do not require a vault key for this phase. The initial fixture should have a small number of distinct flows on one page, with independent outcomes; no new live provider use without approval.
+**Earlier prototypes (paused):** Authentication and advanced discovery are inactive in the default workspace. Their code, stored data and regression coverage are preserved. Ordinary test generation and execution continue.
 
 Development order:
 

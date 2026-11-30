@@ -23,7 +23,7 @@ import { retainApprovedTransitions, classifyTransitionObservation, type Executio
 import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDraft } from "./draft-storage.js";
 import { ensureAllowedNavigation } from "./inspect.js";
 import {filterInitialMemoryHints} from "./initial-memory-validation.js";
-import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages } from "./application-discovery.js";
+import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages, discoveryLimits, scanPageElements } from "./application-discovery.js";
 import { createGuidedDiscovery } from "./guided-discovery.js";
 import { readDiscoveryFlowWorkspace, saveDiscoveryFlowWorkspace, DiscoveryFlowStorageError } from "./discovery-flow-storage.js";
 import { DiscoveryCredentialVaultError } from "./discovery-credential-vault.js";
@@ -53,6 +53,11 @@ const HISTORY_PAGE_SIZE = 10;
 const MAX_SUITE_CASES = 10;
 const MAX_ELEMENT_EVIDENCE_RUNS = 20;
 const ELEMENT_EVIDENCE_TTL_MS = 30 * 60 * 1000;
+const advancedDiscoveryRoutes = new Set([
+  "/api/discovery-knowledge", "/api/discovery-knowledge/name", "/api/discovery-knowledge/names",
+  "/api/discover-application", "/api/discover-pages", "/api/guided-discovery/start",
+  "/api/guided-discovery/capture", "/api/guided-discovery/attest", "/api/guided-discovery/close",
+]);
 
 type RunJob = {
   id: string;
@@ -204,13 +209,15 @@ export function diagnoseRun(report: RunReport): { kind: string; explanation: str
  * Saving an approved draft never executes it. Safe for local development only:
  * there is deliberately no public-network listener or user authentication.
  */
-export async function createReviewServer(outputDir = "generated", suppliedBrowser?: Browser, groqOverride?: ModelProvider, discoveryVaultKey?: string, authenticationDiscoveryEnabled = process.env.ENABLE_AUTH_DISCOVERY === "1") {
+export async function createReviewServer(outputDir = "generated", suppliedBrowser?: Browser, groqOverride?: ModelProvider, discoveryVaultKey?: string,
+  authenticationDiscoveryEnabled = process.env.ENABLE_AUTH_DISCOVERY === "1", { advancedDiscovery = false } = {}) {
   // Temporary release gate: production reinterpretation is disabled; injected mock providers retain regression coverage.
   const incrementalReinterpretationEnabled = groqOverride !== undefined;
   const html = (await readFile(new URL("../demo/review.html", import.meta.url), "utf8")).replace(
     "const incrementalReinterpretationEnabled = false;",
     "const incrementalReinterpretationEnabled = " + incrementalReinterpretationEnabled + ";",
-  ).replace("const authenticationDiscoveryEnabled = false;", "const authenticationDiscoveryEnabled = " + authenticationDiscoveryEnabled + ";");
+  ).replace("const authenticationDiscoveryEnabled = false;", "const authenticationDiscoveryEnabled = " + authenticationDiscoveryEnabled + ";")
+    .replace("const advancedDiscoveryEnabled = false;", "const advancedDiscoveryEnabled = " + advancedDiscovery + ";");
   const savedDir = resolve(outputDir);
   const discoveryCredentials = createDiscoveryCredentials(savedDir, discoveryVaultKey);
   const discoveryAuth = createDiscoveryAuth(savedDir, discoveryVaultKey);
@@ -901,7 +908,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       }
       const credentialAction = /^\/api\/discovery-credentials\/(status|save|remove)$/.exec(path)?.[1] as "status" | "save" | "remove" | undefined;
       const authAction = /^\/api\/discovery-auth\/(prepare|run|retain|list|quarantine|suggest)$/.exec(path)?.[1] as keyof typeof authOperations | undefined;
-      if (req.method !== "POST" || (!credentialAction && !authAction && !["/api/discovery-flows/read", "/api/discovery-flows/save", "/api/discovery-knowledge", "/api/discovery-knowledge/name", "/api/discovery-knowledge/names", "/api/discover-application", "/api/discover-pages", "/api/guided-discovery/start", "/api/guided-discovery/capture", "/api/guided-discovery/attest", "/api/guided-discovery/close", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
+      if (req.method !== "POST" || (!credentialAction && !authAction && !advancedDiscoveryRoutes.has(path) && !["/api/discovery-elements/scan", "/api/discovery-flows/read", "/api/discovery-flows/save", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
         json(res, 404, { error: "Not found" });
         return;
       }
@@ -917,7 +924,28 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         return;
       }
       if (!authenticationDiscoveryEnabled && (credentialAction || authAction || path === "/api/discovery-flows/read" || path === "/api/discovery-flows/save")) {
-        json(res, 503, { error: "Authentication discovery is paused while single-page flows are developed." });
+        json(res, 503, { error: "Authentication discovery is paused." });
+        return;
+      }
+      if (!advancedDiscovery && advancedDiscoveryRoutes.has(path)) {
+        json(res, 503, { error: "Advanced discovery is paused." });
+        return;
+      }
+      if (path === "/api/discovery-elements/scan") {
+        const value = (body as { url?: unknown } | null)?.url;
+        let url: URL;
+        try {
+          if (typeof value !== "string" || value.length > discoveryLimits.urlChars) throw Error();
+          url = validatedBaseURL(value);
+        } catch {
+          json(res, 400, { error: "Enter a valid HTTP or HTTPS page URL." });
+          return;
+        }
+        try {
+          json(res, 200, await scanPageElements(url.href, suppliedBrowser));
+        } catch {
+          json(res, 502, { error: "The browser could not scan this page." });
+        }
         return;
       }
       if (credentialAction || authAction) {
@@ -2109,7 +2137,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           let authenticationPrerequisite = authenticationDiscoveryEnabled && (body as Record<string, unknown>)?.useApplicationMemory !== false
             ? await discoveryAuth.offer(input.baseURL, input.requirements) : undefined;
           const stateMemory = useMemory
-            ? await getReconciledDiscoveryHints(savedDir, input.baseURL, input.requirements)
+            ? await getReconciledDiscoveryHints(savedDir, input.baseURL, input.requirements, advancedDiscovery)
             : { hints: [], executionCount: 0,trace:[] };
           let discoveryHints = stateMemory.hints;
           let executionCount=stateMemory.executionCount,withheldMemoryHintCount=0;

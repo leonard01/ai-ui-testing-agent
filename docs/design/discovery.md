@@ -1,6 +1,7 @@
 # Feature design — Discovery
 
-**Status:** Increment 1 scoped · ready for bounded implementation  
+**Status:** Increment 1 implemented · maintainer review pending
+
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
 
@@ -129,4 +130,15 @@ Authentication, semantic matching, flow composition and advanced discovery are o
 | DISC-D05 | Use deterministic scanning and type-based sequential element names, with manual renaming. Defer suggested semantic names. | Isolate basic identification from AI interpretation and naming complexity. | Agreed direction |
 | DISC-Q02 | Exact element approval and persistence contract. | Keep the next checkpoint small and avoid premature schema design. | Open |
 
-Next: implement only increment 1 using a minimal page URL, Scan page button and result list with editable sequential names, types and potential actions. Keep locator candidates attached to scan-local identities; no durable approval or persistence in this increment. Use a controlled fixture, automated tests and manual acceptance instructions. Stop for review before increment 2.
+## 10. Increment 1 implementation and manual acceptance
+
+The scan reuses the existing read-only browser inventory and bounded DOM walk. It checks type and visible, disabled and read-only state. Each row has a scan-local ID and a CSS locator that matched one element in that rendering. The locator and ID remain attached when you rename a row. A fresh scan creates a new result set. Names and locator candidates are transient. Structural locators can change when the page layout changes.
+
+The scan covers one rendered document, up to 2,000 DOM nodes and 200 controls. Reported omissions include frames, open shadow roots, blocked requests and inventory limits. The list shows possible actions for each type. Actual effects and actionability require later verification.
+
+1. Use Node 22, run `npm ci` and `npx playwright install chromium`, then run `npm run start:demo`. Open the review URL printed in the terminal.
+2. Open **Discovery**, enter `http://127.0.0.1:3000/` in **Page URL**, and select **Scan page**. Find `textbox1` and `button1`. Check for **Enter text**, **Clear text**, and **Click**. Passive text should stay out of the list, and the demo's task list should stay empty.
+3. Rename `textbox1` to `Task entry` and press Tab. Its type, observed state and potential interactions should stay the same. Scan again to get fresh sequential names. Refreshing the review UI also clears the scan.
+4. Scan `http://127.0.0.1:3000/missing` to check the error state and confirm the previous results clear. Open **Test Instructions** and check that ordinary test creation is still available. The authentication, flow and guided-discovery controls are paused in the default workspace.
+
+Review this checkpoint before approving scope for increment 2.

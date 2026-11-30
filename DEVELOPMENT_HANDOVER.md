@@ -2,17 +2,17 @@
 
 ## Start here
 
-Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`, tracking issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160). Confirm current HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [authentication design and acceptance checklist](docs/authentication-discovery.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval.
+Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) remains paused.
 
 ## Current design checkpoint
 
-Use [the Discovery feature design](docs/design/discovery.md), based on the [reusable feature design template](docs/design/feature-template.md). Current implementation scope: Discovery increment 1 only — scan one rendered page for standard interactive elements, display type-based sequential names (editable without changing element identity), retain underlying locator candidates in the scan result, and show potential interactions. No AI, intentional control interaction, persistent approval, flow creation/execution, semantic naming or retrieval. Keep existing authentication, advanced discovery and memory integration out of the active Discovery workflow; preserve their code, data and regression coverage. Ordinary test creation/execution must remain unaffected. Test this increment independently and stop for maintainer review. The exact locator data contract and later persistence design are open; use the smallest transient representation needed for this increment. Authentication remains paused.
+Discovery increment 1 implements a single **Page URL**, **Scan page**, and a list of standard controls. It reuses the Playwright inventory, applies interactive-type filtering before the inventory limit, and keeps each editable sequential name separate from the scan-local ID and uniquely observed structural CSS locator. Potential actions are static by type. Every scan starts fresh. The UI reports incomplete or failed scans. Page labels, field values, provider calls and persistent evidence are outside the scan path.
+
+Default server instances pause the earlier advanced routes and guided Discovery hints. The existing authentication gate remains default off. Coverage for those implementations uses explicit test or benchmark opt-ins. Ordinary test generation, execution and execution-derived learning still use their existing paths. Prior Discovery and vault data are preserved. Maintainer review and manual acceptance are the next steps. Approval and persistence designs remain open.
 
 ## Historical scope — single-page flows after element scanning
 
-**Current development priority (30 November 2026): simple single-page reusable flows.** Authentication-specific discovery is temporarily disabled by default; the implemented editor, vault, runner, retention, tests and feedback are preserved. Ordinary test generation and existing read-only discovery remain available. Establish manual single-page flow authoring, ordered element/action references, deterministic approved execution, concise candidate summaries, bounded semantic retrieval and model selection/composition before reintroducing authentication, accounts, multi-page dependencies or credentials. Do not require a vault key for this phase. The initial fixture should have a small number of distinct flows on one page, with independent outcomes; no new live provider use without approval.
-
-The authentication-specific workspace and its routes are gated by `ENABLE_AUTH_DISCOVERY=1` (default off). Generation does not retrieve retained authentication prerequisites while disabled. Existing stored records are not migrated or deleted. Tests explicitly enable the paused subsystem; the new disabled-path test checks that retained evidence cannot be offered. The authentication acceptance pack is suspended, not passed. Prior manual findings AUTH-R01–R09 remain open. Next: implement the bounded element scanning increment described above. Flow contracts and retrieval benchmarks are later milestones, not current tasks. No new generic flow editor or semantic retrieval is implemented by this gate.
+Authentication remains behind its existing development opt-in `ENABLE_AUTH_DISCOVERY=1`. The acceptance pack for that prototype is suspended and prior findings AUTH-R01–R09 remain open. Flow authoring, execution and retrieval are deferred.
 
 ## Checkpoints and implementation
 
@@ -25,7 +25,11 @@ The authentication-specific workspace and its routes are gated by `ENABLE_AUTH_D
 | Retention and generation | Results are transient until separate human approval. The store retains only bounded structural evidence, provenance, a 30-day freshness window, and quarantine. Vault rotation and draft/profile edits invalidate prior evidence. Negative instructions suppress prior sign-in offers. A current unique account and a matching entry path that still supports the first action are required. Generation can show the prerequisite and pass a generic advisory hint to the provider, with provenance. The verified flow remains separate from the generated test. |
 | Suggestions and authenticated states | Suggestions use anonymous read-only inventory and allowlisted labels. Add an independent outcome manually. After independent sign-in, the runner can observe up to four approved protected paths in the same session, comparing with clean guest access. Retained observations have structural fingerprints and visible control counts. |
 
-## Validation and current work
+## Element scanning validation
+
+- Started from `1c51913`. The new Chromium test initially reproduced the missing scan endpoint (`404`). After implementation, local typecheck, build and the scan regression passed. The synthetic page checks interactive-only DOM order, duplicate labels, render-time controls, observed states, unique structural locators, transient renames, scan errors, paused routes and zero provider calls or saved results.
+
+## Historical authentication validation
 
 - Branch start was verified against remote `1ac2dbf`. GitHub CI passed for the [URL fix](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46373795862) and [vault API](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46374951048). The earlier sanity run at `4404809` had 61 passing and 12 failing tests, including duplicate accessible-name errors.
 - Targeted API, encrypted-vault, and workspace tests passed 10/10 locally. The targeted authentication, editor, original smoke, and readiness browser rerun passed 7/7, including the original smoke case that timed out on the first local attempt.
@@ -43,9 +47,9 @@ The maintainer has agreed to use Codex for implementation and the ChatGPT projec
 
 ## Manual acceptance and boundaries
 
-When authentication is re-enabled for its own acceptance, follow the [manual checklist](docs/authentication-discovery.md#manual-acceptance-checklist) using the bundled synthetic fixture. The fixture covers two roles, multi-page sign-in, logout, invalid credentials, a public false-success outcome, and generation with Site Memory enabled or disabled. Use **Prewritten demonstration · no AI**. Running a verification and retaining it are separate user decisions.
+Follow the [Discovery increment 1 checklist](docs/design/discovery.md#10-increment-1-implementation-and-manual-acceptance) using the bundled task-list demo. The [authentication checklist](docs/authentication-discovery.md#manual-acceptance-checklist) remains available for the paused prototype.
 
-The local server assumes a single process and a separately provisioned vault key. Preserve the key for an existing vault. External assets, WebSockets, service workers, popups, SSO and MFA are unsupported in the isolated verification context. Use HTTPS except for local loopback fixtures. Site Memory treats retained state fingerprints as historical observations. Account overrides in Test Instructions, the test editor, and ordinary execution remain deferred, alongside network/API testing and autonomous exploration.
+The paused authentication vault assumes a single process and a separately provisioned key. Preserve the key for any existing vault. External assets, WebSockets, service workers, popups, SSO and MFA are unsupported in the isolated authentication context. Account overrides in Test Instructions, the test editor and ordinary execution remain deferred, alongside network/API testing and autonomous exploration.
 
 ## Separate release blocker
 

@@ -8,6 +8,34 @@ import { browserRequestDecision } from "./browser-request-policy.js";
 export const discoveryLimits = { nodes: 2000, controls: 200, navigationMs: 10000, pages: 5, urlChars: 2048 } as const;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
+const elementActions = {
+  button: ["Click"], link: ["Click"], textbox: ["Enter text", "Clear text"],
+  checkbox: ["Check", "Uncheck"], radio: ["Select"], dropdown: ["Select option"],
+  file: ["Upload file"], slider: ["Set value"], date: ["Select date"], time: ["Set time"],
+  number: ["Set value"], color: ["Select color"], disclosure: ["Expand", "Collapse"], switch: ["Toggle"],
+} satisfies Record<string, string[]>;
+type ElementType = keyof typeof elementActions;
+type ElementObservation = {
+  type: ElementType;
+  visible: boolean;
+  disabled: boolean;
+  readOnly: boolean;
+  locator: { strategy: "css"; selector: string; matches: 1 };
+};
+
+/** Transient interactive controls from a single rendering. A new scan creates new IDs. */
+export async function scanPageElements(url: string, browser?: Browser) {
+  const observations: ElementObservation[] = [];
+  const report = await discoverApplication(url, browser, undefined, observations);
+  const counts = new Map<ElementType, number>();
+  const elements = observations.map(observation => {
+    const number = (counts.get(observation.type) ?? 0) + 1;
+    counts.set(observation.type, number);
+    return { ...observation, id: randomUUID(), name: observation.type + number, actions: elementActions[observation.type] };
+  });
+  return { status: report.status, elements, limitations: report.limitations };
+}
+
 /** Transient, explicitly requested review material. Never part of a saved report. */
 export interface DiscoveryNameCandidate {controlIndex:number;name:string;kind:string}
 export interface DiscoveryNameReview {stateId:string;stateFingerprint:string;candidates:DiscoveryNameCandidate[]}
@@ -62,14 +90,14 @@ export interface ApplicationDiscovery {
  * GET/HEAD are not a guarantee of side-effect-free application behavior.
  * Like the existing browser policy, this is not a network sandbox.
  */
-export async function discoverApplication(baseURL: string, suppliedBrowser?: Browser, reviewCandidates?:DiscoveryNameCandidate[]): Promise<ApplicationDiscovery> {
+export async function discoverApplication(baseURL: string, suppliedBrowser?: Browser, reviewCandidates?:DiscoveryNameCandidate[], elements?: ElementObservation[]): Promise<ApplicationDiscovery> {
   const entry = ensureAllowedNavigation(baseURL, new URL(baseURL));
   const report: ApplicationDiscovery = {
     schemaVersion:1,source:"read-only-dom-observation",siteOrigin:entry.origin,
     requestedPageFingerprint:hash(entry.href),pageFingerprint:hash(entry.href),observedAt:new Date().toISOString(),
     status:"unavailable",documentStatus:null,controls:[],scannedNodes:0,
     frameCount:0,openShadowRootCount:0,blockedRequests:0,pageErrors:0,
-    limitations:["Single initial page/state only; links are inventoried, not followed.",
+    limitations:elements?[]:["Single initial page/state only; links are inventoried, not followed.",
       "Names and destinations are fingerprints; no raw field values, page text or DOM are retained.",
       "Control kinds are DOM-derived candidates, not verified accessible roles or executable locators."],
   };
@@ -101,21 +129,60 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
       report.pageFingerprint=hash(page.url());
       const redirected=report.pageFingerprint!==report.requestedPageFingerprint;
       if(redirected)report.limitations.push("The requested URL resolved to a different URL; the requested page was not directly observed.");
-      await inventoryPage(page,report,page.url(),reviewCandidates);
+      await inventoryPage(page,report,page.url(),reviewCandidates,elements);
       return report;
     } catch {
       report.limitations.push("Navigation or DOM inspection did not complete; no controls were learned.");
-      report.controls=[];report.status="unavailable";return report;
+      report.controls=[];elements?.splice(0);report.status="unavailable";return report;
     } finally {await context.close();}
   } finally {if(!suppliedBrowser)await browser.close();}
 }
 
 /** Shared bounded structural inventory; no DOM interaction or model call. */
-async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:string,reviewCandidates?:DiscoveryNameCandidate[]):Promise<void>{
-      const snapshot=await page.evaluate(({nodes,controls})=>{
+async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:string,reviewCandidates?:DiscoveryNameCandidate[], elements?: ElementObservation[]):Promise<void>{
+      const snapshot=await page.evaluate(({nodes,controls,elementScan})=>{
         const knownRoles=new Set(["button","link","checkbox","radio","combobox","listbox","option","textbox","searchbox","slider","spinbutton","switch","tab","tabpanel","menu","menuitem","tree","treeitem","grid","gridcell","row","list","listitem","article","group","dialog","alertdialog","status","alert","tooltip","heading","progressbar","navigation","region","img","table"]);
         const selector="button,input:not([type=hidden]),select,textarea,a[href],area[href],summary,details,[role],[contenteditable]:not([contenteditable=false]),[tabindex],h1,h2,h3,h4,h5,h6,output,progress,meter";
         const types=new Set(["button","checkbox","color","date","datetime-local","email","file","image","month","number","password","radio","range","reset","search","submit","tel","text","time","url","week"]);
+        const elementRoles = new Map<string, ElementType>([
+          ["button", "button"], ["link", "link"], ["textbox", "textbox"], ["searchbox", "textbox"],
+          ["checkbox", "checkbox"], ["radio", "radio"], ["combobox", "dropdown"], ["slider", "slider"],
+          ["spinbutton", "number"], ["switch", "switch"],
+        ]);
+        function classifyElement(node: HTMLElement, tag: string, role: string): ElementType | undefined {
+          if (node instanceof HTMLInputElement) {
+            const type = node.type;
+            if (["button", "submit", "reset", "image"].includes(type)) return "button";
+            if (["text", "email", "password", "search", "tel", "url"].includes(type)) return "textbox";
+            if (["date", "datetime-local", "month", "week"].includes(type)) return "date";
+            if (type === "range") return "slider";
+            if (type === "checkbox" || type === "radio" || type === "number" || type === "file" || type === "color" || type === "time") return type;
+            return undefined;
+          }
+          if (tag === "textarea") return "textbox";
+          if (tag === "select") return "dropdown";
+          if (tag === "button") return "button";
+          if (node.matches("a[href],area[href]")) return elementRoles.get(role) ?? "link";
+          if (tag === "summary" && node.parentElement?.matches("details")) return "disclosure";
+          if (node.hasAttribute("contenteditable") && node.isContentEditable) return "textbox";
+          return elementRoles.get(role);
+        }
+        function structuralLocator(node: HTMLElement): ElementObservation["locator"] | undefined {
+          const segments: string[] = [];
+          for (let current: Element | null = node; current; current = current.parentElement) {
+            if (segments.length >= 32) return undefined;
+            const name: string = current.localName;
+            let index = 1;
+            for (let sibling = current.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+              if (sibling.localName === name) index++;
+            }
+            segments.push(CSS.escape(name) + (current.parentElement ? `:nth-of-type(${index})` : ""));
+          }
+          const selector = segments.reverse().join(" > ");
+          if (selector.length > 1024) return undefined;
+          const matches = document.querySelectorAll(selector);
+          return matches.length === 1 && matches[0] === node ? { strategy: "css", selector, matches: 1 } : undefined;
+        }
         const clip=(s:string|null|undefined)=> (s??"").trim().replace(/\s+/g," ").slice(0,180);
         const label=(el:HTMLElement)=>{
           const referenced=(el.getAttribute("aria-labelledby")??"").split(/\s+/).slice(0,8).map(id=>document.getElementById(id)?.textContent??"").join(" ");
@@ -128,7 +195,8 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
             (el.matches("button,a[href],summary,h1,h2,h3,h4,h5,h6")?el.textContent:""));
         };
         const out:Array<{tag:string;kind:string;inputType?:string;visible:boolean;disabled:boolean;editable:boolean;container?:string;name:string;optionCount?:number;href?:string}>=[];
-        let count=0,frames=0,shadows=0,overflow=false;
+        const elementResults: ElementObservation[] = [];
+        let count=0,frames=0,shadows=0,overflow=false,locatorLimited=false;
         const walker=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_ELEMENT);
         let node:Node|null=walker.currentNode;
         while(node&&count<nodes){
@@ -137,9 +205,28 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
             if(node.matches("iframe,frame"))frames++;
             if(node.shadowRoot)shadows++;
             if(node.matches(selector)){
-              if(out.length>=controls){overflow=true;node=walker.nextNode();continue;}
               const tag=node.tagName.toLowerCase();
               const rawRole=(node.getAttribute("role")??"").split(/\s+/)[0];
+              if (elementScan) {
+                const type = classifyElement(node, tag, rawRole);
+                if (type) {
+                  if (elementResults.length >= controls) overflow = true;
+                  else {
+                    const locator = structuralLocator(node);
+                    if (!locator) locatorLimited = true;
+                    else {
+                      const style = getComputedStyle(node);
+                      elementResults.push({ type, locator,
+                        visible: node.getClientRects().length > 0 && !["hidden", "collapse"].includes(style.visibility),
+                        disabled: node.matches(":disabled") || !!node.closest('[aria-disabled="true"],[inert]'),
+                        readOnly: node.matches('[aria-readonly="true"],input[readonly],textarea[readonly]'),
+                      });
+                    }
+                  }
+                }
+                node=walker.nextNode();continue;
+              }
+              if(out.length>=controls){overflow=true;node=walker.nextNode();continue;}
               const type=node instanceof HTMLInputElement&&types.has(node.type)?node.type:undefined;
               const kind=knownRoles.has(rawRole)?rawRole:tag==="input"?
                 (type==="checkbox"||type==="radio"?type:type==="range"?"slider":type==="number"?"spinbutton":
@@ -160,10 +247,11 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
           }
           node=walker.nextNode();
         }
-        return {url:location.href,controls:out,count,frames,shadows,truncated:!!node||overflow};
-      },{nodes:discoveryLimits.nodes,controls:discoveryLimits.controls});
+        return {url:location.href,controls:out,count,frames,shadows,truncated:!!node||overflow,elementResults,locatorLimited};
+      },{nodes:discoveryLimits.nodes,controls:discoveryLimits.controls,elementScan:elements!==undefined});
       if(snapshot.url!==expectedURL||page.url()!==expectedURL)throw Error("Page changed during discovery.");
       report.scannedNodes=snapshot.count;report.frameCount=snapshot.frames;report.openShadowRootCount=snapshot.shadows;
+      elements?.push(...snapshot.elementResults);
       report.controls=snapshot.controls.map(({name,href,...control},index)=>{
         let link:DiscoveredControl["link"];
         if(href){
@@ -186,12 +274,13 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
         }
       }
       if(snapshot.truncated)report.limitations.push("Inventory limit reached; additional elements may exist.");
+      if(snapshot.locatorLimited)report.limitations.push("Some controls exceeded the locator bounds.");
       if(snapshot.frames)report.limitations.push("Child frames are not traversed.");
       if(snapshot.shadows)report.limitations.push("Open shadow roots are detected but not traversed; closed roots are not observable.");
       if(report.blockedRequests)report.limitations.push("Some browser requests were blocked by the discovery policy.");
       if(report.pageErrors)report.limitations.push("Page JavaScript errors were observed.");
       report.stateFingerprint=hash(JSON.stringify(report.controls));
-      report.status=report.requestedPageFingerprint!==report.pageFingerprint||snapshot.truncated||snapshot.frames||snapshot.shadows||report.blockedRequests||report.pageErrors?"partial":"observed";
+      report.status=report.requestedPageFingerprint!==report.pageFingerprint||snapshot.truncated||snapshot.locatorLimited||snapshot.frames||snapshot.shadows||report.blockedRequests||report.pageErrors?"partial":"observed";
 
 }
 
