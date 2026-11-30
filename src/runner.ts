@@ -89,8 +89,9 @@ export async function runDiscoveryFlow(
   baseURL: string,
   discoveryTargets: FlowTargets,
   suppliedBrowser?: Browser,
+  timeoutMs?: number,
 ): Promise<RunReport> {
-  return executeTest(input, { baseURL }, suppliedBrowser, discoveryTargets);
+  return executeTest(input, { baseURL, timeoutMs }, suppliedBrowser, discoveryTargets);
 }
 
 async function executeTest(

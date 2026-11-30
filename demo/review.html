@@ -167,6 +167,8 @@
     #run-summary { font-weight:700; padding:9px 12px; border-radius:8px; border:1px solid transparent; }
     #run-summary.run-passed { color:#17613b; background:#e7f8ee; border-color:#a5dbbc; }
     #run-summary.run-failed { color:#9f2236; background:#feeaed; border-color:#eab3be; }
+    #draft[data-saved-flow] :is(#draft-review-feedback,#test-design-issues,#draft-preflight-panel,
+      #traceability-panel,#expand-steps,#collapse-steps,#save-as-new,#save-draft,#save-and-run) { display:none; }
     .artifact-links { display:flex; gap:16px; flex-wrap:wrap; margin:12px 0; font-size:13px; }
     .incremental-editor { background:#f1f6fb; border:1px solid #b5cadd; padding:15px; border-radius:9px; margin:14px 0 5px; }\n    .repair-choice { background:#f1f6fb; border:1px solid #b5cadd; padding:15px; border-radius:9px; margin:14px 0 5px; }
     .repair-choice h3 { margin:0 0 8px; font-size:14px; }
@@ -686,6 +688,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             </div>
           </div>
         </div>
+        <div id="ordinary-test-instructions">
         <label for="requirements">Your test instructions (working) <span class="required-marker">(required)</span></label>
         <textarea id="requirements" required placeholder="Required — Example: Add a new user called Bob. Check that Bob appears in the list. Then delete Bob and verify the list is empty." aria-describedby="instruction-help"></textarea>
         <p id="working-instructions-note" class="note" hidden><strong>Amendment history, not a consolidated specification.</strong> After incremental regeneration, the working instructions contain the original description plus later amendments. Some earlier instructions may have been superseded, replaced or discarded, so this text may contradict the current steps. The reviewed steps in Test Editor are the proposed executable test. The original instructions remain unchanged below; review the complete steps before saving.</p>
@@ -698,12 +701,21 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <label for="requirements-file">Or import a requirements file (.txt or .md)</label>
         <input id="requirements-file" type="file" accept=".txt,.md,text/plain,text/markdown">
         <p id="import-note" class="muted">File contents will be added to the instructions above. Max 12,000 characters total.</p>
+        </div>
         <label for="provider">Generate with</label>
         <select id="provider">
           <option value="groq">GroqCloud · hosted AI (free tier)</option>
           <option value="fixture">Prewritten demonstration · no AI</option>
+          <option value="saved-flow">Use saved flow</option>
         </select>
-        <div class="tip">Only clicking <strong>Generate draft</strong> sends selected instructions and an application snapshot to Groq. If a draft fails schema validation, the generator makes at most one extra Groq model call to correct it (two calls maximum). The API key stays on your computer's local server.</div>
+        <div id="saved-flow-method" hidden>
+          <p class="muted">This method copies one saved flow. Instructions entered for other methods stay in the editor. Draft generation uses the selected flow only and makes no AI request.</p>
+          <label for="new-test-saved-flow">Saved flow for this application URL</label>
+          <select id="new-test-saved-flow" disabled></select>
+          <button type="button" id="refresh-new-test-flows" class="secondary">Refresh saved flows</button>
+          <p id="new-test-flow-status" class="muted" role="status"></p>
+        </div>
+        <div id="generation-provider-tip" class="tip">Only clicking <strong>Generate draft</strong> sends selected instructions and an application snapshot to Groq. If a draft fails schema validation, the generator makes at most one extra Groq model call to correct it (two calls maximum). The API key stays on your computer's local server.</div>
         <button type="button" id="estimate-tokens" class="secondary">Estimate tokens (no AI request)</button>
         <p id="estimate-tokens-status" role="status" class="muted"></p>
         <button type="submit" id="generate" style="margin-top:20px;width:100%">Generate draft</button>
@@ -1039,6 +1051,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     let saving = false;
     let savedFingerprint = "";
     let lastSavedId = "";
+    let flowTestReview = null;
+    let newTestFlows = null, flowChoiceEpoch = 0, flowChoiceTimer;
     let selectedApprovedId = "";
     let approvedCatalog = [];
     let draftCatalog = [];
@@ -1215,7 +1229,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           : originalInstructions;
     }
     function catalogRecords() {
-      return [...approvedCatalog.map(item=>({...item,kind:"approved"})), ...draftCatalog.map(item=>({...item,kind:"draft"}))]
+      return [...approvedCatalog.map(item=>({...item,savedFlow:item.kind==="saved-flow",kind:"approved"})), ...draftCatalog.map(item=>({...item,kind:"draft"}))]
         .sort((a,b)=>a.title.localeCompare(b.title) || a.kind.localeCompare(b.kind) || (a.siteUrl || "").localeCompare(b.siteUrl || ""));
     }
     function catalogSite(item) { return item.siteUrl || "__legacy__"; }
@@ -1246,9 +1260,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         state.append(make("span",item.kind === "draft" ? "Draft — not runnable" : "Approved","catalog-state"+(item.kind === "draft" ? " draft-state":"")));
         const count = make("td",item.kind === "draft" ? item.approved+"/"+item.steps+" confirmed":String(item.steps));
         const action = make("td");
-        const open = make("button",item.kind === "draft" ? "Resume" : "Edit","secondary");
+        const verb = item.kind === "draft" ? "Resume" : item.savedFlow ? "View" : "Edit";
+        const open = make("button",verb,"secondary");
         open.type = "button";
-        open.setAttribute("aria-label",(item.kind === "draft" ? "Resume " : "Edit ")+item.title);
+        open.setAttribute("aria-label",verb+" "+item.title);
         open.addEventListener("click",()=> {
           $("catalog-error").textContent = "";
           if (item.kind === "draft") void loadWorkingDraft(item.id);
@@ -1326,6 +1341,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       editorLoading = true;
       try {
         const data = await requestJSON("/api/drafts/" + encodeURIComponent(id));
+        flowTestReview = null;
         definition = data.draft.definition;
         lastSavedId = "";
         savedFingerprint = "";
@@ -1394,6 +1410,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("recent-url").classList.add("url-source-inactive");
       $("url-source-status").textContent = "Enter an application URL or choose a previous website.";
       $("requirements-file").value = "";
+      refreshNewTestFlows();
       $("import-note").textContent = "File contents will be added to the instructions above. Max 12,000 characters total.";
       for (const id of ["generation-status","generation-error","generation-review-status","application-memory-status","discovery-status","discovery-summary","incremental-status","incremental-warnings"]) $(id).textContent = "";
       $("incremental-instructions").value = "";
@@ -1410,7 +1427,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     }
     $("start-new-test").addEventListener("click", startNewTest);
     $("save-draft").addEventListener("click", async () => {
-      if (saving || running || editorLoading || !definition || !$("test-name").value.trim()) return;
+      if (flowTestReview || saving || running || editorLoading || !definition || !$("test-name").value.trim()) return;
       saving = true;
       updateApproval();
       $("draft-save-status").classList.remove("error");
@@ -2081,6 +2098,35 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("incremental-panel").hidden = true;
       const list = $("step-list");
       list.replaceChildren();
+      $("draft").toggleAttribute("data-saved-flow", !!flowTestReview);
+      if (flowTestReview) {
+        for (const [index, step] of definition.steps.entries()) {
+          const card = make("article", null, "step");
+          const source = flowTestReview.source.steps.find(item => item.id === step.id);
+          card.append(make("strong", source ? `Step ${index} · ${source.action} — ${source.element}` : "Setup · Open saved page"));
+          if (step.action.kind === "navigate") card.append(make("p", step.action.url));
+          if (source && step.action.kind === "fill" && source.action === "Enter text")
+            card.append(make("p", "Value " + JSON.stringify(step.action.value)));
+          if (source) {
+            const details = make("details", null, "step-details");
+            details.append(make("summary", "Saved target"), make("code", step.action.target.value));
+            card.append(details);
+          }
+          const label = make("label"), check = make("input");
+          check.type = "checkbox";
+          check.checked = approvals.has(index);
+          check.disabled = !flowTestReview.draftId;
+          check.onchange = () => {
+            if (check.checked) approvals.add(index); else approvals.delete(index);
+            updateApproval();
+          };
+          label.append(check, make("span", "This step matches my intent"));
+          card.append(label);
+          list.append(card);
+        }
+        updateApproval();
+        return;
+      }
       for (const id of expandedStepIds) if (!definition.steps.some(step => step.id === id)) expandedStepIds.delete(id);
       renderTestDesignIssues();
       for (const [index, step] of definition.steps.entries()) {
@@ -2621,6 +2667,19 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const remaining = Math.max(0, total - approvals.size);
       $("save-test-name").classList.toggle("missing-field", total > 0 && missingName);
       $("save-test-name").setAttribute("aria-invalid", total > 0 && missingName ? "true" : "false");
+      $("save-test-name").readOnly = !!flowTestReview && !flowTestReview.draftId;
+      if (flowTestReview) {
+        const duplicate = duplicateName($("test-name").value, selectedBaseURL);
+        const ready = !!flowTestReview.draftId && !duplicate && !missingName && !remaining;
+        $("save-readiness").textContent = !flowTestReview.draftId ? "Approved copy. Open Run Tests to execute it." :
+          duplicate ? "Choose a different test name for this website." :
+          missingName ? "Enter a test name." : remaining ? "Review and approve every step to save this test." :
+          "Ready to save the approved copy.";
+        $("save-readiness").classList.toggle("ready", ready);
+        $("save").disabled = !ready || saving || running;
+        $("review-add-all").disabled = !flowTestReview.draftId || !remaining;
+        return;
+      }
       const unresolvedCredentials = unresolvedLoginCredentialSteps();
       const credentialReview = unresolvedCredentials.length > 0;
       const unresolvedCoverage = coverageBlockers();
@@ -2671,12 +2730,20 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     }
     function updateGenerateReadiness() {
       updateTestContext();
+      const useFlow = $("provider").value === "saved-flow";
+      $("saved-flow-method").hidden = !useFlow;
+      $("ordinary-test-instructions").hidden = useFlow;
+      $("site-memory-option").hidden = useFlow;
+      $("requirements").required = !useFlow;
+      $("generation-provider-tip").hidden = useFlow;
+      $("estimate-tokens").hidden = useFlow;
+      $("estimate-tokens-status").hidden = useFlow;
       const name = $("test-name").value.trim();
       const instructions = $("requirements").value.trim();
       const invalid = {
         "test-name": !name || name.length > 200,
         "base-url": !validRecentUrl($("base-url").value),
-        "requirements": !instructions || instructions.length > 12000,
+        "requirements": !useFlow && (!instructions || instructions.length > 12000),
       };
       const duplicate = duplicateName(name, $("base-url").value);
       invalid["test-name"] ||= duplicate;
@@ -2684,6 +2751,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       if (invalid["test-name"] && !duplicate) missing.push("a Test name (1–200 characters)");
       if (invalid["base-url"]) missing.push("a valid Application URL");
       if (invalid.requirements) missing.push("test instructions (1–12,000 characters)");
+      if (useFlow && (!newTestFlows || newTestFlows.url !== validRecentUrl($("base-url").value) ||
+          !$("new-test-saved-flow").value)) missing.push("one saved flow for this URL");
       $("test-name-conflict").hidden = !duplicate;
       $("generate-readiness").textContent = duplicate ? "Choose a different Test name before generating." : missing.length
         ? "Before generating, enter " + missing.join(", ") + "."
@@ -2695,6 +2764,66 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         $(id).setAttribute("aria-invalid", String(Boolean(invalid[id])));
       }
       return missing.length === 0 && !duplicate;
+    }
+    function postSavedFlowTest(operation, body) {
+      return requestJSON("/api/saved-flow-tests/" + operation, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+    }
+    function refreshNewTestFlows(delayMs = 0) {
+      clearTimeout(flowChoiceTimer);
+      const epoch = ++flowChoiceEpoch;
+      const address = $("base-url").value.trim();
+      const url = validRecentUrl(address);
+      const select = $("new-test-saved-flow"), status = $("new-test-flow-status");
+      const previous = newTestFlows?.url === url ? select.value : "";
+      newTestFlows = null;
+      select.replaceChildren(new Option("Select a saved flow", ""));
+      select.disabled = true;
+      updateGenerateReadiness();
+      if ($("provider").value !== "saved-flow") return;
+      if (!url) { status.textContent = "Enter the application URL to find its saved flows."; return; }
+      status.textContent = "Loading saved flows…";
+      flowChoiceTimer = setTimeout(async () => {
+        try {
+          const result = await postSavedFlowTest("choices", { url: address });
+          if (epoch !== flowChoiceEpoch) return;
+          newTestFlows = result;
+          for (const flow of result.flows) select.append(new Option(flow.name, flow.id));
+          select.disabled = !result.flows.length;
+          if (result.flows.some(flow => flow.id === previous)) select.value = previous;
+          status.textContent = result.flows.length ? "" : "No saved flows for this exact URL. Create one in Discovery → Flows.";
+        } catch (error) {
+          if (epoch === flowChoiceEpoch) status.textContent = error.message;
+        } finally { if (epoch === flowChoiceEpoch) updateGenerateReadiness(); }
+      }, delayMs);
+    }
+    $("provider").addEventListener("change", () => refreshNewTestFlows());
+    $("refresh-new-test-flows").addEventListener("click", () => refreshNewTestFlows());
+    $("new-test-saved-flow").addEventListener("change", updateGenerateReadiness);
+    function openFlowTestReview(data, approvedId) {
+      definition = data.definition;
+      flowTestReview = { source: data.flowSource, draftId: data.draftId };
+      selectedBaseURL = definition.sourceUrl;
+      $("base-url").value = selectedBaseURL;
+      $("test-name").value = definition.title;
+      originalInstructions = undefined;
+      workingDraftId = editingSavedId = null;
+      savedFingerprint = "";
+      lastSavedId = approvedId || "";
+      approvals = new Set(approvedId ? definition.steps.map((_, index) => index) : []);
+      persistedEditorState = null;
+      clearPreflight();
+      clearGeneratedReviewWarnings();
+      showOriginalInstructions();
+      $("placeholder").hidden = true;
+      $("draft").hidden = false;
+      $("saved").replaceChildren();
+      $("save-error").textContent = "";
+      $("draft-title").textContent = definition.title + " · Interaction-only test";
+      $("draft-hint").textContent = `Fixed copy of “${data.flowSource.name}”, flow collection revision ${data.flowSource.revision} and element revision ${data.flowSource.elementRevision}. To change the steps, edit the flow in Discovery and generate a new test.`;
+      if (approvedId) recordEditorSaved("approved");
+      renderSteps();
     }
     function updateIncrementalReadiness() {
       const instructions = $("incremental-instructions").value.trim();
@@ -2926,7 +3055,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const count = suiteSelectedIds().length;
       $("suite-selection-status").textContent = count + " tests selected (maximum 10)";
       $("suite-run").disabled = running || count === 0 || count > 10;
-      $("suite-select-all").disabled = running || !$("suite-test-list").childElementCount;
+      $("suite-select-all").disabled = running || !$("suite-test-list").querySelector("input[type=checkbox]");
       for (const checkbox of document.querySelectorAll("#suite-test-list input[type=checkbox]")) {
         checkbox.disabled = running;
       }
@@ -2938,20 +3067,23 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("edit-saved").disabled = running || !selectedApprovedId;
       $("delete-script").disabled = running || !selectedApprovedId;
       const approved = approvedCatalog.find((item) => item.id === selectedApprovedId);
+      const savedFlow = approved?.kind === "saved-flow";
+      $("edit-saved").textContent = savedFlow ? "View saved test" : "Edit test";
+      $("execution-url").readOnly = savedFlow;
       $("assign-legacy").disabled = running || !approved || Boolean(approved.sourceUrl);
       $("suite-site").disabled = running;
       $("delete-site").disabled = running || !$("suite-site").value ||
         $("suite-site").value === "__legacy__";
       const traceLink = $("saved-traceability");
-      traceLink.hidden = !selectedApprovedId;
-      if (selectedApprovedId) {
+      traceLink.hidden = !selectedApprovedId || savedFlow;
+      if (selectedApprovedId && !savedFlow) {
         traceLink.href = "/api/tests/" + encodeURIComponent(selectedApprovedId) + "/traceability";
       } else {
         traceLink.removeAttribute("href");
       }
       const exportLink = $("export-playwright");
-      exportLink.hidden = !selectedApprovedId;
-      if (selectedApprovedId) {
+      exportLink.hidden = !selectedApprovedId || savedFlow;
+      if (selectedApprovedId && !savedFlow) {
         const query = new URLSearchParams({
           baseURL: $("execution-url").value,
           timeoutMs: $("run-timeout").value,
@@ -2977,7 +3109,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const matching = approvedCatalog.filter((test) =>
         (test.siteUrl || "__legacy__") === current);
       for (const test of matching) {
-        const option = make("option", test.title + " (" + test.steps + " steps)");
+        const option = make("option", test.title + " (" + test.steps + " steps" +
+          (test.kind === "saved-flow" ? " · saved flow" : "") + ")");
         option.value = test.id;
         single.append(option);
       }
@@ -2993,7 +3126,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       } else {
         $("suite-site-note").textContent = "Choose a website URL to show its saved scripts.";
       }
-      for (const test of matching) {
+      const batchTests = matching.filter(test => test.kind !== "saved-flow");
+      for (const test of batchTests) {
         const row = make("label", null, "suite-case");
         row.style.display = "flex";
         row.style.gap = "10px";
@@ -3008,6 +3142,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         list.append(row);
       }
       if (!matching.length) list.append(make("p", "No saved test scripts in this suite.", "muted"));
+      else if (batchTests.length < matching.length) list.append(make("p", "Saved-flow tests run individually. Select one above.", "muted"));
       updateRunButton();
     }
     async function refreshApprovedTests(preferredId = $("approved-tests").value, preferredSiteUrl = "") {
@@ -3162,15 +3297,17 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const passed = report.steps.filter((s) => s.status === "passed").length;
       const skipped = report.steps.filter((s) => s.status === "skipped").length;
       const didPass = report.status === "passed";
-      $("run-summary").textContent = (didPass ? "✓ PASSED — " : "✕ FAILED — ") + report.title;
+      const savedFlow = report.executionKind === "saved-flow";
+      $("run-summary").textContent = (didPass ? "✓ PASSED — " : "✕ FAILED — ") + report.title +
+        (savedFlow ? " · Interaction-only test" : "");
       $("run-summary").classList.toggle("run-passed", didPass);
       $("run-summary").classList.toggle("run-failed", !didPass);
-      $("run-totals").textContent = passed + " passed, " + skipped + " skipped; " +
+      $("run-totals").textContent = passed + " passed, " + skipped + (savedFlow ? " not executed; " : " skipped; ") +
         report.steps.length + " steps reported; " + (report.durationMs / 1000).toFixed(1) + " seconds";
       const metrics = $("run-metrics");
       metrics.replaceChildren();
       const failed = report.steps.filter(s=>s.status==="execution-error" || s.status==="assertion-failed").length;
-      for (const [label,value] of [["Total",report.steps.length],["Passed",passed],["Failed",failed],["Skipped",skipped]]) {
+      for (const [label,value] of [["Total",report.steps.length],["Passed",passed],["Failed",failed],[savedFlow ? "Not executed" : "Skipped",skipped]]) {
         const metric = make("div",null,"result-metric");
         metric.dataset.kind = label.toLowerCase();
         metric.append(make("span",label,"muted"),make("strong",String(value)));
@@ -3202,7 +3339,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           if (result.baseURL) $("execution-url").value=result.baseURL;
           await executeApproved(result.fileId);
         });
-        actions.append(rerun,edit,instructions);
+        actions.append(rerun);
+        if (!savedFlow) actions.append(edit,instructions);
       }
       const diagnostics = make("button","Diagnostics","secondary");
       diagnostics.type="button";
@@ -3247,7 +3385,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       container.replaceChildren();
       document.querySelector('input[name="run-step-filter"][value="all"]').checked = true;
       $("run-step-empty").hidden = true;
-      if (report.error) container.append(make("pre", report.error, "error"));
+      if (report.error) container.append(make("pre", (savedFlow ? "Page setup: " : "") + report.error, "error"));
       for (const [index, step] of report.steps.entries()) {
         const card = make("details", null, "run-step");
         card.dataset.status = step.status;
@@ -3255,7 +3393,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         const head = make("div", null, "result-head");
         const heading = make("div");
         heading.append(make("strong", "Step " + (index + 1) + " · " + step.description));
-        heading.append(make("span", step.status, "verdict " + step.status));
+        heading.append(make("span", savedFlow && step.status === "skipped" ? "not executed" : step.status, "verdict " + step.status));
         const learning=(result.learningCandidates||[]).find(c=>c.stepId===step.id);
         if(learning)heading.append(make("span",learningLabel(learning.status),"pill"));
 
@@ -3277,6 +3415,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           if (e.nearby) card.append(make("p", "Nearby text: " + e.nearby, "muted"));
         }
         if (step.error) card.append(make("pre", step.error));
+        if (savedFlow) { container.append(card); continue; }
         if (step.status === "execution-error" || step.status === "assertion-failed") {
           const editStep = make("button", "Edit failing step", "secondary");
           editStep.type = "button";
@@ -4250,6 +4389,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("recent-url").value = "";
       setActiveURLSource("manual");
       updateRunButton();
+      if ($("provider").value === "saved-flow") refreshNewTestFlows(250);
     });
     $("recent-url").addEventListener("change", () => {
       clearDiscoveryResult();
@@ -4261,6 +4401,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       }
       updateRunButton();
       updateGenerateReadiness();
+      if ($("provider").value === "saved-flow") refreshNewTestFlows();
     });
     $("run-timeout").addEventListener("change", updateRunButton);
     $("execution-url").addEventListener("input", updateRunButton);
@@ -4361,6 +4502,12 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("run-error").textContent = "";
       try {
         const payload = await requestJSON("/api/tests/" + encodeURIComponent(id));
+        if (payload.flowSource) {
+          openFlowTestReview(payload, id);
+          updateRunButton();
+          return;
+        }
+        flowTestReview = null;
         definition = payload.definition;
         lastSavedId = "";
         savedFingerprint = "";
@@ -4461,6 +4608,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       // A previous successful attempt must never masquerade as the new draft.
       // Do NOT clear persisted approved tests, execution history or input text.
       definition = null;
+      flowTestReview = null;
       expandedStepIds.clear();
       syncWorkspaceNavigation();
       approvals = new Set();
@@ -4985,14 +5133,45 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       event.preventDefault();
       // Guard keyboard/programmatic submissions as well as the disabled button.
       if (generatingDraft || saving || running || editorLoading || !updateGenerateReadiness()) {
-        $("generation-error").textContent = duplicateName($("test-name").value, $("base-url").value) ? "A test with this name already exists in this website suite. Choose a different name." : "Complete the Test name, Application URL and test instructions before generating.";
+        $("generation-error").textContent = $("provider").value === "saved-flow" ? $("generate-readiness").textContent :
+          duplicateName($("test-name").value, $("base-url").value) ? "A test with this name already exists in this website suite. Choose a different name." : "Complete the Test name, Application URL and test instructions before generating.";
         const first = ["test-name", "base-url", "requirements"].find(id =>
           $(id).getAttribute("aria-invalid") === "true");
         if (first) $(first).focus();
         return;
       }
+      if ($("provider").value === "saved-flow") {
+        const selection = $("new-test-saved-flow").value;
+        const testName = $("test-name").value.trim();
+        const { url, revision, elementRevision } = newTestFlows;
+        const epoch = flowChoiceEpoch;
+        generatingDraft = true;
+        $("generation-error").textContent = "";
+        $("generation-status").textContent = "Preparing the saved-flow draft…";
+        updateGenerateReadiness();
+        try {
+          const data = await postSavedFlowTest("draft", { url, testName, id: selection, expectedRevision: revision,
+            expectedElementRevision: elementRevision });
+          if (epoch !== flowChoiceEpoch || selection !== $("new-test-saved-flow").value ||
+              testName !== $("test-name").value.trim()) return;
+          hideException();
+          clearResponseDiagnostics();
+          showRequestUsage("instructions-usage", null);
+          showRequestUsage("draft-usage", null);
+          $("generation-review-status").textContent = "";
+          openFlowTestReview(data);
+        } catch (error) { if (epoch === flowChoiceEpoch) $("generation-error").textContent = error.message; }
+        finally {
+          generatingDraft = false;
+          $("generation-status").textContent = "";
+          updateGenerateReadiness();
+        }
+        return;
+      }
       generatingDraft = true;
-      const currentIdentity = { editingSavedId, workingDraftId, lastSavedId, savedFingerprint, originalInstructions };
+      const currentIdentity = flowTestReview
+        ? { editingSavedId: null, workingDraftId: null, lastSavedId: "", savedFingerprint: "", originalInstructions: undefined }
+        : { editingSavedId, workingDraftId, lastSavedId, savedFingerprint, originalInstructions };
       updateGenerateReadiness();
       const decision=exceptionRequest;
       exceptionRequest=null;
@@ -5161,6 +5340,27 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       }
       if (duplicateName(testName, selectedBaseURL, saveAsNew)) {
         $("save-error").textContent = "A test with this name already exists in this website suite. Choose a different name.";
+        return;
+      }
+      if (flowTestReview) {
+        if (!flowTestReview.draftId || saveAsNew || runAfterSave) return;
+        saving = true;
+        updateApproval();
+        $("save-error").textContent = "";
+        try {
+          const data = await postSavedFlowTest("approve", {
+            draftId: flowTestReview.draftId, testName, approvedStepIds: definition.steps.map(step => step.id),
+          });
+          flowTestReview.draftId = undefined;
+          definition.title = testName;
+          lastSavedId = data.id;
+          $("draft-title").textContent = testName + " · Interaction-only test";
+          recordEditorSaved("approved");
+          renderSteps();
+          $("saved").textContent = "Approved test saved. Open Run Tests and choose Run selected test.";
+          await refreshApprovedTests(data.id, data.siteUrl);
+        } catch (error) { $("save-error").textContent = error.message; }
+        finally { saving = false; updateApproval(); }
         return;
       }
       if (saveAsNew && editingSavedId) {

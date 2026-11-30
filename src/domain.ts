@@ -50,6 +50,7 @@ export interface RunReport {
   schemaVersion: 1;
   testId: string | null;
   title: string | null;
+  executionKind?: "saved-flow";
   status: RunStatus;
   startedAt: string;
   durationMs: number;

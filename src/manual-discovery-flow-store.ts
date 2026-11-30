@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import { canonicalDiscoveryPageURL, DiscoveryElementStoreError, type createDiscoveryElementStore, type SavedDiscoveryElement } from "./discovery-element-store.js";
+import { canonicalDiscoveryPageURL, DiscoveryElementStoreError, savedDiscoveryElementSchema, type createDiscoveryElementStore, type SavedDiscoveryElement } from "./discovery-element-store.js";
 import { replaceDiscoveryJSON } from "./discovery-local-json.js";
 
 const maxFlows = 100;
@@ -46,6 +46,16 @@ function actionsFor(element: SavedDiscoveryElement): ActionOption[] {
   if (element.type === "textbox" && element.flowTextEntry && !element.readOnly) return textEntry;
   return [];
 }
+
+export const resolvedManualFlowSchema = z.object({
+  url: z.string().refine(url => canonicalDiscoveryPageURL(url) === url),
+  flowId: uuid, title: name, flowRevision: revision.min(1), elementRevision: revision.min(1),
+  steps: z.array(z.object({
+    step, element: savedDiscoveryElementSchema, actionLabel: z.string(),
+  }).strict().refine(({ step, element, actionLabel }) => step.elementId === element.id &&
+    actionsFor(element).some(action => action.id === step.action && action.label === actionLabel))).min(1).max(maxSteps),
+}).strict().refine(({ steps: items }) => new Set(items.map(item => item.step.id)).size === items.length);
+export type ResolvedManualFlow = z.infer<typeof resolvedManualFlowSchema>;
 
 function resolveSteps(items: z.infer<typeof steps>, elements: SavedDiscoveryElement[]) {
   const byId = new Map(elements.map(element => [element.id, element]));

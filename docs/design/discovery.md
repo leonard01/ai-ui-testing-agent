@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increment 4 verification works according to maintainer · Increment 5 scoped for implementation
+**Status:** Increment 5 implemented · Independent review and manual acceptance pending
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -405,3 +405,18 @@ Save test → Run Tests → Results / History
 | Ordinary Groq/prewritten draft and runner regression | Existing behaviour unchanged, deterministic mock tests only. |
 
 **Stop point:** complete one deterministic Discovery → selected flow → reviewed saved test → ordinary run/results/history lifecycle and provide manual acceptance instructions. A narrow interaction-only test path and snapshot semantics are engineering defaults for this increment; document material tradeoffs and any necessary deviation. No broader Discovery expansion until this is accepted.
+
+### Increment 5 implementation
+
+- **Use saved flow** loads choices locally for the exact Application URL. It preserves instructions entered for the other methods and builds the draft using the selected flow alone. The draft displays the source name and collection revisions, page setup, ordered interactions and literal values. The step content is read-only. The test name and per-step approvals are editable before saving.
+- Draft preparation and approval use the verification resolver and check both collection revisions. A temporary server-issued draft ID binds the displayed steps to approval. Approval requires every displayed step ID, including setup, and revalidates the snapshot. Pending drafts stay in memory for up to 30 minutes and expire on server restart.
+- An approved test is stored in the ordinary website catalog as a versioned, signed envelope containing the resolved snapshot and the saved test ID. Its workspace integrity key is generated locally on first approval. Preserve `generated/.saved-flow-test.key` with the website catalog when moving or backing up the workspace so approved copies can be validated. Changing or deleting the source flow leaves previously approved copies intact.
+- Use **Run selected test** to execute a saved copy at its exact page URL. The restricted deterministic runner checks the live control and navigation boundaries. Results and ordinary History store setup or sanitized step outcomes without screenshots, traces, typed values or learning candidates. The optional setup failure is reported separately from authored step counts. Editing steps, saving an unfinished working draft, export, CLI execution, repair and batch execution are outside the saved-flow path. Ordinary test validation still requires an assertion.
+
+### Increment 5 manual acceptance
+
+1. Run `npm run start:demo` and open the review UI at `http://127.0.0.1:3100/`. When the build finishes, start the separate fixture with `node dist/demo/discovery-elements-fixture.js`. In **Discovery → Elements**, scan `http://127.0.0.1:3201/flow`, then save or reuse `textbox1`, `button1` and `checkbox1`.
+2. In **Discovery → Flows**, save **Add sample task** with **Enter text** on `textbox1` using **Review report**, **Click** on `button1` and **Check** on `checkbox1`. Save another flow for the same page. A flow saved under `/other` should appear only at that address.
+3. In **New Test**, enter the `/flow` Application URL and a unique test name. Select **Use saved flow**, choose **Add sample task**, and select **Generate draft**. Check the source name and revisions, exact value, setup and three interactions. Confirm the Save Test button becomes available only after explicit approval. Save and check that no run has started.
+4. In **Run Tests**, select the saved test and choose **Run selected test**. Expect three passed interactions and a matching record in **Test Execution History**. Edit or remove the source flow, restart the review server, and view the approved test again. Its source revision and steps should be unchanged. Run the saved copy again.
+5. Restart the fixture with `node dist/demo/discovery-elements-fixture.js --flow-missing`, then run the same saved copy. Expect one passed, one failed and one not executed. Stop the fixture completely and run again to check that setup fails separately and all three interactions are marked not executed.

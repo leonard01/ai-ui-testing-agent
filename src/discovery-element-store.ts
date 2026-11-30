@@ -25,6 +25,7 @@ const savedElement = z.object({
   return (!element.flowTextEntry || element.type === "textbox") &&
     actions.length === element.actions.length && actions.every((action, index) => action === element.actions[index]);
 });
+export { savedElement as savedDiscoveryElementSchema };
 const collection = z.object({ schemaVersion: z.literal(1), url: z.string(), revision: revision.min(1),
   elements: z.array(savedElement).max(maxStoredElements) }).strict().refine(saved =>
   new Set(saved.elements.map(element => element.id)).size === saved.elements.length &&

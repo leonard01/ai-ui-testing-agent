@@ -9,8 +9,8 @@ import type { Browser } from "playwright";
 import { createReviewServer } from "../src/review-server.js";
 import { runDiscoveryFlow } from "../src/runner.js";
 
-async function listen(server: Server) {
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+async function listen(server: Server, port = 0) {
+  await new Promise<void>(resolve => server.listen(port, "127.0.0.1", resolve));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
@@ -25,6 +25,21 @@ async function fixture(browser: Browser, request: APIRequestContext) {
   const root = await mkdtemp(join(tmpdir(), "manual-flow-verification-"));
   const events: string[] = [], visits: string[] = [];
   let variant: Variant = "original", providerCalls = 0, redirectedRequests = 0;
+  let contextsOpened = 0, nextContextClosed: (() => void) | undefined;
+  const trackedBrowser = new Proxy(browser, {
+    get(target, key, receiver) {
+      if (key !== "newContext") return Reflect.get(target, key, receiver);
+      return async (...args: Parameters<Browser["newContext"]>) => {
+        const context = await target.newContext(...args);
+        contextsOpened++;
+        if (nextContextClosed) {
+          context.once("close", nextContextClosed);
+          nextContextClosed = undefined;
+        }
+        return context;
+      };
+    },
+  });
   let pause: Promise<void> | undefined, pageStarted: (() => void) | undefined, resume: (() => void) | undefined;
   const outside = createServer((_req, res) => { redirectedRequests++; res.end("<button>Outside</button>"); });
   const outsideURL = await listen(outside);
@@ -64,7 +79,8 @@ async function fixture(browser: Browser, request: APIRequestContext) {
       </script>`);
   });
   const url = await listen(app) + "/flow";
-  const review = await createReviewServer(root, browser, async () => { providerCalls++; throw Error("Unexpected model call"); }, undefined, false);
+  const makeReview = () => createReviewServer(root, trackedBrowser, async () => { providerCalls++; throw Error("Unexpected model call"); }, undefined, false);
+  let review = await makeReview();
   const reviewURL = await listen(review);
   const post = (path: string, data: object) => request.post(reviewURL + "/api/" + path, { data });
   const scanResponse = await post("discovery-elements/scan", { url });
@@ -86,12 +102,19 @@ async function fixture(browser: Browser, request: APIRequestContext) {
   };
   return {
     root, url, reviewURL, events, visits, post, step, save, counts: () => ({ providerCalls, redirectedRequests }),
+    contexts: () => contextsOpened,
+    awaitContextClose: () => new Promise<void>(resolve => { nextContextClosed = resolve; }),
     variant: (value: Variant) => { variant = value; events.length = visits.length = 0; },
     pauseNextPage() {
       pause = new Promise(resolve => { resume = resolve; });
       return new Promise<void>(resolve => { pageStarted = resolve; });
     },
     resumePage() { pause = undefined; resume?.(); },
+    async restart() {
+      await close(review);
+      review = await makeReview();
+      await listen(review, Number(new URL(reviewURL).port));
+    },
     async close() {
       resume?.();
       await Promise.all([close(review), close(app), close(outside)]);
@@ -255,5 +278,195 @@ test("the shared runner refuses multiple live matches without interacting", asyn
     expect(result.steps[1]).toMatchObject({ status: "execution-error", error: "The saved target matched more than one element." });
     expect(result.artifacts).toEqual({});
     expect(f.events).toEqual([]);
+  } finally { await f.close(); }
+});
+
+test("New Test reviews one exact-URL saved flow, saves an approved copy and runs it through History @sanity", async ({ page, browser, request }) => {
+  test.setTimeout(75_000);
+  const f = await fixture(browser, request);
+  try {
+    const fill = f.step("textbox1", "fill", "Example task");
+    const click = f.step("button1", "click");
+    const steps = [fill, click, f.step("checkbox1", "check"), f.step("checkbox1", "uncheck"), f.step("textbox1", "clear")];
+    const one = await f.save(steps, { name: "Task workflow" });
+    const other = await f.save([click], { name: "Unselected workflow", expectedRevision: one.revision });
+    const alternateURL = new URL("/other", f.url).href;
+    const alternateScan = await (await f.post("discovery-elements/scan", { url: alternateURL })).json();
+    const alternateControl = alternateScan.elements[0];
+    expect((await f.post("discovery-elements/save", {
+      url: alternateURL, scanId: alternateScan.scanId, expectedRevision: 0,
+      selected: [{ id: alternateControl.id, name: alternateControl.name }],
+    })).ok()).toBe(true);
+    await f.save([{ id: randomUUID(), elementId: alternateControl.id, action: "click" }], { url: alternateURL, name: "Other page flow" });
+    f.variant("original");
+    const contextsBeforeDraft = f.contexts();
+
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const choose = page.getByLabel("Saved flow for this application URL", { exact: true });
+    const url = page.locator("#base-url");
+    await page.goto(f.reviewURL);
+    await url.fill(alternateURL);
+    await page.locator("#test-name").fill("Saved task case");
+    await page.locator("#requirements").fill("Unrelated instructions to keep for the other generation methods.");
+    await page.getByLabel("Generate with").selectOption("saved-flow");
+    await expect(choose.locator("option")).toHaveText(["Select a saved flow", "Other page flow"]);
+    await choose.selectOption({ label: "Other page flow" });
+    await url.fill(f.url);
+    await expect(choose.locator("option")).toHaveText(["Select a saved flow", "Task workflow", "Unselected workflow"]);
+    await expect(choose).toHaveValue("");
+    await expect(button("Generate draft")).toBeDisabled();
+    await expect(page.locator("#requirements")).toBeHidden();
+    await expect(page.locator("#requirements")).toHaveValue("Unrelated instructions to keep for the other generation methods.");
+    await choose.selectOption(one.flows[0].id);
+    const draftResponse = page.waitForResponse(response => response.url().endsWith("/saved-flow-tests/draft"));
+    await button("Generate draft").click();
+    const draft = await (await draftResponse).json();
+    await expect(page.getByRole("heading", { name: "Test Draft", exact: true })).toBeVisible();
+    await expect(page.locator("#draft-title")).toContainText("Interaction-only test");
+    await expect(page.locator("#draft-hint")).toContainText("Task workflow");
+    const cards = page.locator("#step-list .step");
+    await expect(cards.locator("strong")).toHaveText([
+      "Setup · Open saved page", "Step 1 · Enter text — textbox1", "Step 2 · Click — button1", "Step 3 · Check — checkbox1",
+      "Step 4 · Uncheck — checkbox1", "Step 5 · Clear text — textbox1",
+    ]);
+    await expect(cards.nth(1)).toContainText('Value "Example task"');
+    expect(draft.definition.steps.slice(1).map((step: { id: string }) => step.id)).toEqual(steps.map(step => step.id));
+    expect(draft.definition).not.toHaveProperty("sourceInstructions");
+    expect(draft.definition.steps.some((step: { action: { kind: string } }) => step.action.kind.startsWith("assert"))).toBe(false);
+    await expect(button("Edit fields")).toHaveCount(0);
+    await expect(button("Save Test")).toBeDisabled();
+    expect((await f.post("run", { id: draft.draftId, baseURL: f.url })).status()).toBe(400);
+    expect((await request.get(f.reviewURL + "/api/tests").then(response => response.json())).tests).toEqual([]);
+    expect(f.visits).toEqual([]);
+
+    await page.locator("#save-test-name").fill("Reviewed task case");
+    await button("Approve all steps").click();
+    const approval = page.waitForResponse(response => response.url().endsWith("/saved-flow-tests/approve"));
+    await button("Save Test").click();
+    const saved = await (await approval).json();
+    await expect(page.locator("#saved")).toContainText("Approved test saved");
+    expect(f.visits).toEqual([]);
+    expect(f.contexts()).toBe(contextsBeforeDraft);
+
+    const updated = await f.save([click], { name: "Changed source flow", id: one.flows[0].id, expectedRevision: other.revision });
+    expect((await f.post("manual-discovery-flows/remove", {
+      url: f.url, id: one.flows[0].id, expectedRevision: updated.revision, confirmed: true,
+    })).ok()).toBe(true);
+    await f.restart();
+    const recalled = await request.get(f.reviewURL + "/api/tests/" + saved.id).then(response => response.json());
+    expect(recalled.definition).toEqual({ ...draft.definition, title: "Reviewed task case" });
+    expect(recalled.flowSource).toEqual(draft.flowSource);
+    expect(f.visits).toEqual([]);
+
+    await page.reload();
+    await button("Run Tests").click();
+    await page.locator("#suite-site").selectOption(new URL(f.url).origin);
+    await page.locator("#approved-tests").selectOption(saved.id);
+    await expect(page.getByLabel("Execution URL")).toHaveValue(f.url);
+    await expect(page.getByLabel("Execution URL")).toHaveAttribute("readonly", "");
+    await expect(page.locator("#export-playwright")).toBeHidden();
+    await expect(page.locator("#suite-test-list")).toContainText("Saved-flow tests run individually");
+    await button("Run selected test").click();
+    await expect(page.locator("#run-summary")).toContainText(/PASSED.*Reviewed task case.*Interaction-only test/);
+    await expect(page.locator("#run-totals")).toContainText("5 passed, 0 not executed");
+    expect(f.events).toEqual(["input:Example task", "middle:Example task", "check:true", "check:false", "input:"]);
+    const history = await request.get(f.reviewURL + "/api/history").then(response => response.json());
+    expect(history.entries).toEqual([expect.objectContaining({ kind: "single", verdict: "passed", title: "Reviewed task case" })]);
+    const runId = history.entries[0].id;
+    const run = await request.get(f.reviewURL + "/api/runs/" + runId).then(response => response.json());
+    expect(run.learningCandidates).toEqual([]);
+    expect(run.report.artifacts).toEqual({});
+    expect(JSON.stringify(run.report)).not.toMatch(/Example task|nth-of-type/);
+    expect((await readdir(join(f.root, "run-results", runId))).sort()).toEqual(["report.json", "run-metadata.json"]);
+    await f.restart();
+    const restored = await request.get(f.reviewURL + "/api/runs/" + runId).then(response => response.json());
+    expect(restored.report).toEqual(run.report);
+    await page.reload();
+    await page.locator('.app-nav button[data-view="diagnostics"]').click();
+    const historyRow = page.getByRole("row").filter({ hasText: "Reviewed task case" });
+    await expect(historyRow).toContainText("PASSED");
+    await historyRow.getByRole("button", { name: "Open results" }).click();
+    await expect(page.locator("#run-summary")).toContainText("Interaction-only test");
+    expect(f.events).toEqual(["input:Example task", "middle:Example task", "check:true", "check:false", "input:"]);
+    await button("Run Tests").click();
+    await page.locator("#suite-site").selectOption(new URL(f.url).origin);
+    await page.locator("#approved-tests").selectOption(saved.id);
+    await button("View saved test").click();
+    await expect(page.locator("#draft-hint")).toContainText("Task workflow");
+    await expect(button("Save Test")).toBeDisabled();
+    expect(f.counts()).toEqual({ providerCalls: 0, redirectedRequests: 0 });
+  } finally { await f.close(); }
+});
+
+test("saved-flow approval rejects stale, forged and unapproved tests and retains restricted runtime failures", async ({ browser, request }) => {
+  test.setTimeout(75_000);
+  const f = await fixture(browser, request);
+  try {
+    const steps = [f.step("textbox1", "fill", "Synthetic input"), f.step("button1", "click"), f.step("checkbox1", "check")];
+    const collection = await f.save(steps);
+    const flowId = collection.flows[0].id;
+    const createDraft = (changes = {}) => f.post("saved-flow-tests/draft", {
+      url: f.url, testName: "Flow safety case", id: flowId, expectedRevision: 1, expectedElementRevision: 1, ...changes,
+    });
+    expect((await createDraft({ requirements: "An instruction that must not be ignored" })).status()).toBe(400);
+    expect((await createDraft({ url: f.url + "?query=another" })).status()).toBe(400);
+    expect((await createDraft({ expectedElementRevision: 2 })).status()).toBe(409);
+    const pending = await (await createDraft()).json();
+    const approve = (draft: typeof pending, changes = {}) => f.post("saved-flow-tests/approve", {
+      draftId: draft.draftId, testName: "Flow safety case",
+      approvedStepIds: draft.definition.steps.map((step: { id: string }) => step.id), ...changes,
+    });
+    expect((await approve(pending, { approvedStepIds: ["initial-navigation", steps[0].id] })).status()).toBe(400);
+    expect((await approve(pending, { definition: pending.definition })).status()).toBe(400);
+    expect((await f.post("save", { testName: "Ordinary bypass", baseURL: f.url, definition: pending.definition })).status()).toBe(400);
+    expect((await f.post("save", { testName: "Ordinary bypass", baseURL: f.url,
+      definition: { ...pending.definition, kind: "saved-flow-test" } })).status()).toBe(400);
+    await f.save(steps, { id: flowId, expectedRevision: 1, name: "Updated name" });
+    expect((await createDraft()).status()).toBe(409);
+    expect((await approve(pending)).status()).toBe(409);
+    const fresh = await (await createDraft({ expectedRevision: 2 })).json();
+    const approval = await approve(fresh);
+    expect(approval.ok()).toBe(true);
+    const { id, file } = await approval.json();
+    expect((await approve(fresh)).status()).toBe(409);
+    expect((await f.post("run", { id, baseURL: f.url + "/" })).status()).toBe(400);
+    expect((await f.post("suites", { ids: [id], baseURL: f.url })).status()).toBe(400);
+    const exportAttempt = await request.get(f.reviewURL + "/api/tests/" + id + "/export.ts?baseURL=" + encodeURIComponent(f.url));
+    expect(exportAttempt.status()).toBe(400);
+    expect(await exportAttempt.text()).toContain("unavailable for saved-flow tests");
+    expect(f.visits).toEqual([]);
+
+    const bytes = await readFile(file, "utf8");
+    const modified = JSON.parse(bytes);
+    modified.payload.flow.steps[0].step.value = "Forged value";
+    await writeFile(file, JSON.stringify(modified));
+    expect((await f.post("run", { id, baseURL: f.url })).status()).toBe(400);
+    expect((await request.get(f.reviewURL + "/api/tests/" + id)).status()).toBe(404);
+    expect(f.visits).toEqual([]);
+    await writeFile(file, bytes);
+
+    for (const variant of ["missing", "disabled", "navigation", "password", "unavailable"] as const) {
+      f.variant(variant);
+      const contextClosed = f.awaitContextClose();
+      const start = await f.post("run", { id, baseURL: f.url });
+      expect(start.status()).toBe(202);
+      const { id: runId } = await start.json();
+      const resultURL = f.reviewURL + "/api/runs/" + runId;
+      await contextClosed;
+      await expect.poll(async () => (await request.get(resultURL).then(response => response.json())).state).toBe("finished");
+      const { report } = await request.get(resultURL).then(response => response.json());
+      expect(report.executionKind).toBe("saved-flow");
+      expect(report.status).toBe("execution-error");
+      const setup = variant === "unavailable";
+      const states = setup ? ["skipped", "skipped", "skipped"] : variant === "password" ?
+        ["execution-error", "skipped", "skipped"] : ["passed", "execution-error", "skipped"];
+      expect(report.steps.map((step: { status: string }) => step.status), variant).toEqual(states);
+      if (setup) expect(report.error).toContain("Could not open the saved page");
+      else expect(report).not.toHaveProperty("error");
+      expect(f.visits).toEqual(["/flow"]);
+      expect(f.events).toEqual(variant === "password" || setup ? [] : ["input:Synthetic input"]);
+    }
+    expect(await readFile(file, "utf8")).toBe(bytes);
+    expect(f.counts()).toEqual({ providerCalls: 0, redirectedRequests: 0 });
   } finally { await f.close(); }
 });

@@ -34,7 +34,7 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 
 **Current checkpoint (30 November 2026).** Increment 2a adds page-local bulk selection, persisted scan history, name edits and confirmed removal. Increment 3 adds local single-page flow authoring with ordered steps that reference saved elements. Both are implemented on the feature branch for independent review and manual acceptance. [Discovery design and acceptance](docs/design/discovery.md#increment-3-manual-acceptance).
 
-**Latest Discovery checkpoint:** the maintainer confirms [saved-flow verification](docs/design/discovery.md#increment-4-implementation) works. Next bounded increment: [select one saved flow during test creation](docs/design/discovery.md#17-increment-5--use-one-saved-flow-in-test-creation), review, approve and execute without AI. Broader element and flow capabilities follow separately.
+**Latest Discovery checkpoint.** Increment 5 adds deterministic reuse of one saved flow in New Test, with explicit review and a fixed copy in the approved test catalog. The existing Run Tests and History screens display results for individually executed copies. Independent review and manual acceptance are pending. [Increment 5 checklist](docs/design/discovery.md#increment-5-manual-acceptance).
 
 **Increment 4 is implemented on the feature branch.** Saved single-page flows can be run in Discovery with lightweight results shown below the editor. Independent review and manual acceptance are pending. [Increment 4 checklist](docs/design/discovery.md#increment-4-manual-acceptance).
 

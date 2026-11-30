@@ -26,7 +26,8 @@ import {filterInitialMemoryHints} from "./initial-memory-validation.js";
 import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages, discoveryLimits, scanPageElements } from "./application-discovery.js";
 import { canonicalDiscoveryPageURL, createDiscoveryElementStore, DiscoveryElementStoreError } from "./discovery-element-store.js";
 import { createManualDiscoveryFlowStore } from "./manual-discovery-flow-store.js";
-import { verifyManualDiscoveryFlow } from "./manual-discovery-flow-verification.js";
+import { runMappedManualFlow, verifyManualDiscoveryFlow } from "./manual-discovery-flow-verification.js";
+import { createSavedFlowTests, isSavedFlowTest, savedFlowTestView } from "./saved-flow-tests.js";
 import { createDiscoveryScanHistory } from "./discovery-scan-history.js";
 import { createGuidedDiscovery } from "./guided-discovery.js";
 import { readDiscoveryFlowWorkspace, saveDiscoveryFlowWorkspace, DiscoveryFlowStorageError } from "./discovery-flow-storage.js";
@@ -181,6 +182,11 @@ export function diagnoseRun(report: RunReport): { kind: string; explanation: str
   };
   const step = firstFailure(report);
   const error = step?.error ?? report.error ?? "";
+  if (report.executionKind === "saved-flow") return {
+    kind: report.error ? "flow-setup" : "flow-interaction",
+    explanation: error || "The saved-flow run could not complete.",
+    suggestion: "Check the page or update the flow in Discovery, then generate and review a new test.",
+  };
   if (report.status === "assertion-failed") return {
     kind: "assertion-mismatch",
     explanation: "The browser found the assertion target, but its content did not match the expected result.",
@@ -225,6 +231,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
   const savedDir = resolve(outputDir);
   const discoveryElements = createDiscoveryElementStore(savedDir);
   const manualFlows = createManualDiscoveryFlowStore(savedDir, discoveryElements);
+  const savedFlowTests = createSavedFlowTests(savedDir, manualFlows);
   let flowVerificationRunning = false;
   const discoveryScanHistory = createDiscoveryScanHistory(savedDir);
   const discoveryCredentials = createDiscoveryCredentials(savedDir, discoveryVaultKey);
@@ -383,6 +390,9 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
   // no secret inputs, browser state or captured DOM evidence are stored here.
   async function persistRun(job: RunJob, state: "finished" | "error"): Promise<void> {
     await mkdir(job.outputDir, { recursive: true });
+    if (state === "finished" && job.report?.executionKind === "saved-flow") {
+      await writeFile(join(job.outputDir, "report.json"), JSON.stringify(job.report, null, 2) + "\n");
+    }
     await writeFile(join(job.outputDir, "run-metadata.json"), JSON.stringify({
       schemaVersion: 1, fileId: job.fileId, suiteId: job.suiteId,
       startedAt: job.startedAt, state, error: job.error, baseURL: job.baseURL,
@@ -580,10 +590,23 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     };
   }
 
-  async function readSaved(id: string): Promise<TestDefinition> {
-    const file = await findSavedFile(savedDir, id);
+  async function readApprovedFile(file: string, id: string) {
     const input = JSON.parse(await readFile(file, "utf8")) as unknown;
-    return parseTestDefinition(input);
+    if (!isSavedFlowTest(input)) return { definition: parseTestDefinition(input), flowSource: undefined, flowTest: null };
+    const flowTest = await savedFlowTests.read(input, id);
+    if (dirname(file) !== websiteDirectory(savedDir, flowTest.flow.url))
+      throw new Error("The saved-flow test is stored under the wrong website.");
+    return { ...savedFlowTestView(flowTest), flowTest };
+  }
+
+  async function readApproved(id: string) {
+    return readApprovedFile(await findSavedFile(savedDir, id), id);
+  }
+
+  async function readSaved(id: string): Promise<TestDefinition> {
+    const saved = await readApproved(id);
+    if (saved.flowTest) throw new Error("This operation is unavailable for saved-flow tests. View or run the test individually in Run Tests.");
+    return saved.definition;
   }
 
   function ensureNoExecutionForDeletion() {
@@ -598,15 +621,16 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     const tests: Array<{
       id: string; title: string; steps: number;
       sourceUrl: string | null; siteUrl: string | null;
+      kind?: "saved-flow";
     }> = [];
     for (const entry of paths) {
       try {
-        const definition = parseTestDefinition(
-          JSON.parse(await readFile(entry.path, "utf8")) as unknown);
+        const { definition, flowTest } = await readApprovedFile(entry.path, entry.id);
         const sourceUrl = definition.sourceUrl ?? null;
         tests.push({
           id: entry.id, title: definition.title, steps: definition.steps.length,
           sourceUrl, siteUrl: sourceUrl ? websiteOrigin(sourceUrl) : null,
+          ...(flowTest && { kind: "saved-flow" as const }),
         });
       } catch { /* Skip unreadable or invalid definitions */ }
     }
@@ -629,6 +653,16 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     if (!site) return;
     const listing = await listDraftsWithDiagnostics(savedDir, true);
     if (listing.drafts.some(item => item.id !== draftId && item.siteUrl === site && nameKey(item.title) === key)) throw conflict();
+  }
+
+  async function writeNewApproved(sourceUrl: string | undefined, record: (id: string) => unknown) {
+    const id = "reviewed-" + Date.now() + "-" + randomUUID().slice(0, 8) + ".json";
+    const directory = sourceUrl ? websiteDirectory(savedDir, sourceUrl) : savedDir;
+    const file = join(directory, id);
+    const payload = await record(id);
+    await mkdir(directory, { recursive: true });
+    await writeFile(file, JSON.stringify(payload, null, 2) + "\n", { flag: "wx" });
+    return { id, file };
   }
 
   /**
@@ -665,11 +699,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       if (draft.sourceApprovedId !== replacesId || !sourceUrl || websiteOrigin(draft.baseURL) !== websiteOrigin(sourceUrl)) throw new Error("Working draft does not match the test being approved");
     }
     await assertUniqueName(approved.title, sourceUrl, replacesId, draftId);
-    const id = "reviewed-" + Date.now() + "-" + randomUUID().slice(0, 8) + ".json";
-    const directory = sourceUrl ? websiteDirectory(savedDir, sourceUrl) : savedDir;
-    const file = join(directory, id);
-    await mkdir(directory, { recursive: true });
-    await writeFile(file, JSON.stringify(approved, null, 2) + "\n", { flag: "wx" });
+    const { id, file } = await writeNewApproved(sourceUrl, () => approved);
     if (replacesId && replacedPath) {
       try {
         await unlink(replacedPath);
@@ -868,10 +898,10 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       const savedTestPath = /^\/api\/tests\/(reviewed-\d{13}-[a-f0-9]{8}\.json)$/.exec(path);
       if (req.method === "GET" && savedTestPath) {
         try {
-          const definition = await readSaved(savedTestPath[1]);
-          json(res, 200, { id: savedTestPath[1], definition });
-        } catch {
-          json(res, 404, { error: "Saved test not found" });
+          const { definition, flowSource } = await readApproved(savedTestPath[1]);
+          json(res, 200, { id: savedTestPath[1], definition, flowSource });
+        } catch (error) {
+          json(res, 404, { error: error instanceof Error && error.message.startsWith("The saved-flow test") ? error.message : "Saved test not found" });
         }
         return;
       }
@@ -918,7 +948,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       const authAction = /^\/api\/discovery-auth\/(prepare|run|retain|list|quarantine|suggest)$/.exec(path)?.[1] as keyof typeof authOperations | undefined;
       const elementAction = /^\/api\/discovery-elements\/(scan|history|recall|save|rename|remove)$/.exec(path)?.[1];
       const manualFlowAction = /^\/api\/manual-discovery-flows\/(recall|save|remove|verify)$/.exec(path)?.[1] as "recall" | "save" | "remove" | "verify" | undefined;
-      if (req.method !== "POST" || (!credentialAction && !authAction && !elementAction && !manualFlowAction && !advancedDiscoveryRoutes.has(path) && !["/api/discovery-flows/read", "/api/discovery-flows/save", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
+      const flowTestAction = /^\/api\/saved-flow-tests\/(choices|draft|approve)$/.exec(path)?.[1];
+      if (req.method !== "POST" || (!credentialAction && !authAction && !elementAction && !manualFlowAction && !flowTestAction && !advancedDiscoveryRoutes.has(path) && !["/api/discovery-flows/read", "/api/discovery-flows/save", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
         json(res, 404, { error: "Not found" });
         return;
       }
@@ -998,6 +1029,29 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         catch (error) {
           if (error instanceof DiscoveryElementStoreError) json(res, error.status, { error: error.message });
           else json(res, 500, { error: manualFlowAction === "verify" ? "Flow verification is unavailable." : "Saved flows are unavailable." });
+        }
+        return;
+      }
+      if (flowTestAction) {
+        try {
+          if (flowTestAction === "choices" || flowTestAction === "draft") {
+            json(res, 200, await savedFlowTests[flowTestAction](body));
+          } else {
+            const approved = await serializePersistence(async () => {
+              if (activeDeletion) throw new DiscoveryElementStoreError(409, "Cannot save a test while deleting a website suite.");
+              const candidate = await savedFlowTests.forApproval(body);
+              const sourceUrl = candidate.flow.url;
+              await assertUniqueName(candidate.title, sourceUrl);
+              const stored = await writeNewApproved(sourceUrl, fileId => savedFlowTests.seal({ ...candidate, fileId }));
+              savedFlowTests.forget(candidate.testId);
+              return { ...stored, sourceUrl, siteUrl: websiteOrigin(sourceUrl) };
+            });
+            json(res, 200, approved);
+          }
+        } catch (error) {
+          if (error instanceof DiscoveryElementStoreError) json(res, error.status, { error: error.message });
+          else if (error instanceof TestNameConflict) json(res, 409, { error: error.message });
+          else json(res, 500, { error: "Could not read or save the saved-flow test." });
         }
         return;
       }
@@ -1289,8 +1343,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             // Never recursively remove arbitrary contents from a directory:
             // only remove approved JSON filenames belonging to this website.
             for (const entry of matching) {
-              const definition = parseTestDefinition(
-                JSON.parse(await readFile(entry.path, "utf8")) as unknown);
+              const { definition } = await readApprovedFile(entry.path, entry.id);
               if (!definition.sourceUrl ||
                   websiteOrigin(definition.sourceUrl) !== input.siteUrl) {
                 throw new Error("Website suite contains scripts with mismatched metadata");
@@ -2054,7 +2107,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       }
       if (path === "/api/run") {
         let fileId: string;
-        let definition: TestDefinition;
+        let saved: Awaited<ReturnType<typeof readApproved>>;
         let base: URL;
         let timeoutMs: number;
         try {
@@ -2067,8 +2120,10 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 60000) {
             throw new Error("Timeout must be between 100 and 60000 ms");
           }
-          definition = await readSaved(fileId);
-          verifyNavigations(definition, base);
+          saved = await readApproved(fileId);
+          if (saved.flowTest && saved.flowTest.flow.url !== base.href)
+            throw new Error("This saved-flow test must run at its exact saved application URL.");
+          verifyNavigations(saved.definition, base);
         } catch (error) {
           json(res, 400, { error: error instanceof Error ? error.message : "Invalid test request" });
           return;
@@ -2082,13 +2137,17 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         activeRun = id;
         // Execute only when explicitly requested, using the *saved* approved test.
         // Runs are serialized to avoid opening several Chromiums on old laptops.
-        void runTest(definition, {
+        const execution = saved.flowTest
+          ? runMappedManualFlow(saved.flowTest.flow, saved.definition, suppliedBrowser, timeoutMs)
+            .then((report): RunReport => ({ ...report, executionKind: "saved-flow" }))
+          : runTest(saved.definition, {
           onVerifiedControl: (observation,stepId,label) => captureLearning(job,stepId,observation,label),
           onVerifiedTransition: (observation,stepId,label) => captureLearning(job,stepId,observation,label),
           baseURL: base.href, outputDir: job.outputDir, timeoutMs,
           onAssertionSearchIndex: (stepId, entries) => job.assertionSearchIndex?.set(stepId, entries),
           onElementSearchIndex: (stepId, entries) => retainElementEvidence(job, stepId, entries),
-        }, suppliedBrowser).then(async (report) => {
+        }, suppliedBrowser);
+        void execution.then(async (report) => {
           job.report = report;
           // Evidence remains transient until explicitly retained from results.
           await persistRun(job, "finished").catch(() => {});
