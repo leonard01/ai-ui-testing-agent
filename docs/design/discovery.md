@@ -35,9 +35,37 @@ Proposed minimum element knowledge (to review):
 
 The exact data contract remains open.
 
+### Element inventory — proposed
+
+Scan the rendered page without clicking controls. Classify detected elements and suggest recognisable names and potential interactions using DOM semantics. Present candidates for human selection, naming and approval; save only approved element knowledge. A supported interaction is not a verified application outcome.
+
+| Element type | Candidate actions |
+| --- | --- |
+| Button / link | Click |
+| Text field | Enter / clear text |
+| Checkbox | Check / uncheck |
+| Radio button | Select |
+| Dropdown | Select option |
+| File input | Upload file |
+| Slider / date input | Set value / select date |
+
+Offer applicable assertions separately. Include assertion-only targets (headings, status messages, text) as a separate category. Mark disabled, hidden, ambiguous and unknown/custom controls rather than assuming they are actionable. Repeated controls require distinguishable context. Coverage of dynamic states, custom widgets, frames and shadow DOM is not guaranteed by one scan.
+
+Existing `src/application-discovery.ts` and `src/inspect.ts` already inventory controls, roles/types, names and state; assess reuse before adding another scanner. Existing approved-name storage is a starting point, not proof of complete reusable element identity.
+
 ## 3. User workflow
 
-*To be agreed.*
+Proposed first slice:
+
+```mermaid
+flowchart LR
+  A["Enter page URL"] --> B["Scan page"]
+  B --> C["Review elements"]
+  C --> D["Approve selected"]
+  D --> E["Saved elements"]
+```
+
+Allow bulk approval, individual exclusion and renaming. Approval does not click controls or validate their effects.
 
 ## 4. Responsibilities
 
@@ -84,5 +112,6 @@ The selection UI, interaction choices, validation mechanism and exact implementa
 | DISC-D02 | Establish element discovery before flow creation. | Reduce variables and validate the foundation independently. | Agreed |
 | DISC-D03 | Users should identify the required element and interaction without needing HTML or locator expertise. | Application knowledge, not automation expertise, should be sufficient. | Agreed direction |
 | DISC-Q01 | How should users select elements and interactions? | Compare visual selection, search and natural language; agree the minimal first slice. | Open |
+| DISC-Q02 | Automatic read-only inventory followed by selective user approval? | Reuse deterministic DOM inspection; simplify approval and defer action validation. | Proposed by maintainer; confirm scope |
 
-Next discussion: agree the minimal element discovery and selection workflow before designing flows. No specific UI, schema, AI mechanism or implementation is approved by this entry.
+Next discussion: agree the inventory review screen, approved element identity and scope of the first scan before designing flows. No specific UI, schema, AI mechanism or implementation is approved by this entry.
