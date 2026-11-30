@@ -425,14 +425,47 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <form id="element-scan-form">
           <label for="element-scan-url">Page URL</label>
           <input id="element-scan-url" type="url" required maxlength="2048" autocomplete="off" value="http://127.0.0.1:3000">
-          <div class="actions"><button type="submit" id="element-scan-button">Scan page</button></div>
+          <div class="actions">
+            <button type="button" id="element-recall-button" class="secondary">Recall saved elements</button>
+            <button type="submit" id="element-scan-button">Scan page</button>
+          </div>
         </form>
+        <p id="element-saved-status" role="status" class="muted"></p>
+        <div id="element-saved-results" class="catalog-table-wrap" hidden>
+          <h3>Saved elements</h3>
+          <table class="catalog-table" aria-label="Saved elements">
+            <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Observed state</th><th scope="col">Potential interactions</th><th scope="col">Observed at</th></tr></thead>
+            <tbody id="element-saved-rows"></tbody>
+          </table>
+          <div class="actions" aria-label="Saved element pages">
+            <button type="button" id="element-saved-previous" class="secondary" aria-label="Previous saved page">Previous</button>
+            <span id="element-saved-range" aria-live="polite"></span>
+            <button type="button" id="element-saved-next" class="secondary" aria-label="Next saved page">Next</button>
+          </div>
+        </div>
         <p id="element-scan-status" role="status" class="muted"></p>
         <div id="element-scan-results" class="catalog-table-wrap" hidden>
+          <h3>Found elements</h3>
           <table class="catalog-table" aria-label="Discovered elements">
-            <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Observed state</th><th scope="col">Potential interactions</th></tr></thead>
+            <thead><tr><th scope="col">Select</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Observed state</th><th scope="col">Potential interactions</th></tr></thead>
             <tbody id="element-scan-rows"></tbody>
           </table>
+          <div class="actions" aria-label="Found element pages">
+            <button type="button" id="element-scan-previous" class="secondary" aria-label="Previous found page">Previous</button>
+            <span id="element-scan-range" aria-live="polite"></span>
+            <button type="button" id="element-scan-next" class="secondary" aria-label="Next found page">Next</button>
+          </div>
+          <div id="element-save-actions" hidden>
+            <div id="element-confirm-review" hidden>
+              <p class="muted" id="element-review-note">Positions can change between scans. Review selected controls against the saved list before adding them.</p>
+              <label><input type="checkbox" id="element-confirm-new" aria-describedby="element-review-note"> I confirm each selected control is new</label>
+            </div>
+            <div class="actions">
+              <button type="button" id="element-save-button">Save selected elements</button>
+              <span id="element-selected-count" role="status" class="muted"></span>
+            </div>
+          </div>
+          <p id="element-save-status" role="status" class="muted"></p>
         </div>
       </div>
       <div id="authentication-discovery-editor" hidden>
@@ -5189,53 +5222,172 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     $("authentication-discovery-link-note").hidden = !authenticationDiscoveryEnabled;
     (() => {
       const url = $("element-scan-url"), button = $("element-scan-button");
-      const rows = $("element-scan-rows"), results = $("element-scan-results"), status = $("element-scan-status");
+      const recall = $("element-recall-button"), save = $("element-save-button"), confirmNew = $("element-confirm-new");
+      const scanStatus = $("element-scan-status"), savedStatus = $("element-saved-status"), saveStatus = $("element-save-status");
       const types = { button: "Button", link: "Link", textbox: "Text field", checkbox: "Checkbox", radio: "Radio button",
         dropdown: "Dropdown", file: "File input", slider: "Slider", date: "Date input", time: "Time input", number: "Number input",
         color: "Color input", disclosure: "Disclosure", switch: "Switch" };
-      function clearResults() {
-        rows.replaceChildren();
-        results.hidden = true;
-        status.textContent = "";
+      let scan = null, saved = null, foundElements = [], storedPositions = new Map(), busy = false, readable = false;
+      const selected = new Set();
+      const post = (action, payload) => requestJSON("/api/discovery-elements/" + action, { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+
+      function paginate(prefix, renderRow) {
+        const rows = $(prefix + "-rows"), results = $(prefix + "-results"), range = $(prefix + "-range");
+        const previous = $(prefix + "-previous"), next = $(prefix + "-next"), pageSize = 10;
+        let elements = [], index = 0;
+        function render() {
+          const start = index * pageSize, end = Math.min(start + pageSize, elements.length);
+          rows.replaceChildren(...elements.slice(start, end).map(renderRow));
+          results.hidden = elements.length === 0;
+          previous.disabled = index === 0;
+          next.disabled = end === elements.length;
+          range.textContent = elements.length ? `${start + 1}–${end} of ${elements.length}` : "";
+        }
+        previous.onclick = () => { index--; render(); };
+        next.onclick = () => { index++; render(); };
+        return { show(items) { elements = items; index = 0; render(); }, render };
       }
-      url.addEventListener("input", clearResults);
+      function elementCells(element) {
+        const observed = [element.visible ? "Visible" : "Hidden"];
+        if (element.disabled) observed.push("Disabled");
+        if (element.readOnly) observed.push("Read-only");
+        return [make("td", types[element.type]), make("td", observed.join(", ")), make("td", element.actions.join(", "))];
+      }
+      const canSave = () => readable && scan && saved?.url === scan.url;
+      const found = paginate("element-scan", element => {
+        const row = make("tr"), checkbox = make("input"), name = make("input"), selectCell = make("td"), nameCell = make("td");
+        row.dataset.elementId = element.id;
+        const originalName = element.name;
+        const existing = storedPositions.get(element.locator.selector);
+        checkbox.type = "checkbox";
+        checkbox.checked = selected.has(element.id);
+        checkbox.disabled = busy || !canSave() || !!existing;
+        checkbox.setAttribute("aria-label", "Select " + element.name);
+        checkbox.onchange = () => {
+          if (checkbox.checked) selected.add(element.id);
+          else selected.delete(element.id);
+          confirmNew.checked = false;
+          updateActions();
+        };
+        selectCell.append(checkbox);
+        name.type = "text";
+        name.maxLength = 120;
+        name.autocomplete = "off";
+        name.value = element.name;
+        name.readOnly = !!existing;
+        name.setAttribute("aria-label", "Rename " + element.name);
+        name.addEventListener("input", () => {
+          element.name = name.value;
+          confirmNew.checked = false;
+          updateActions();
+        });
+        name.addEventListener("change", () => {
+          name.value = element.name = name.value.trim() || originalName;
+          checkbox.setAttribute("aria-label", "Select " + element.name);
+        });
+        nameCell.append(name);
+        if (existing) nameCell.append(make("p", existing.id === element.id ? `Saved as ${existing.name}` : `Review: overlaps saved position for ${existing.name}`, "muted"));
+        row.append(selectCell, nameCell, ...elementCells(element));
+        return row;
+      });
+      const recalled = paginate("element-saved", element => {
+        const row = make("tr"), observedAt = make("time", new Date(element.observedAt).toLocaleString()), timeCell = make("td");
+        row.dataset.elementId = element.id;
+        observedAt.dateTime = element.observedAt;
+        timeCell.append(observedAt);
+        row.append(make("td", element.name), ...elementCells(element), timeCell);
+        return row;
+      });
+      function updateActions() {
+        const available = !!canSave(), requiresReview = available && saved.elements.length > 0;
+        $("element-save-actions").hidden = !available;
+        $("element-confirm-review").hidden = !requiresReview;
+        $("element-selected-count").textContent = `${selected.size} selected across all pages`;
+        save.disabled = busy || !available || selected.size === 0 || (requiresReview && !confirmNew.checked);
+      }
+      function setBusy(value) {
+        busy = value;
+        url.disabled = button.disabled = recall.disabled = value;
+        $("element-scan-results").inert = $("element-saved-results").inert = value;
+        updateActions();
+      }
+      function showSaved(result) {
+        saved = result;
+        readable = true;
+        storedPositions = new Map(result.elements.map(element => [element.locator.selector, element]));
+        for (const element of foundElements) if (storedPositions.has(element.locator.selector)) selected.delete(element.id);
+        confirmNew.checked = false;
+        recalled.show(result.elements);
+        savedStatus.textContent = result.elements.length ? "Saved observations. Scan the page to find elements to add." : "No saved elements for this page.";
+      }
+      async function loadSaved(address) {
+        try { showSaved(await post("recall", { url: address })); }
+        catch (error) { readable = false; savedStatus.textContent = error.message || "Could not recall saved elements."; }
+      }
+      function clearFound() {
+        scan = null;
+        foundElements = [];
+        selected.clear();
+        confirmNew.checked = false;
+        found.show([]);
+        scanStatus.textContent = saveStatus.textContent = "";
+        updateActions();
+      }
+      url.addEventListener("input", () => {
+        saved = null;
+        readable = false;
+        storedPositions.clear();
+        savedStatus.textContent = "";
+        recalled.show([]);
+        clearFound();
+      });
+      recall.onclick = async () => {
+        if (busy) return;
+        setBusy(true);
+        try { await loadSaved(url.value.trim()); }
+        finally { setBusy(false); found.render(); }
+      };
       $("element-scan-form").addEventListener("submit", async event => {
         event.preventDefault();
-        if (button.disabled) return;
-        clearResults();
+        if (busy) return;
+        clearFound();
         const address = url.value.trim();
-        button.disabled = url.disabled = true;
-        status.textContent = "Scanning page…";
+        setBusy(true);
+        scanStatus.textContent = "Scanning page…";
         try {
-          const report = await requestJSON("/api/discovery-elements/scan", { method: "POST",
-            headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: address }) });
-          for (const element of report.elements) {
-            const row = make("tr"), name = make("input"), nameCell = make("td");
-            row.dataset.elementId = element.id;
-            name.type = "text";
-            name.maxLength = 120;
-            name.autocomplete = "off";
-            name.value = element.name;
-            name.setAttribute("aria-label", "Rename " + element.name);
-            name.addEventListener("change", () => { name.value = element.name = name.value.trim() || element.name; });
-            nameCell.append(name);
-            const observed = [element.visible ? "Visible" : "Hidden"];
-            if (element.disabled) observed.push("Disabled");
-            if (element.readOnly) observed.push("Read-only");
-            row.append(nameCell, make("td", types[element.type]), make("td", observed.join(", ")), make("td", element.actions.join(", ")));
-            rows.append(row);
+          const report = await post("scan", { url: address });
+          if (report.scanId) {
+            scan = { scanId: report.scanId, url: report.url };
+            await loadSaved(scan.url);
           }
-          results.hidden = !report.elements.length;
+          foundElements = report.elements;
           const count = report.elements.length;
-          const found = count ? `${count} interactive ${count === 1 ? "element" : "elements"} found.` : "No standard interactive elements found.";
-          const message = report.status === "observed" ? found : report.status === "partial" ? `Partial scan. ${found}` : "Could not scan the page.";
-          status.textContent = [message, ...report.limitations].join(" ");
+          const countMessage = count ? `${count} interactive ${count === 1 ? "element" : "elements"} found.` : "No standard interactive elements found.";
+          const message = report.status === "observed" ? countMessage : report.status === "partial" ? `Partial scan. ${countMessage}` : "Could not scan the page.";
+          scanStatus.textContent = [message, ...report.limitations, report.saveUnavailable].filter(Boolean).join(" ");
         } catch (error) {
-          status.textContent = error.message || "Could not scan the page.";
+          scanStatus.textContent = error.message || "Could not scan the page.";
         } finally {
-          button.disabled = url.disabled = false;
+          setBusy(false);
+          found.show(foundElements);
         }
       });
+      confirmNew.onchange = updateActions;
+      save.onclick = async () => {
+        if (save.disabled) return;
+        const items = foundElements.filter(element => selected.has(element.id)).map(({id, name}) => ({id, name}));
+        const payload = { ...scan, expectedRevision: saved.revision, selected: items, confirmNew: confirmNew.checked };
+        setBusy(true);
+        try {
+          const result = await post("save", payload);
+          scan = null;
+          showSaved(result);
+          saveStatus.textContent = `Saved ${items.length} ${items.length === 1 ? "element" : "elements"}.`;
+        } catch (error) {
+          saveStatus.textContent = error.message || "Could not save elements.";
+        } finally { setBusy(false); found.render(); }
+      };
     })();
     (() => {
       if (!authenticationDiscoveryEnabled) return;

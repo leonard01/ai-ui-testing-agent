@@ -6,7 +6,7 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 ## Active Codex handover — Discovery increment 2
 
-**Approved by maintainer:** 30 November 2026. Increment 1 is accepted for progression; user reports scanning works. Implement only pagination, persistence and recall. The [design](docs/design/discovery.md#11-increment-2-acceptance) is authoritative.
+**Approved by maintainer:** 30 November 2026. Increment 1 is accepted for progression. Increment 2 implements pagination, local persistence, recall and rediscovery. The [approved acceptance criteria](docs/design/discovery.md#11-increment-2-acceptance) and [manual checklist](docs/design/discovery.md#12-increment-2-implementation-and-manual-acceptance) cover this checkpoint.
 
 ### Work in order
 
@@ -24,7 +24,19 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 Discovery increment 1 implements a single **Page URL**, **Scan page**, and a list of standard controls. It reuses the Playwright inventory, applies interactive-type filtering before the inventory limit, and keeps each editable sequential name separate from the scan-local ID and uniquely observed structural CSS locator. Potential actions are static by type. Every scan starts fresh. The UI reports incomplete or failed scans. Page labels, field values, provider calls and persistent evidence are outside the scan path.
 
-Default server instances pause the earlier advanced routes and guided Discovery hints. The existing authentication gate remains default off. Coverage for those implementations uses explicit test or benchmark opt-ins. Ordinary test generation, execution and execution-derived learning still use their existing paths. Prior Discovery and vault data are preserved. Maintainer reports scanning works. Discovery increment 2 only: paginate found and saved elements (10 per page), explicitly save selected elements to local URL-scoped JSON, recall all saved elements for a URL without scanning, and rediscover to add. Keep stable saved IDs/names, avoid silent duplicates or remapping, preserve existing data on failure. Read docs/design/discovery.md for acceptance and approved implementation defaults; no AI, flows, authentication or advanced memory integration. Stop after validation and handover. Current pagination and storage are not yet implemented. Increment 1 validation remains historical evidence, not increment 2 acceptance.
+Default server instances pause the earlier advanced routes and guided Discovery hints. The existing authentication gate remains default off. Coverage for those implementations uses explicit test or benchmark opt-ins. Ordinary test generation, execution and execution-derived learning use their existing paths. Prior Discovery and vault data are preserved.
+
+## Increment 2 implementation
+
+- Found and saved rows have separate pagers of 10. Found row edits and selections live in the current scan. Save includes the complete selected set and consumes the scan on success.
+- `src/discovery-element-store.ts` holds recent scan tokens in memory. Selected records are taken from the observed scan, and only approved display names come from the request. Storage uses validated, versioned JSON under `generated/discovery-elements`, scoped by the canonical URL and written by atomic replacement with a revision check. Recall reads the file without creating a browser context.
+- Saved identity, name and prior observation are preserved on rediscovery. An overlapping locator blocks re-adding that row. Appending a non-overlapping candidate to a saved page requires explicit confirmation that it is new. Structural locators do not establish identity across changed renderings. A failed or redirected scan cannot be used to save against the requested address.
+- Maintainer review and manual acceptance are the next steps after deterministic validation. Flow creation, authentication and generation integration remain out of this increment.
+
+### Increment 2 validation
+
+- Started from remote `63f1639` and checked its [baseline CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46417088563). Local typecheck, build and all four storage tests passed. A simulated replacement failure preserved the original JSON bytes and left no temporary file.
+- Windows browser traces showed that the test was sometimes checking the UI while the scan request was still in progress. The target's 404 was observed even when the earlier combined test did not reach the UI assertion. Scan tests now await the actual response, and partial and failed scans have their own fixture case. The original locator, scan, and error assertions remain covered with the same timeouts.
 
 ## Historical scope — single-page flows after element scanning
 
@@ -65,7 +77,7 @@ The maintainer has agreed to use Codex for implementation and the ChatGPT projec
 
 ## Manual acceptance and boundaries
 
-After increment 2 implementation, follow the [increment 2 acceptance criteria](docs/design/discovery.md#11-increment-2-acceptance) and supply a manual checklist against a suitable controlled fixture. The [authentication checklist](docs/authentication-discovery.md#manual-acceptance-checklist) remains available for the paused prototype.
+Follow the [increment 2 manual checklist](docs/design/discovery.md#12-increment-2-implementation-and-manual-acceptance) against the bundled 23-control loopback fixture. The [authentication checklist](docs/authentication-discovery.md#manual-acceptance-checklist) remains available for the paused prototype.
 
 The paused authentication vault assumes a single process and a separately provisioned key. Preserve the key for any existing vault. External assets, WebSockets, service workers, popups, SSO and MFA are unsupported in the isolated authentication context. Account overrides in Test Instructions, the test editor and ordinary execution remain deferred, alongside network/API testing and autonomous exploration.
 

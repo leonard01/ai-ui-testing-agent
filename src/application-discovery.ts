@@ -8,13 +8,13 @@ import { browserRequestDecision } from "./browser-request-policy.js";
 export const discoveryLimits = { nodes: 2000, controls: 200, navigationMs: 10000, pages: 5, urlChars: 2048 } as const;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
-const elementActions = {
+export const discoveryElementActions = {
   button: ["Click"], link: ["Click"], textbox: ["Enter text", "Clear text"],
   checkbox: ["Check", "Uncheck"], radio: ["Select"], dropdown: ["Select option"],
   file: ["Upload file"], slider: ["Set value"], date: ["Select date"], time: ["Set time"],
   number: ["Set value"], color: ["Select color"], disclosure: ["Expand", "Collapse"], switch: ["Toggle"],
 } satisfies Record<string, string[]>;
-type ElementType = keyof typeof elementActions;
+type ElementType = keyof typeof discoveryElementActions;
 type ElementObservation = {
   type: ElementType;
   visible: boolean;
@@ -31,9 +31,10 @@ export async function scanPageElements(url: string, browser?: Browser) {
   const elements = observations.map(observation => {
     const number = (counts.get(observation.type) ?? 0) + 1;
     counts.set(observation.type, number);
-    return { ...observation, id: randomUUID(), name: observation.type + number, actions: elementActions[observation.type] };
+    return { ...observation, id: randomUUID(), name: observation.type + number, actions: discoveryElementActions[observation.type] };
   });
-  return { status: report.status, elements, limitations: report.limitations };
+  return { status: report.status, elements, limitations: report.limitations, observedAt: report.observedAt,
+    requestedPageMatched: report.pageFingerprint === report.requestedPageFingerprint };
 }
 
 /** Transient, explicitly requested review material. Never part of a saved report. */
@@ -172,11 +173,12 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
           for (let current: Element | null = node; current; current = current.parentElement) {
             if (segments.length >= 32) return undefined;
             const name: string = current.localName;
+            const byType = /^[a-z][a-z0-9-]*$/.test(name);
             let index = 1;
             for (let sibling = current.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
-              if (sibling.localName === name) index++;
+              if (!byType || sibling.localName === name) index++;
             }
-            segments.push(CSS.escape(name) + (current.parentElement ? `:nth-of-type(${index})` : ""));
+            segments.push(!current.parentElement ? "html" : byType ? `${name}:nth-of-type(${index})` : `:nth-child(${index})`);
           }
           const selector = segments.reverse().join(" > ");
           if (selector.length > 1024) return undefined;

@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increment 1 accepted by maintainer (scanning works) · Increment 2 approved for implementation
+**Status:** Increment 1 accepted by maintainer · Increment 2 implemented for independent review and manual acceptance
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -175,3 +175,18 @@ Maintainer reports increment 1 works. These instructions describe the original t
 | Invalid/failed scan, failed save or invalid stored file | Existing knowledge is not lost or overwritten; useful error. |
 
 Stop for review after increment 2. No flows, authentication, AI, automated interaction or advanced discovery.
+
+## 12. Increment 2 implementation and manual acceptance
+
+Found and saved elements have independent 10-item pagers. Names and selections belong to the current scan and follow the element across page changes. Saving consumes the scan token, so another addition requires a fresh scan. Recall reads the local collection directly and displays the original observed state and time.
+
+The review server stores versioned JSON in `generated/discovery-elements`, one file per canonical URL. Only a recent, server-observed scan of the exact URL can supply candidates for saving. Writes are atomic and check the saved revision within the review process. A corrupt or mismatched record fails closed. The scan can still display transient controls at URLs with a query or fragment. Save and recall require an HTTP(S) URL without userinfo, query, or fragment.
+
+On rediscovery, a position that overlaps a saved locator is flagged and cannot be added again. An unmatched position may be a new control or a moved one. Adding it requires the tester to confirm the selected controls are new. Previously saved names, IDs and observations stay in the list, including records missing from the latest scan. Locator observations describe the earlier rendering and can become stale.
+
+1. With Node 22, run `npm ci`, `npx playwright install chromium`, and `npm start`. In another terminal, run `node dist/demo/discovery-elements-fixture.js` once the build completes. Use an unused local acceptance workspace for a clean saved list.
+2. Open the printed review URL, choose **Discovery**, and enter `http://127.0.0.1:3201/`. Choose **Recall saved elements** to check the empty state. Choose **Scan page** and check the found ranges **1–10 of 23**, **11–20 of 23**, and **21–23 of 23**.
+3. Rename and select `button1`, select the ten controls on page two, and select `button23` on page three. Return to page one and check the rename and selection. Save the 12 selected controls. The saved list should show only those controls across two pages, with an observation time for each.
+4. Stop the fixture, reload the review UI, and recall the same URL. Restart the review server and recall again while the fixture is still stopped. Check the same saved names and list size. Recall `http://127.0.0.1:3201/other` for an empty list. A URL ending in `#fragment` should show the supported scope error.
+5. Restart the fixture in its original mode. Restore the original URL and scan again. Check that previously saved positions are flagged and their saved names remain intact. Restart the fixture with `node dist/demo/discovery-elements-fixture.js --append`, scan the same URL, and select `button24` on the last page. Confirm the selected control is new, then save. Check that the saved count grew by one.
+6. Restart the fixture with `--remove`, then scan the same URL. The saved list should still contain `button23` and `button24`. Stop the fixture and scan again to verify that the scan error leaves the saved list available. The automated tests cover invalid files and failed writes with synthetic data.
