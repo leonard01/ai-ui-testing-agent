@@ -12,6 +12,11 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 - Approved memory is advisory and may be stale. Current observed evidence takes precedence. A failed lookup or uncertain state should produce meaningful recovery guidance; aim for intuitive two-click recovery where possible.
 - Authentication flows are reusable and independent of accounts; support multiple named accounts per application/environment and default selection. Verify the outcome separately from the login click, pin exact flow/account/credential revisions, and require separate retention approval. Credential switching is deterministic, not an AI call.
 
+## Feature design
+
+- Use [the feature design template](docs/design/feature-template.md) for substantial new functionality. Agree the objective first, then work through the remaining design sections with the maintainer. Use concise text, diagrams and mock-ups. Record decisions and reasons as they are agreed; do not treat proposals as approved requirements.
+- The active [Discovery design](docs/design/discovery.md) is the canonical record of the current design discussion. Implementation of the next discovery milestone is on hold while the design is agreed. Previous technical plans are context, not authorisation to implement unresolved design decisions.
+
 ## Working practice
 
 - Work autonomously through implementation, test execution, diagnosis and correction once the scope is agreed. Avoid repeatedly requesting routine decisions. Pause only for material scope, security, irreversible action or unresolved product decisions.

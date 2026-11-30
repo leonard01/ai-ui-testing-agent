@@ -4,6 +4,10 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`, tracking issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160). Confirm current HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [authentication design and acceptance checklist](docs/authentication-discovery.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval.
 
+## Current design checkpoint
+
+Use [the Discovery feature design](docs/design/discovery.md), based on the [reusable feature design template](docs/design/feature-template.md). Only the objective has been agreed in the new design pass. The next discussion is the information Discovery needs to acquire. Do not implement the next milestone until the design and incremental acceptance scope are agreed. The earlier implementation and plans below are historical context; authentication remains paused.
+
 ## Current scope — single-page flows first
 
 **Current development priority (30 November 2026): simple single-page reusable flows.** Authentication-specific discovery is temporarily disabled by default; the implemented editor, vault, runner, retention, tests and feedback are preserved. Ordinary test generation and existing read-only discovery remain available. Establish manual single-page flow authoring, ordered element/action references, deterministic approved execution, concise candidate summaries, bounded semantic retrieval and model selection/composition before reintroducing authentication, accounts, multi-page dependencies or credentials. Do not require a vault key for this phase. The initial fixture should have a small number of distinct flows on one page, with independent outcomes; no new live provider use without approval.
