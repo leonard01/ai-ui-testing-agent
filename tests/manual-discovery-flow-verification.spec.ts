@@ -302,13 +302,15 @@ test("New Test reviews one exact-URL saved flow, saves an approved copy and runs
     const contextsBeforeDraft = f.contexts();
 
     const button = (name: string) => page.getByRole("button", { name, exact: true });
-    const choose = page.getByLabel("Saved flow for this application URL", { exact: true });
+    const choose = page.getByLabel("Saved flow to reuse", { exact: true });
     const url = page.locator("#base-url");
     await page.goto(f.reviewURL);
+    await expect(page.getByLabel("Application URL")).toHaveCount(1);
     await url.fill(alternateURL);
     await page.locator("#test-name").fill("Saved task case");
     await page.locator("#requirements").fill("Unrelated instructions to keep for the other generation methods.");
     await page.getByLabel("Generate with").selectOption("saved-flow");
+    await expect(page.getByLabel("Application URL")).toHaveCount(1);
     await expect(choose.locator("option")).toHaveText(["Select a saved flow", "Other page flow"]);
     await choose.selectOption({ label: "Other page flow" });
     await url.fill(f.url);
