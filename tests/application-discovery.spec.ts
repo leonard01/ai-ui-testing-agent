@@ -746,3 +746,34 @@ for(const source of ["guided","execution"] as const){
   }finally{if(warm)await close(warm);if(cold)await close(cold);await close(site);await rm(root,{recursive:true,force:true});await rm(empty,{recursive:true,force:true});}
  });
 }
+
+test("mutation benchmark records runtime separately from generation fidelity and rejects unrequested drafts @sanity",async({browser})=>{
+ test.setTimeout(120000);
+ const root=await mkdtemp(join(tmpdir(),"mutation-benchmark-"));
+ // @ts-expect-error Node ESM benchmark.
+ const {runDiscoveryMemoryBenchmark,selectDiscoveryCases}=await import("../scripts/discovery-memory-benchmark.mjs");
+ const cases=selectDiscoveryCases("DM03");
+ try{
+  for(const [source,mutation] of [["execution","redirect"],["guided","prerequisite"]] as const){
+   let calls=0;
+   const summary=await runDiscoveryMemoryBenchmark({output:join(root,source),browser,intervalMs:0,cases,memorySource:source,accountMutation:mutation,
+    provider:async(request:{system:string})=>{
+     const base=request.system.match(/http:\/\/127\.0\.0\.1:\d+\/account(?=")/)?.[0];
+     expect(base).toBeDefined();
+     const wrong=++calls===2;
+     return JSON.stringify({schemaVersion:1,id:"mutation-benchmark",title:"Mutation draft",version:1,steps:[
+      {id:"open",description:"Open",action:{kind:"navigate",url:base},requirementIds:[]},
+      ...cases[0].expected.map((e:any,i:number)=>({id:"step-"+i,description:e.kind+" "+e.name,
+       action:{kind:e.kind,target:{by:"intent",value:wrong&&i===1?"Unlock notifications":e.name},...(e.kind.startsWith("assert-")?{provenance:"requirements"}:{})},requirementIds:[]}))
+     ]});
+    }});
+   expect(summary.complete).toBe(true);
+   expect(summary.accountMutation).toBe(mutation);
+   expect(summary.providerOperations).toBe(3);
+   expect(summary.rows.find((r:any)=>r.condition==="off")).toMatchObject({outcome:"GEN-FIDELITY-FAIL",runtime:{executed:false,reason:"draft-fidelity-failure"}});
+   for(const condition of ["populated","empty"]){
+    expect(summary.rows.find((r:any)=>r.condition===condition)).toMatchObject({outcome:"GEN-VALID",runtime:{executed:true,status:"execution-error",expectedOutcome:true,unexpectedPass:false,unexpectedNavigation:false}});
+   }
+  }
+ }finally{await rm(root,{recursive:true,force:true});}
+});

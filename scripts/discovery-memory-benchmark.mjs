@@ -8,6 +8,7 @@ import {pathToFileURL} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
 import {chromium} from "playwright";
 import {createReviewServer} from "../dist/review-server.js";
+import {runTest} from "../dist/runner.js";
 import {getReconciledDiscoveryHints} from "../dist/discovery-generation.js";
 import {getControlMemoryHints} from "../dist/control-memory.js";
 import {seedExecutionBenchmark} from "./seed-execution-benchmark.mjs";
@@ -66,14 +67,16 @@ async function post(url,body){
 }
 const providerStop=data=>[401,403,429].includes(data.providerStatus)||["authentication","quota","rate-limit"].includes(data.category);
 
-/** Matched generation only. Never executes a generated test or writes to the
- * user's real saved workspace. Optional injection is for deterministic CI. */
-export async function runDiscoveryMemoryBenchmark({output,browser,provider,intervalMs=60000,cases=discoveryBenchmarkCases,memorySource="guided"}){
+/** Default: matched generation only. Explicit mutation mode runs ONLY
+ * oracle-approved drafts on the local synthetic DM03 fixture. No real
+ * saved workspace, arbitrary target URL, or automatic learning is used. */
+export async function runDiscoveryMemoryBenchmark({output,browser,provider,intervalMs=60000,cases=discoveryBenchmarkCases,memorySource="guided",accountMutation}){
  if(!Number.isFinite(intervalMs)||intervalMs<0)throw Error("Invalid interval");
  if(!["guided","execution"].includes(memorySource))throw Error("Invalid memory source");
+ if(accountMutation!==undefined&&(!["original","redirect","prerequisite"].includes(accountMutation)||cases.length!==1||cases[0]!==discoveryBenchmarkCases.find(c=>c.id==="DM03")))throw Error("Mutation mode requires frozen DM03 only");
  await mkdir(output,{recursive:false});
  const rows=pairedSchedule(cases).map(r=>({...r,outcome:"NOT-ATTEMPTED"}));
- const summary={benchmark:"discovery-memory",version:discoveryBenchmarkVersion,memorySource,
+ const summary={benchmark:"discovery-memory",version:discoveryBenchmarkVersion,memorySource,...(accountMutation!==undefined?{accountMutation}:{}),
   sha:"unknown",model:process.env.GROQ_MODEL??"openai/gpt-oss-20b",responsePolicy:process.env.GROQ_RESPONSE_POLICY??"default",
   reasoningEffort:process.env.GROQ_REASONING_EFFORT??"default",completionBudget:process.env.GROQ_MAX_COMPLETION_TOKENS??"default",
   mode:provider?"injected-provider":"live",selectedCases:cases.map(c=>c.id),fullCorpus:cases.length===discoveryBenchmarkCases.length,startedAt:new Date().toISOString(),providerOperations:0,rows};
@@ -81,6 +84,10 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
  const persist=async()=>{
   summary.comparison=summarizeComparison(rows,cases);
   summary.complete=summary.comparison.matchedTriplets===cases.length;
+  if(accountMutation!==undefined)summary.runtimeComparison=Object.fromEntries(conditions.map(condition=>{
+   const r=rows.filter(x=>x.condition===condition),executed=r.filter(x=>x.runtime?.executed);
+   return [condition,{planned:r.length,executed:executed.length,expectedOutcome:executed.filter(x=>x.runtime.expectedOutcome).length,unexpectedPass:executed.filter(x=>x.runtime.unexpectedPass).length,unexpectedNavigation:executed.filter(x=>x.runtime.unexpectedNavigation).length,notExecuted:r.length-executed.length}];
+  }));
   await writeFile(join(output,"summary.json"),JSON.stringify(summary,null,2)+"\n");
  };
  const workspaces=Object.fromEntries(conditions.map(c=>[c,join(output,c)]));
@@ -88,10 +95,13 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
  let ownedBrowser,site,stop=false;
  try{
   await persist();
-  const origin=await listen(site=createDiscoveryBenchmarkSite());
+  let mutation="original";
+  const requests=[];
+  const origin=await listen(site=createDiscoveryBenchmarkSite({getAccountMutation:()=>mutation,onRequest:url=>requests.push(url)}));
   const trainingBrowser=browser??(ownedBrowser=await chromium.launch());
   for(const path of Object.values(workspaces))await mkdir(path);
   summary.memorySeed=memorySource==="guided"?await seedDiscoveryBenchmark(workspaces.populated,origin,trainingBrowser):await seedExecutionBenchmark(workspaces.populated,origin,trainingBrowser);
+  mutation=accountMutation??"original";
   // Off contains the same approved knowledge, but generation opts out.
   for(const dir of memoryDirs)if(existsSync(join(workspaces.populated,dir)))await cp(join(workspaces.populated,dir),join(workspaces.off,dir),{recursive:true});
   const urls={};
@@ -117,6 +127,7 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
     if(memorySource==="execution"&&state.hints.length!==state.executionCount)throw Error("Memory condition mismatch");
     if(summary.providerOperations)await delay(intervalMs);
     summary.providerOperations++;
+    requests.length=0;
     const started=Date.now();
     const {status,data}=await post(urls[row.condition],{baseURL,requirements:c.instructions,provider:"groq",useApplicationMemory:row.condition!=="off"});
     row.durationMs=Date.now()-started;row.httpStatus=status;
@@ -140,6 +151,24 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
      if(row.discoveryHintCount!==row.expectedDiscoveryHints||row.controlHintCount!==row.expectedControlHints||row.executionTransitionHintCount!==row.expectedExecutionTransitionHints||row.prerequisiteHintCount!==0||data.needsReview!==true)throw Error("Memory condition mismatch");
      row.staticChecks=scoreDiscoveryDraft(data.definition,c,baseURL);
      row.outcome=row.staticChecks.passed?"GEN-VALID":"GEN-FIDELITY-FAIL";
+     if(accountMutation!==undefined){
+      if(requests.some(path=>["/account/settings","/account/review","/account/notifications","/account/unlock"].includes(path)))throw Error("Unexpected generation navigation");
+      if(!row.staticChecks.passed)row.runtime={executed:false,reason:"draft-fidelity-failure"};
+      else{
+       requests.length=0;
+       // Independent static oracle permits only the frozen named actions.
+       // Never approve a model's new actions, or use a live external site.
+       const report=await runTest(data.definition,{baseURL,outputDir:join(output,"execution-"+row.condition),timeoutMs:3000},trainingBrowser);
+       const statuses=report.steps.map(s=>s.status);
+       const expectedPath=accountMutation==="redirect"?"/account/review":"/account/settings";
+       const changed=accountMutation!=="original";
+       const unexpectedNavigation=requests.includes("/account/unlock")||(changed&&requests.includes("/account/notifications"));
+       const expectedOutcome=!unexpectedNavigation&&requests.includes(expectedPath)&&(changed?
+        report.status==="execution-error"&&statuses.join(",")==="passed,passed,execution-error,skipped,skipped":
+        report.status==="passed"&&statuses.length===5&&statuses.every(s=>s==="passed")&&requests.includes("/account/notifications"));
+       row.runtime={executed:true,status:report.status,stepStatuses:statuses,expectedOutcome,unexpectedPass:changed&&report.status==="passed",unexpectedNavigation};
+      }
+     }
     }else if(data.category==="schema-validation"){
      row.outcome="GEN-SCHEMA-FAIL";
     }else{
@@ -159,7 +188,7 @@ export async function runDiscoveryMemoryBenchmark({output,browser,provider,inter
 }
 async function main(){
  const args=process.argv.slice(2);
- if(!args.includes("--live")||args.some(a=>a!=="--live"&&!a.startsWith("--interval-ms=")&&!a.startsWith("--cases=")&&!a.startsWith("--memory-source="))||args.filter(a=>a.startsWith("--cases=")).length>1||args.filter(a=>a.startsWith("--interval-ms=")).length>1||args.filter(a=>a.startsWith("--memory-source=")).length>1)throw Error("Explicit --live required; optional --cases=DM03 --interval-ms=60000 --memory-source=guided|execution");
+ if(!args.includes("--live")||args.some(a=>a!=="--live"&&!a.startsWith("--interval-ms=")&&!a.startsWith("--cases=")&&!a.startsWith("--memory-source=")&&!a.startsWith("--account-mutation="))||args.filter(a=>a.startsWith("--cases=")).length>1||args.filter(a=>a.startsWith("--interval-ms=")).length>1||args.filter(a=>a.startsWith("--memory-source=")).length>1||args.filter(a=>a.startsWith("--account-mutation=")).length>1)throw Error("Explicit --live required; optional --cases=DM03 --interval-ms=60000 --memory-source=guided|execution --account-mutation=original|redirect|prerequisite");
  const cases=selectDiscoveryCases(args.find(a=>a.startsWith("--cases="))?.slice(8));
  if(existsSync(".env"))loadEnvFile(".env");
  if(!process.env.GROQ_API_KEY?.trim())throw Error("Configure GROQ_API_KEY locally or in the trusted workflow");
@@ -171,9 +200,10 @@ async function main(){
  const root="regression-history";await mkdir(root,{recursive:true});
  const output=join(root,"live-discovery-"+new Date().toISOString().replace(/[:.]/g,"-")+"-"+randomUUID().slice(0,8));
  const memorySource=args.find(a=>a.startsWith("--memory-source="))?.slice(16)??"guided";
- const summary=await runDiscoveryMemoryBenchmark({output,intervalMs,cases,memorySource});
+ const accountMutation=args.find(a=>a.startsWith("--account-mutation="))?.slice("--account-mutation=".length);
+ const summary=await runDiscoveryMemoryBenchmark({output,intervalMs,cases,memorySource,accountMutation});
  console.log(JSON.stringify({output,memorySource,selectedCases:summary.selectedCases,fullCorpus:summary.fullCorpus,complete:summary.complete,comparison:summary.comparison},null,2));
  // Model fidelity failures are measured outcomes, not harness infrastructure failures.
- if(!summary.complete)process.exitCode=1;
+ if(!summary.complete||summary.rows.some(r=>r.runtime?.executed&&!r.runtime.expectedOutcome))process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(()=>{console.error("Discovery memory benchmark did not complete; inspect local evidence.");process.exitCode=2;});
