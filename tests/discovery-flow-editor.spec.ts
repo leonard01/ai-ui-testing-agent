@@ -1,0 +1,63 @@
+import {test,expect} from "@playwright/test";
+import {mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import type {AddressInfo} from "node:net";
+import {createReviewServer} from "../src/review-server.js";
+
+test("edit reusable authentication flow and multiple accounts through independent discovery UI @sanity",async({browser,page})=>{
+ const root=await mkdtemp(join(tmpdir(),"discovery-flow-ui-"));
+ const server=await createReviewServer(root,browser);
+ try{
+  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const url="http://127.0.0.1:"+(server.address() as AddressInfo).port;
+  await page.goto(url);
+  await page.locator("#nav-discovery").click();
+  await expect(page.locator("#instructions-screen")).toBeHidden();
+  await page.locator("#flow-site-url").fill("https://example.test/login");
+  await page.locator("#flow-load").click();
+  await expect(page.locator("#flow-workspace-editor")).toBeVisible();
+  await page.locator("#flow-account-add").click();
+  await page.locator("#flow-account-name").fill("Standard");
+  await page.locator("#flow-account-add").click();
+  await page.locator("#flow-account-name").fill("Admin");
+  await page.locator("#flow-account-role").fill("Administrator");
+  await page.locator("#flow-add").click();
+  await page.locator("#flow-name").fill("Login");
+  await page.locator("#flow-entry-path").fill("/login");
+  await page.locator("#flow-default-account").selectOption({label:"Standard"});
+  await page.locator("#flow-step-add").click();
+  await page.locator("#flow-step-kind").selectOption("fill-credential");
+  await page.locator("#flow-step-add").click();
+  await page.locator("#flow-step-kind").selectOption("fill-credential");
+  await page.locator("#flow-step-credential").selectOption("password");
+  await page.locator("#flow-step-target").fill("Password");
+  await page.locator("#flow-step-add").click();
+  await page.locator("#flow-step-add").click();
+  await page.locator("#flow-step-kind").selectOption("assert-visible");
+  await page.locator("#flow-step-up").click();
+  await page.locator("#flow-step-down").click();
+  await expect(page.locator("#flow-step-list button")).toHaveCount(4);
+  await page.locator("#flow-save").click();
+  await expect(page.locator("#flow-dirty-status")).toContainText("Saved workspace");
+  await page.reload();
+  await page.locator("#nav-discovery").click();
+  await page.locator("#flow-site-url").fill("https://example.test");
+  await page.locator("#flow-load").click();
+  await expect(page.locator("#flow-name")).toHaveValue("Login");
+  await expect(page.locator("#flow-account-select option")).toHaveCount(3);
+  await expect(page.locator("#flow-default-account option:checked")).toHaveText("Standard");
+  await expect(page.locator("#flow-step-list button").nth(1)).toContainText("password reference");
+  await expect(page.locator("#flow-step-list button").last()).toContainText("assert-visible");
+  await page.locator("#flow-name").fill("Updated login");
+  await page.locator("#flow-save").click();
+  await expect(page.locator("#flow-revision")).toContainText("revision 2");
+  await page.locator("#flow-site-url").fill("https://other.test");
+  await page.locator("#flow-load").click();
+  await expect(page.locator("#flow-workspace-status")).toContainText("https://other.test");
+  await expect(page.locator("#flow-account-select option")).toHaveCount(1);
+  await expect(page.locator("#flow-fields")).toBeHidden();
+ }finally{
+  server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));await rm(root,{recursive:true,force:true});
+ }
+});

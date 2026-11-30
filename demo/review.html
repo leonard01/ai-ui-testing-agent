@@ -249,6 +249,7 @@
     .workflow-nav button[aria-current="step"] { background:#fff; border-color:#b9cddd; color:#205e86; }
     .workspace main { display:block; max-width:1100px; padding:0; margin:0 auto 40px; }
     [hidden] { display:none !important; }
+    main[data-workspace="discovery"] > :not(#discovery-flow-panel),
     main[data-workspace="instructions"] > :not(#instructions-screen),
     main[data-workspace="draft"] > :not(#review-workspace),
     main[data-workspace="existing"] > :not(#review-workspace),
@@ -396,6 +397,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
   </dialog>
   <div class="app-shell">
     <nav class="app-nav" aria-label="Main navigation">
+      <button type="button" id="nav-discovery" data-view="discovery">Discovery</button>
       <button type="button" id="nav-new" data-view="instructions" aria-current="page">New Test</button>
       <button type="button" id="nav-existing" data-view="existing">Existing Tests</button>
       <button type="button" id="nav-run" data-view="run">Run Tests</button>
@@ -417,6 +419,59 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <div id="context-url" class="muted"></div>
       </div>
       <main id="workspace-main" data-workspace="instructions">
+    <section id="discovery-flow-panel" aria-labelledby="discovery-flow-heading">
+      <h2 id="discovery-flow-heading">Application discovery</h2>
+      <p class="sub">Start with reusable authentication flows and named accounts. Drafts are not verified application knowledge.</p>
+      <label for="flow-site-url">Application URL</label>
+      <input id="flow-site-url" type="url" autocomplete="off" value="http://127.0.0.1:3000">
+      <p class="muted">Default environment · accounts and flows are isolated by application origin.</p>
+      <div class="actions"><button type="button" id="flow-load" class="secondary">Open application</button></div>
+      <p id="flow-workspace-status" role="status" class="muted">Open an application to edit its discovery drafts.</p>
+      <fieldset id="flow-workspace-editor" hidden style="border:0;padding:0;margin:0;min-width:0">
+        <div class="note">Account metadata only. Secure credential resolution and execution are not available yet. Do not enter passwords, usernames or other private data in names or locator labels.</div>
+        <h3>Application accounts</h3>
+        <label for="flow-account-select">Saved or draft account</label>
+        <select id="flow-account-select"></select>
+        <div class="actions"><button type="button" id="flow-account-add" class="secondary">Add account</button><button type="button" id="flow-account-delete" class="danger">Remove account</button></div>
+        <div id="flow-account-fields" hidden>
+          <label for="flow-account-name">Account name</label><input id="flow-account-name" type="text" maxlength="120" autocomplete="off">
+          <label for="flow-account-role">Account role</label><input id="flow-account-role" type="text" maxlength="120" autocomplete="off">
+        </div>
+        <hr style="border:0;border-top:1px solid #dce3ed;margin:24px 0">
+        <h3>Reusable flows</h3>
+        <label for="flow-select">Flow</label><select id="flow-select"></select>
+        <div class="actions"><button type="button" id="flow-add" class="secondary">Add flow</button><button type="button" id="flow-delete" class="danger">Remove flow</button></div>
+        <div id="flow-fields" hidden>
+          <label for="flow-name">Flow name</label><input id="flow-name" type="text" maxlength="120" autocomplete="off">
+          <label for="flow-kind">Flow type</label><select id="flow-kind"><option value="authentication">Authentication</option><option value="logout">Logout</option></select>
+          <label for="flow-entry-path">Entry path</label><input id="flow-entry-path" type="text" maxlength="1024" autocomplete="off">
+          <label for="flow-default-account">Default account</label><select id="flow-default-account"></select>
+          <p class="muted" id="flow-revision"></p>
+          <h3>Flow steps</h3>
+          <div id="flow-step-list"></div>
+          <button type="button" id="flow-step-add" class="secondary">Add step</button>
+          <div id="flow-step-fields" hidden style="border:1px solid #cbd9e5;border-radius:8px;padding:14px;margin-top:12px">
+            <h3 id="flow-step-heading">Edit step</h3>
+            <label for="flow-step-kind">Action</label><select id="flow-step-kind">
+              <option value="navigate">Navigate</option><option value="fill-credential">Fill credential reference</option><option value="click">Click</option><option value="press">Press key</option><option value="assert-visible">Verify visible</option><option value="assert-hidden">Verify hidden</option><option value="assert-path">Verify path</option>
+            </select>
+            <div id="flow-step-path-fields"><label for="flow-step-path">Same-origin path</label><input id="flow-step-path" type="text" maxlength="1024" autocomplete="off"></div>
+            <div id="flow-step-target-fields">
+              <label for="flow-step-strategy">Locator strategy</label><select id="flow-step-strategy"><option value="role">Role</option><option value="label">Label</option><option value="placeholder">Placeholder</option></select>
+              <div id="flow-step-role-fields"><label for="flow-step-role">Element role</label><select id="flow-step-role"><option>button</option><option>link</option><option>textbox</option><option>heading</option><option>status</option><option>checkbox</option></select></div>
+              <label for="flow-step-target">Target name</label><input id="flow-step-target" type="text" maxlength="120" autocomplete="off">
+            </div>
+            <div id="flow-step-credential-fields"><label for="flow-step-credential">Credential field</label><select id="flow-step-credential"><option value="username">Username reference</option><option value="password">Password reference</option></select></div>
+            <div id="flow-step-key-fields"><label for="flow-step-key">Key</label><select id="flow-step-key"><option>Enter</option><option>Tab</option></select></div>
+            <div class="actions"><button type="button" id="flow-step-up" class="secondary">Move up</button><button type="button" id="flow-step-down" class="secondary">Move down</button><button type="button" id="flow-step-delete" class="danger">Remove step</button></div>
+          </div>
+        </div>
+        <hr style="border:0;border-top:1px solid #dce3ed;margin:24px 0">
+        <p id="flow-dirty-status" role="status" class="muted"></p>
+        <button type="button" id="flow-save">Save discovery drafts</button>
+      </fieldset>
+      <p id="flow-error" role="alert" class="error"></p>
+    </section>
     <section id="instructions-screen" aria-labelledby="instructions-heading">
       <div id="site-memory-option" class="site-memory-option">
         <div class="site-memory-row">
@@ -448,6 +503,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <p id="url-source-status" class="muted" role="status">Using the URL entered above. Select a recent website to switch.</p>
         <div class="note" style="margin:12px 0">
           <strong>Application discovery · experimental</strong>
+          <p class="muted">New application? Start with reusable authentication flows in the dedicated Discovery workspace.</p>
+          <button type="button" id="open-flow-discovery" class="secondary">Open Discovery workspace</button>
           <p class="muted">Inventory the application entry page and up to four additional pages before writing a test. No AI calls or automatic control interactions. Use an authorised test environment; loading a page may itself have effects.</p>
           <label for="discovery-urls">Additional pages (optional)</label>
           <textarea id="discovery-urls" rows="4" maxlength="8192" placeholder="/products&#10;/cart&#10;/checkout" aria-describedby="discovery-urls-help"></textarea>
@@ -937,6 +994,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       currentWorkspace = view;
       $("workspace-main").dataset.workspace = view;
       if (view === "instructions") $("instructions-screen").hidden = false;
+      if (view === "discovery") $("discovery-flow-panel").hidden = false;
       if (view === "draft" || view === "existing") {
         $("review-workspace").hidden = false;
         $("placeholder").hidden = view !== "existing";
@@ -5059,6 +5117,156 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     for (const button of document.querySelectorAll("nav [data-view]")) {
       button.addEventListener("click", () => button.id === "nav-new" ? startNewTest() : showWorkspace(button.dataset.view));
     }
+    // Discovery drafts are separate from test authoring and from trusted memory.
+    (() => {
+      const defaultEnvironment="00000000-0000-4000-8000-000000000001";
+      let workspace=null,accountId="",flowId="",stepId="",dirty=false,busy=false;
+      const account=()=>workspace?.accounts.find(a=>a.id===accountId);
+      const flow=()=>workspace?.flows.find(f=>f.id===flowId);
+      const step=()=>flow()?.steps.find(s=>s.id===stepId);
+      const error=message=>{$("flow-error").textContent=message||"";};
+      const post=(action,data)=>requestJSON("/api/discovery-flows/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+      function state(){
+        $("flow-workspace-editor").disabled=busy;
+        $("flow-site-url").disabled=busy;
+        $("flow-load").disabled=busy;
+        $("flow-save").disabled=busy||!dirty||!workspace;
+        $("flow-dirty-status").textContent=dirty?"Unsaved discovery changes":workspace?"Saved workspace · version "+workspace.version:"";
+      }
+      function changed(){dirty=true;state();error("");}
+      function options(id,items,selection,empty){
+        const select=$(id);select.replaceChildren();
+        if(empty!==undefined){const opt=make("option",empty);opt.value="";select.append(opt);}
+        for(const item of items){const opt=make("option",item.name||"Unnamed");opt.value=item.id;select.append(opt);}
+        select.value=selection||"";
+      }
+      function uniqueName(items,prefix){
+        let n=1;while(items.some(x=>x.name.toLowerCase()===(prefix+" "+n).toLowerCase()))n++;
+        return prefix+" "+n;
+      }
+      function stepList(){
+        const list=$("flow-step-list");list.replaceChildren();
+        for(const [i,s] of (flow()?.steps||[]).entries()){
+          const button=make("button",(i+1)+". "+s.kind+" — "+(s.target?.name||s.path||"Select target")+(s.field?" ("+s.field+" reference)":""),"secondary");
+          button.type="button";button.style.cssText="display:block;width:100%;text-align:left;margin:5px 0;overflow-wrap:anywhere";
+          button.setAttribute("aria-pressed",String(s.id===stepId));if(s.id===stepId)button.style.borderWidth="2px";
+          button.onclick=()=>{stepId=s.id;renderStep();};list.append(button);
+        }
+      }
+      function renderStep(){
+        stepList();const s=step();$("flow-step-fields").hidden=!s;if(!s)return;
+        const i=flow().steps.indexOf(s);
+        $("flow-step-heading").textContent="Edit step "+(i+1);
+        $("flow-step-kind").value=s.kind;
+        $("flow-step-path-fields").hidden=!["navigate","assert-path"].includes(s.kind);
+        $("flow-step-target-fields").hidden=!s.target;
+        $("flow-step-credential-fields").hidden=s.kind!=="fill-credential";
+        $("flow-step-key-fields").hidden=s.kind!=="press";
+        $("flow-step-path").value=s.path||"/";
+        $("flow-step-strategy").value=s.target?.strategy||"role";
+        $("flow-step-role-fields").hidden=s.target?.strategy!=="role";
+        $("flow-step-role").value=s.target?.role||"button";
+        $("flow-step-target").value=s.target?.name||"";
+        $("flow-step-credential").value=s.field||"username";
+        $("flow-step-key").value=s.key||"Enter";
+        $("flow-step-up").disabled=i===0;
+        $("flow-step-down").disabled=i===flow().steps.length-1;
+      }
+      function render(){
+        $("flow-workspace-editor").hidden=!workspace;if(!workspace){state();return;}
+        if(!account())accountId=workspace.accounts[0]?.id||"";
+        if(!flow())flowId=workspace.flows[0]?.id||"";
+        options("flow-account-select",workspace.accounts,accountId,"No account selected");
+        options("flow-select",workspace.flows,flowId,"No flow selected");
+        const a=account(),f=flow();
+        $("flow-account-fields").hidden=!a;$("flow-account-delete").disabled=!a;
+        if(a){$("flow-account-name").value=a.name;$("flow-account-role").value=a.role;}
+        $("flow-fields").hidden=!f;$("flow-delete").disabled=!f;
+        if(f){
+          $("flow-name").value=f.name;$("flow-kind").value=f.kind;$("flow-entry-path").value=f.entryPath;
+          options("flow-default-account",workspace.accounts,f.defaultAccountId,"Choose at execution");
+          $("flow-revision").textContent="Draft revision "+f.revision+" · not verified";
+          if(!step())stepId=f.steps[0]?.id||"";
+          $("flow-step-add").disabled=f.steps.length>=50;renderStep();
+        }else stepId="";
+        $("flow-account-add").disabled=workspace.accounts.length>=100;
+        $("flow-add").disabled=workspace.flows.length>=100;
+        state();
+      }
+      async function load(){
+        if(busy)return;
+        const url=validRecentUrl($("flow-site-url").value.trim());
+        if(!url){error("Enter a valid HTTP(S) application URL.");return;}
+        if(dirty&&!window.confirm("Discard unsaved discovery changes?"))return;
+        busy=true;state();error("");
+        try{
+          const result=await post("read",{origin:new URL(url).origin,environmentId:defaultEnvironment});
+          workspace=result;dirty=false;accountId=flowId=stepId="";
+          $("flow-site-url").value=result.origin;
+          $("flow-workspace-status").textContent="Editing "+result.origin+" · default environment";
+          render();
+        }catch(e){error(e.message||"Unable to open discovery workspace.");}
+        finally{busy=false;state();}
+      }
+      $("flow-load").onclick=()=>void load();
+      $("open-flow-discovery").onclick=()=>{
+        if(!workspace&&!dirty)$("flow-site-url").value=$("base-url").value;
+        showWorkspace("discovery");
+      };
+      $("flow-account-select").onchange=()=>{accountId=$("flow-account-select").value;render();};
+      $("flow-select").onchange=()=>{flowId=$("flow-select").value;stepId="";render();};
+      $("flow-account-add").onclick=()=>{
+        const a={schemaVersion:1,id:crypto.randomUUID(),origin:workspace.origin,environmentId:workspace.environmentId,name:uniqueName(workspace.accounts,"Account"),role:"Standard user",credentialRevision:1};
+        workspace.accounts.push(a);accountId=a.id;changed();render();
+      };
+      $("flow-account-delete").onclick=()=>{
+        if(!account())return;
+        if(!window.confirm("Remove this account metadata and clear its default assignments?"))return;
+        workspace.accounts=workspace.accounts.filter(a=>a.id!==accountId);
+        for(const f of workspace.flows)if(f.defaultAccountId===accountId)delete f.defaultAccountId;
+        accountId="";changed();render();
+      };
+      $("flow-add").onclick=()=>{
+        const f={schemaVersion:1,id:crypto.randomUUID(),origin:workspace.origin,environmentId:workspace.environmentId,name:uniqueName(workspace.flows,"Authentication"),kind:"authentication",revision:1,entryPath:"/",steps:[]};
+        workspace.flows.push(f);flowId=f.id;stepId="";changed();render();
+      };
+      $("flow-delete").onclick=()=>{
+        if(!flow()||!window.confirm("Remove this flow draft?"))return;
+        workspace.flows=workspace.flows.filter(f=>f.id!==flowId);flowId=stepId="";changed();render();
+      };
+      function bind(id,get,key,after){
+        $(id).oninput=()=>{const item=get();if(!item)return;item[key]=$(id).value;changed();after?.();};
+      }
+      bind("flow-account-name",account,"name",()=>{options("flow-account-select",workspace.accounts,accountId,"No account selected");if(flow())options("flow-default-account",workspace.accounts,flow().defaultAccountId,"Choose at execution");});
+      bind("flow-account-role",account,"role");
+      bind("flow-name",flow,"name",()=>options("flow-select",workspace.flows,flowId,"No flow selected"));
+      bind("flow-kind",flow,"kind");bind("flow-entry-path",flow,"entryPath");
+      $("flow-default-account").onchange=()=>{if(!flow())return;const value=$("flow-default-account").value;if(value)flow().defaultAccountId=value;else delete flow().defaultAccountId;changed();};
+      function newStep(kind,id=crypto.randomUUID()){
+        if(["navigate","assert-path"].includes(kind))return {id,kind,path:"/"};
+        const target=kind==="fill-credential"?{strategy:"label",name:"Username"}:{strategy:"role",name:kind.startsWith("assert")?"Dashboard":"Login",role:kind.startsWith("assert")?"heading":"button"};
+        return {id,kind,target,...(kind==="fill-credential"?{field:"username"}:kind==="press"?{key:"Enter"}:{})};
+      }
+      $("flow-step-add").onclick=()=>{const s=newStep("click");flow().steps.push(s);stepId=s.id;changed();render();};
+      $("flow-step-kind").onchange=()=>{const f=flow(),s=step();if(!s)return;f.steps[f.steps.indexOf(s)]=newStep($("flow-step-kind").value,s.id);changed();renderStep();};
+      bind("flow-step-path",step,"path",stepList);
+      bind("flow-step-target",()=>step()?.target,"name",stepList);
+      bind("flow-step-role",()=>step()?.target,"role");
+      bind("flow-step-credential",step,"field",stepList);
+      bind("flow-step-key",step,"key");
+      $("flow-step-strategy").onchange=()=>{const s=step();if(!s?.target)return;s.target.strategy=$("flow-step-strategy").value;if(s.target.strategy==="role")s.target.role="button";else delete s.target.role;changed();renderStep();};
+      function move(delta){const f=flow(),s=step(),i=f.steps.indexOf(s),j=i+delta;if(j<0||j>=f.steps.length)return;[f.steps[i],f.steps[j]]=[f.steps[j],f.steps[i]];changed();renderStep();}
+      $("flow-step-up").onclick=()=>move(-1);$("flow-step-down").onclick=()=>move(1);
+      $("flow-step-delete").onclick=()=>{const f=flow(),s=step();if(!s)return;f.steps=f.steps.filter(x=>x.id!==s.id);stepId="";changed();render();};
+      $("flow-save").onclick=async()=>{
+        if(!workspace||busy||!dirty)return;
+        busy=true;state();error("");
+        try{workspace=await post("save",{expectedVersion:workspace.version,workspace});dirty=false;render();}
+        catch(e){error(e.message||"Unable to save discovery drafts.");}
+        finally{busy=false;state();}
+      };
+      window.addEventListener("beforeunload",event=>{if(dirty){event.preventDefault();event.returnValue="";}});
+    })();
     showWorkspace("instructions");
   </script>
 </body>
