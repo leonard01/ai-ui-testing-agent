@@ -10,6 +10,8 @@ The maintainer reports increment 2 implemented and requests three refinements: a
 
 The maintainer is now designing a separate Flows sub-item: named single-page flows referencing saved elements, compatible interaction dropdowns, add/edit/delete steps and URL-scoped save/recall. See [flow authoring design](docs/design/discovery.md#14-increment-3--manual-single-page-flow-authoring-design-under-review). Reordering, required action values, stable references, unique names and referential deletion safeguards are proposed additions for approval. Do not implement flow authoring until design approval. Execution, test creation integration, AI, assertions, multi-page flows and authentication remain deferred. Do not start a broader redesign or live-model work.
 
+Deferred backlog: per-step **Require verification** checkbox, with explicit outcome checks separate from normal interaction success. See the Discovery design. Do not implement in the current authoring increment.
+
 ## Historical Codex handover — Discovery increment 2
 
 **Approved by maintainer:** 30 November 2026. Increment 1 is accepted for progression. Increment 2 implements pagination, local persistence, recall and rediscovery. The [approved acceptance criteria](docs/design/discovery.md#11-increment-2-acceptance) and [manual checklist](docs/design/discovery.md#12-increment-2-implementation-and-manual-acceptance) cover this checkpoint.

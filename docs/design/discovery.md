@@ -255,3 +255,9 @@ Use existing action contracts where compatible; only expose actions actually sup
 Create a named two-step flow from saved controls; edit/reorder/delete steps; reject incomplete/invalid steps; save, reload and recall unchanged order/values/IDs; create another flow on the same URL; isolate a second URL; rename a referenced element without breaking the flow; block deletion of referenced elements; delete a flow explicitly. No target-page visit or model request during authoring or recall.
 
 Next design checkpoint: agree the above proposals and exact initial action/value coverage. Only then implement flow authoring. Execute/validate flows and select one saved flow during ordinary test creation in separate subsequent increments.
+
+### Deferred backlog — optional step verification
+
+- Add a **Require verification** checkbox per flow step. When selected, the user can define the expected result of that interaction (e.g. after clicking Add task, verify that the new task appears).
+- Unchecked: execute the interaction and apply normal action-success checks. Checked: also evaluate the explicit expected outcome; distinguish action failure from verification failure. Do not infer or silently change the expected outcome.
+- Exact assertion targets, supported checks, UI and default checkbox state to be designed later. No implementation or new stored fields in the current authoring increment.
