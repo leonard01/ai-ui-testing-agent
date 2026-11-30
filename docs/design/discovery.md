@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** In design · Objective and element-first direction agreed  
+**Status:** In design · Objective and initial scanning scope agreed  
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
 
@@ -35,9 +35,9 @@ Proposed minimum element knowledge (to review):
 
 The exact data contract remains open.
 
-### Element inventory — proposed
+### Element inventory — first increment
 
-Scan the rendered page without clicking controls. Classify detected elements and suggest recognisable names and potential interactions using DOM semantics. Present candidates for human selection, naming and approval; save only approved element knowledge. A supported interaction is not a verified application outcome.
+Scan one rendered page without clicking controls. Present only candidate interactive elements, their recognisable names, types and potential actions. Do not attempt to infer the effect of an interaction. The first checkpoint is scanning and presenting results; approval/persistence is the next small checkpoint before flow reuse.
 
 | Element type | Candidate actions |
 | --- | --- |
@@ -49,23 +49,21 @@ Scan the rendered page without clicking controls. Classify detected elements and
 | File input | Upload file |
 | Slider / date input | Set value / select date |
 
-Offer applicable assertions separately. Include assertion-only targets (headings, status messages, text) as a separate category. Mark disabled, hidden, ambiguous and unknown/custom controls rather than assuming they are actionable. Repeated controls require distinguishable context. Coverage of dynamic states, custom widgets, frames and shadow DOM is not guaranteed by one scan.
+Exclude passive headings, paragraphs, status messages and other assertion-only targets from the initial inventory. Include a normally passive element only when interactive semantics support it. Distinguish disabled/hidden/read-only candidates from currently usable controls; do not claim actionability or a response from markup alone. Defer custom-widget coverage, dynamic states, frames, shadow DOM and assertions. Report incomplete scan coverage rather than claim completeness.
 
 Existing `src/application-discovery.ts` and `src/inspect.ts` already inventory controls, roles/types, names and state; assess reuse before adding another scanner. Existing approved-name storage is a starting point, not proof of complete reusable element identity.
 
 ## 3. User workflow
 
-Proposed first slice:
+First checkpoint:
 
 ```mermaid
 flowchart LR
-  A["Enter page URL"] --> B["Scan page"]
-  B --> C["Review elements"]
-  C --> D["Approve selected"]
-  D --> E["Saved elements"]
+  A["Enter page URL"] --> B["Scan DOM"]
+  B --> C["List interactive elements"]
 ```
 
-Allow bulk approval, individual exclusion and renaming. Approval does not click controls or validate their effects.
+Next checkpoint: approve and save selected elements. Keep renaming and approval simple. No action execution during scanning.
 
 ## 4. Responsibilities
 
@@ -102,7 +100,13 @@ The selection UI, interaction choices, validation mechanism and exact implementa
 
 ## 8. Incremental delivery and acceptance
 
-*To be agreed.*
+| Increment | Deliverable | Acceptance |
+| --- | --- | --- |
+| 1 | Single-page interactive-element scan and list | On a controlled page, identify supported interactive controls, exclude passive content, display understandable names/types and potential actions; no AI calls or intentional interactions. Report unsupported or incomplete coverage. |
+| 2 | Approve and save discovered elements | Proposed next checkpoint; agree identity and persistence before implementation. |
+| 3 | Basic single-page flows | Deferred until the element foundation works. |
+
+Authentication, semantic matching, flow composition and advanced discovery are outside increment 1.
 
 ## 9. Decisions and open questions
 
@@ -112,6 +116,7 @@ The selection UI, interaction choices, validation mechanism and exact implementa
 | DISC-D02 | Establish element discovery before flow creation. | Reduce variables and validate the foundation independently. | Agreed |
 | DISC-D03 | Users should identify the required element and interaction without needing HTML or locator expertise. | Application knowledge, not automation expertise, should be sufficient. | Agreed direction |
 | DISC-Q01 | How should users select elements and interactions? | Compare visual selection, search and natural language; agree the minimal first slice. | Open |
-| DISC-Q02 | Automatic read-only inventory followed by selective user approval? | Reuse deterministic DOM inspection; simplify approval and defer action validation. | Proposed by maintainer; confirm scope |
+| DISC-D04 | Start with a single-page DOM scan of interactive controls only. | Isolate basic element discovery before flows; passive assertion targets and interaction effects can wait. | Agreed scope |
+| DISC-Q02 | Exact element approval and persistence contract. | Keep the next checkpoint small and avoid premature schema design. | Open |
 
-Next discussion: agree the inventory review screen, approved element identity and scope of the first scan before designing flows. No specific UI, schema, AI mechanism or implementation is approved by this entry.
+Next: agree the minimal scan result screen and implement only increment 1. No broader architecture, storage schema or flow implementation is approved by this entry.
