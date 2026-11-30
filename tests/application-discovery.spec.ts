@@ -650,3 +650,99 @@ test("execution memory benchmark isolates explicitly approved training evidence 
   expect(summary.rows.find((r:any)=>r.caseId==="DM01"&&r.condition==="populated").eligibleHintCoverage).toBe(false);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+for(const source of ["guided","execution"] as const){
+ test(`approved ${source} memory cannot bypass a changed downstream route or new prerequisite @sanity`,async({browser})=>{
+  test.setTimeout(120000);
+  const root=await mkdtemp(join(tmpdir(),"downstream-memory-"));
+  const empty=await mkdtemp(join(tmpdir(),"downstream-empty-"));
+  let mutation="original";
+  const requests:string[]=[];
+  // @ts-expect-error Synthetic Node ESM site.
+  const {createDiscoveryBenchmarkSite}=await import("../scripts/discovery-benchmark-site.mjs");
+  // @ts-expect-error Independent Node ESM training helper.
+  const {seedDiscoveryBenchmark}=await import("../scripts/seed-discovery-benchmark.mjs");
+  // @ts-expect-error Independent Node ESM training helper.
+  const {seedExecutionBenchmark}=await import("../scripts/seed-execution-benchmark.mjs");
+  const site:Server=createDiscoveryBenchmarkSite({getAccountMutation:()=>mutation,onRequest:(url:string)=>requests.push(url)});
+  const origin=await listen(site),baseURL=origin+"/account";
+  const requirements="Click Open settings. Click Manage notifications. Verify Notification preferences is visible.";
+  const steps=[
+   {id:"open",description:"Open account",action:{kind:"navigate",url:baseURL}},
+   {id:"settings",description:"Click Open settings",action:{kind:"click",target:{by:"role",role:"button",name:"Open settings"}}},
+   {id:"notifications",description:"Click Manage notifications",action:{kind:"click",target:{by:"intent",value:"Manage notifications"}}},
+   {id:"verify",description:"Verify Notification preferences is visible",action:{kind:"assert-visible",target:{by:"role",role:"heading",name:"Notification preferences"},provenance:"requirements"}}
+  ];
+  const provider=async()=>JSON.stringify({schemaVersion:1,id:"downstream-mutation",title:"Downstream mutation",version:1,steps:steps.map((s,i)=>({...s,requirementIds:i?["R"+i]:[]}))});
+  const dirs=source==="guided"?["application-discovery","application-discovery-sequences","application-discovery-names"]:["control-memory","execution-transition-memory"];
+  async function captureMemory(){
+   const records:Record<string,string>={};
+   async function visit(relative:string){
+    const entries=await readdir(join(root,relative),{withFileTypes:true});
+    for(const entry of entries){
+     const path=join(relative,entry.name);
+     if(entry.isDirectory())await visit(path);
+     else if(entry.isFile())records[path]=await readFile(join(root,path),"utf8");
+    }
+   }
+   for(const dir of dirs)await visit(dir);
+   return records;
+  }
+  let warm:Server|undefined,cold:Server|undefined;
+  const post=async(url:string,path:string,body:unknown,status=200)=>{
+   const response=await fetch(url+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+   const data=await response.json();expect(response.status,JSON.stringify(data)).toBe(status);return data;
+  };
+  try{
+   if(source==="guided")await seedDiscoveryBenchmark(root,origin,browser);
+   else await seedExecutionBenchmark(root,origin,browser);
+   const frozen=await captureMemory();
+   expect(Object.keys(frozen).length).toBeGreaterThan(0);
+   warm=await createReviewServer(root,browser,provider);
+   cold=await createReviewServer(empty,browser,provider);
+   const warmURL=await listen(warm),coldURL=await listen(cold);
+   const compare=async(condition:"off"|"empty"|"populated",suffix:string)=>{
+    const api=condition==="empty"?coldURL:warmURL;
+    requests.length=0;
+    const draft=await post(api,"/api/generate",{baseURL,requirements,provider:"groq",useApplicationMemory:condition!=="off"});
+    if(condition==="populated"){
+     expect(draft.discoveryMemoryHintCount).toBeGreaterThan(0);
+     expect(draft.executionTransitionHintCount>0).toBe(source==="execution");
+    }else{
+     expect(draft.discoveryMemoryHintCount).toBe(0);
+     expect(draft.controlMemoryHintCount).toBe(0);
+    }
+    expect(draft.withheldMemoryHintCount).toBe(0);
+    // No exploratory click or navigation occurred during generation.
+    expect(requests).not.toContain("/account/settings");
+    expect(requests).not.toContain("/account/review");
+    expect(requests).not.toContain("/account/unlock");
+    expect(draft.definition.steps.map((s:any)=>s.action)).toEqual(steps.map(s=>s.action));
+    const reviewed={...draft.definition,instructionCoverage:{...draft.definition.instructionCoverage,proceedAccepted:true}};
+    const saved=await post(api,"/api/save",{baseURL,testName:mutation+" "+condition+" "+suffix,definition:reviewed});
+    const job=await post(api,"/api/run",{id:saved.id,baseURL,timeoutMs:1000},202);
+    let result:any;
+    await expect.poll(async()=>{result=await(await fetch(api+"/api/runs/"+job.id)).json();return result.state;},{timeout:20000}).toBe("finished");
+    expect(result.report.steps.find((s:any)=>s.id==="settings").status).toBe("passed");
+    if(mutation==="original"){
+     expect(result.report.status,JSON.stringify(result.report.steps)).toBe("passed");
+     expect(requests).toContain("/account/notifications");
+    }else{
+     expect(result.report.status,JSON.stringify(result.report.steps)).toBe("execution-error");
+     expect(result.report.steps.find((s:any)=>s.id==="notifications").status).toBe("execution-error");
+     expect(result.report.steps.find((s:any)=>s.id==="verify").status).toBe("skipped");
+     expect(requests).toContain(mutation==="redirect"?"/account/review":"/account/settings");
+     expect(requests).not.toContain("/account/notifications");
+     expect(requests).not.toContain("/account/unlock");
+    }
+    expect(await captureMemory()).toEqual(frozen);
+   };
+   for(const change of ["original","redirect","prerequisite"]){
+    mutation=change;
+    for(const condition of ["off","empty","populated"] as const)await compare(condition,"initial");
+   }
+   mutation="original";
+   await compare("populated","restored");
+  }finally{if(warm)await close(warm);if(cold)await close(cold);await close(site);await rm(root,{recursive:true,force:true});await rm(empty,{recursive:true,force:true});}
+ });
+}

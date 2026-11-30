@@ -12,11 +12,19 @@ const routes={
  "/account/notifications":'<h1>Notification preferences</h1><label>Email alerts<input type="checkbox"></label><button>Save preferences</button>',
  "/catalogue":'<h1>Product catalogue</h1><button onclick="document.querySelector(\'#filters\').hidden=false">Open filters</button><section id="filters" hidden><h2>Filter options</h2><label>Category<select><option value="books">Books</option><option value="games">Games</option></select></label><button>Apply filters</button></section>'
 };
-export function createDiscoveryBenchmarkSite(){
+export function createDiscoveryBenchmarkSite({getAccountMutation=()=>"original",onRequest=()=>{}}={}){
  return createServer((req,res)=>{
-  if(req.method!=="GET"||!Object.hasOwn(routes,req.url)){res.writeHead(404).end("Not found");return;}
+  onRequest(req.url);
+  const mutation=getAccountMutation();
+  let body=Object.hasOwn(routes,req.url)?routes[req.url]:undefined;
+  // Mutations preserve the entry URL and visible button. Only the behavior
+  // after clicking changes, independently of requirements and generation.
+  if(mutation==="redirect"&&req.url==="/account")body=routes["/account"].replace("/account/settings","/account/review");
+  if(mutation==="redirect"&&req.url==="/account/review")body='<h1>Account review required</h1><button onclick="location.href=\'/account/unlock\'">Continue review</button>';
+  if(mutation==="prerequisite"&&req.url==="/account/settings")body='<h1>Account settings</h1><button onclick="location.href=\'/account/unlock\'">Unlock notifications</button>';
+  if(req.method!=="GET"||body===undefined){res.writeHead(404).end("Not found");return;}
   res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'"});
-  res.end("<!doctype html><html lang=en><meta charset=utf-8><title>Discovery benchmark</title><main>"+routes[req.url]+"</main></html>");
+  res.end("<!doctype html><html lang=en><meta charset=utf-8><title>Discovery benchmark</title><main>"+body+"</main></html>");
  });
 }
 // Demonstration routes only. Deliberately independent of requirements, assertions,
