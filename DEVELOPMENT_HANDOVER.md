@@ -37,6 +37,8 @@ Default server instances pause the earlier advanced routes and guided Discovery 
 
 - Started from remote `63f1639` and checked its [baseline CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46417088563). Local typecheck, build and all four storage tests passed. A simulated replacement failure preserved the original JSON bytes and left no temporary file.
 - Windows browser traces showed that the test was sometimes checking the UI while the scan request was still in progress. The target's 404 was observed even when the earlier combined test did not reach the UI assertion. Scan tests now await the actual response, and partial and failed scans have their own fixture case. The original locator, scan, and error assertions remain covered with the same timeouts.
+- The four focused Discovery browser cases passed locally. An ordinary draft-and-execution smoke case timed out during page inspection and passed unchanged in isolation. The full unit suite passed 410/410 when run serially after the existing CLI subprocess test timed out in a parallel Windows run.
+- The [full deterministic GitHub gate for `c02f888`](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46420300792) passed typecheck, build, 410 unit tests, 371 browser tests and 12 independent smoke tests. The live Groq job was skipped. Increment 2 awaits independent review and the [manual acceptance checklist](docs/design/discovery.md#12-increment-2-implementation-and-manual-acceptance). Stop here before scheduling any later increment.
 
 ## Historical scope — single-page flows after element scanning
 
