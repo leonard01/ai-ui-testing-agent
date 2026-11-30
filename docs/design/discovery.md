@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increment 4 implemented; maintainer confirms verification works · Next expansion in design
+**Status:** Increment 4 verification works according to maintainer · Increment 5 scoped for implementation
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -355,7 +355,7 @@ Proposed sequence (agree each increment before implementation):
 
 | Increment | Scope | Purpose |
 | --- | --- | --- |
-| 5 | Select one saved flow during ordinary test creation | Complete deterministic end-to-end Discovery-to-test POC. Reuse existing draft review, approval and execution; no AI. |
+| 5 | Select one saved flow during ordinary test creation | Current bounded implementation. Complete deterministic Discovery-to-test POC; no AI. |
 | 6 | Broader standard element/action coverage | Extend supported interactions in small independently tested batches, e.g. select option, select radio button, press key. |
 | 7 | Assertion targets and optional outcome verification | Discover useful non-interactive targets separately; revisit deferred Require verification checkbox and explicit expected outcomes. |
 | 8 | Interaction-revealed elements | Discover controls appearing after an approved interaction, initially within one page. Agree state identity and safe reuse first. |
@@ -364,3 +364,44 @@ Proposed sequence (agree each increment before implementation):
 Preserve the existing element/flow IDs, exact URL scope, explicit approval, deterministic runner and separation between action completion and outcome verification. Structural locators can silently match a different same-type element on changed pages; continue to treat them as historical observations, not proof of identity. Strengthen identity and live validation as coverage expands. No authentication reactivation, autonomous exploration or broad implementation batch is approved by this discussion.
 
 Proposed engineering principle: never require AI to repeat functionality already reliably established by the application. Measure the benefit later against matched memory-off/empty/populated scenarios.
+
+## 17. Increment 5 — use one saved flow in test creation
+
+**Objective:** select one existing flow, review it as a new test, save it and execute it through the ordinary test lifecycle without calling AI or rediscovering its steps.
+
+```text
+New Test
+Application URL   [ http://127.0.0.1:3201/flow ]
+Test name         [ Add sample task test         ]
+Generate with     [ Use saved flow              v ]
+Saved flow        [ Add sample task              v ]
+[ Generate draft ]
+        ↓
+Test Draft: ordered saved interactions / source flow / review and approval
+        ↓
+Save test → Run Tests → Results / History
+```
+
+### Scope
+
+- Add **Use saved flow** as a separate deterministic generation method; preserve the existing Groq and prewritten modes. Load saved flow choices for the exact canonical Application URL using local storage. No target visit or provider call during selection/draft construction. A test name and a selected flow are required; do not require an AI description in this mode. Do not silently change the URL or ignore authored requirements. Explicitly explain that instructions and AI interpretation are not used by this mode; prevent accidental reuse of unrelated prior instructions. Empty/stale/invalid selection yields a useful error, not fallback to AI.
+- Reuse the existing server-side saved flow resolver and flow-to-runner mapping (including current element/flow revision checks) rather than accepting arbitrary client-supplied targets. Preserve order, values, source flow identity, saved element references and exact URL. Show the resolved actions and source flow clearly in Test Draft; require explicit review/approval before save/run. Do not regenerate known steps. No new flow editor, semantic matching, multiple flows, parameters or AI-assisted edits in this increment.
+- Initial implementation default: a test captures a fixed server-resolved snapshot of the selected flow and relevant saved targets, rather than following later flow edits automatically. Source flow name/ID and revisions provide provenance; subsequent edits or removal of the source do not silently rewrite an approved test. Validate the snapshot before saving/running, preserve the source URL, and display clearly that it is a copy of that revision. Keep the first flow-derived draft read-only apart from ordinary test naming/organisation; to change its actions, edit the flow and create a fresh draft. Do not broaden general test editing/export/repair/suite support merely to accommodate this POC; unsupported paths must reject safely and explain limitations.
+- Important existing constraint: ordinary testDefinitionSchema requires at least one assertion; discoveryRunDefinitionSchema permits the narrow action-only flow contract. Do not weaken ordinary validation or fabricate assertions. Introduce a tightly validated, explicitly labelled interaction-only flow-derived test path through the ordinary review, approved storage, run/results and history UI. Preserve the normal assertion requirement for all ordinary generated tests. Treat a pass as successful interaction execution only, not a verified business outcome. Use the smallest compatible data/dispatch design; server must establish provenance, enforce it on persistence and reload, and reject tampered or inconsistent snapshots. Do not create an unvalidated client flag that bypasses normal gates.
+- Reuse the restricted Discovery runner path and its exact-page, live control eligibility, unique target, sensitive-control and navigation safeguards. Preserve sanitized results and no sensitive artifacts; ordinary history may retain safe summary/step results for the explicitly saved test, unlike transient Discovery verification. No automatic memory learning from this run. Do not execute on generation, approval or recall alone. Keep other normal workflows unchanged. No silent repair, retries, automatic selector substitution or claims that structural CSS proves semantic identity.
+
+### Acceptance
+
+| Scenario | Expected |
+| --- | --- |
+| Select Use saved flow on a URL with two flows | Only that URL's saved flows listed; choose one; no browser visit/model call. |
+| Generate and review a named test from selected flow | Exact ordered actions and values from the selected saved revision; explicit interaction-only label; no unrelated fixture steps or fabricated assertion. |
+| Approve, save, reload and execute from Run Tests | Existing test organisation and history expose the saved test; the controlled fixture independently confirms the expected ordered interactions; truthful result counts; no AI. |
+| Target missing or changed, navigation attempted, setup fails | Same safeguards as Discovery verification; stop at first failure and accurately show remaining steps not executed. |
+| Stale source selection or invalid input | Reject before saving or browser launch; no fallback or altered flow. |
+| Edit/delete source flow after saving test | Approved test snapshot unchanged; no silent source updates. |
+| Recall/run after server restart | Approved snapshot remains usable, with exact scope and validation. |
+| Attempt tampered provenance or assertion-free ordinary test | Reject; ordinary assertion rules remain intact. |
+| Ordinary Groq/prewritten draft and runner regression | Existing behaviour unchanged, deterministic mock tests only. |
+
+**Stop point:** complete one deterministic Discovery → selected flow → reviewed saved test → ordinary run/results/history lifecycle and provide manual acceptance instructions. A narrow interaction-only test path and snapshot semantics are engineering defaults for this increment; document material tradeoffs and any necessary deviation. No broader Discovery expansion until this is accepted.
