@@ -41,6 +41,8 @@ export interface DraftOptions {
   controlHints?: string[];
   /** Advisory discovery observations, never executable paths or expectations. */
   discoveryHints?: string[];
+  /** Resolve historical context against the actual entry snapshot before any provider call. */
+  prepareMemory?: (snapshot:PageSnapshot)=>{controlHints:string[];discoveryHints:string[]};
   /** UI generation requests independent review of each source instruction. */
   instructionCoverage?: boolean;
   proceedUnresolved?: boolean;
@@ -147,7 +149,8 @@ export async function generateDraft(
   const coverageEnabled = options.instructionCoverage === true;
   const continuation = options.continuation;
   const parseDefinition = continuation ? parseContinuationDefinition : parseTestDefinition;
-  const { system, prompt } = makeGenerationPrompt(instructions, snapshot, hints, coverageEnabled, continuation, options.controlHints, options.discoveryHints);
+  const memory=options.prepareMemory?.(snapshot)??{controlHints:options.controlHints??[],discoveryHints:options.discoveryHints??[]};
+  const { system, prompt } = makeGenerationPrompt(instructions, snapshot, hints, coverageEnabled, continuation, memory.controlHints, memory.discoveryHints);
   const overridePrompt = options.proceedUnresolved ? "\nThe tester explicitly requests an attempt despite uncertain functionality. Retain EVERY instruction and provide executable intent actions for each, even if targets are not yet identifiable. Do not substitute unrelated assertions. Mark uncertainties honestly." : "";
   const policy = groqResponsePolicy();
   // A malformed completion or invalid draft can be corrected once in the same
@@ -185,7 +188,7 @@ export async function generateDraft(
       const recovered = parseModelJSON(output);
       const normalised = normaliseMixedLocators(recovered.value, instructions);
       const grounded = recoverGroundedGeneration(normalised.value, instructions, snapshot);
-      const discoveryRecovery = continuation ? {value:grounded.value,repairs:[]} : recoverDiscoveryLinkRoles(grounded.value,instructions,snapshot,options.discoveryHints??[]);
+      const discoveryRecovery = continuation ? {value:grounded.value,repairs:[]} : recoverDiscoveryLinkRoles(grounded.value,instructions,snapshot,memory.discoveryHints);
       const provenanceRecovery = recoverMissingAssertionProvenance(discoveryRecovery.value);
       parsed = provenanceRecovery.value;
       options.observeResponse?.(attempt, {repairs: [...recovered.repairs, ...normalised.repairs, ...grounded.repairs, ...discoveryRecovery.repairs, ...provenanceRecovery.repairs], parsed});

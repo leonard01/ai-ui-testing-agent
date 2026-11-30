@@ -264,6 +264,7 @@ test("approved memory survives data-only changes but cannot hide a changed resul
   for(const [condition,url,enabled] of [["off",api,false],["empty",cold,true],["populated",api,true]] as const){
    const draft=await generate(url,enabled);
    expect(draft.controlMemoryHintCount).toBe(condition==="populated"?2:0);
+   expect(draft.withheldMemoryHintCount).toBe(0);
    expect(draft.definition.steps.find((s:any)=>s.id==="verify").action).toMatchObject({expected:"Saved",provenance:"requirements"});
    const result=await run(url,"Changed data "+condition,draft.definition,"assertion-failed");
    expect(result.report.steps.find((s:any)=>s.id==="save").status).toBe("passed");
@@ -274,8 +275,11 @@ test("approved memory survives data-only changes but cannot hide a changed resul
    variant=change;
    for(const [condition,url,enabled] of [["off",api,false],["empty",cold,true],["populated",api,true]] as const){
     const stale=await generate(url,enabled);
-    // Retrieval currently uses exact page/subject identity; an obsolete
-    // locator may still be supplied. It must not cause an unrelated action.
+    // Withhold the stale first click and any transition anchored by it;
+    // the unrelated status locator remains advisory, and storage is intact.
+    expect(stale.controlMemoryHintCount).toBe(condition==="populated"?1:0);
+    expect(stale.withheldMemoryHintCount).toBeGreaterThanOrEqual(condition==="populated"?1:0);
+    if(condition==="populated")expect(stale.memoryProvenance.entries.filter((e:any)=>e.kind==="control")).toHaveLength(1);
     const failed=await run(url,"Changed "+change+" "+condition,stale.definition,"execution-error");
     expect(failed.report.steps.find((s:any)=>s.id==="save").status).toBe("execution-error");
     expect(failed.report.steps.find((s:any)=>s.id==="verify").status).toBe("skipped");

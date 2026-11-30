@@ -22,6 +22,7 @@ import { getControlMemoryContext, retainApprovedControls, classifyControlObserva
 import { retainApprovedTransitions, classifyTransitionObservation, type ExecutionTransition } from "./execution-transition-memory.js";
 import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDraft } from "./draft-storage.js";
 import { ensureAllowedNavigation } from "./inspect.js";
+import {filterInitialMemoryHints} from "./initial-memory-validation.js";
 import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages } from "./application-discovery.js";
 import { createGuidedDiscovery } from "./guided-discovery.js";
 import { readDiscoveryKnowledge, updateDiscoveryName, updateDiscoveryNames } from "./discovery-knowledge.js";
@@ -2060,13 +2061,14 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           const suggestions:MemorySuggestion[]=[];
           const controlMemory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
             ? await getControlMemoryContext(savedDir, input.baseURL, input.requirements) : {hints:[],trace:[]};
-          const controlHints=controlMemory.hints;
+          let controlHints=controlMemory.hints;
           const useMemory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false;
           const stateMemory = useMemory
             ? await getReconciledDiscoveryHints(savedDir, input.baseURL, input.requirements)
             : { hints: [], executionCount: 0,trace:[] };
-          const discoveryHints = stateMemory.hints;
-          const trace=makeGenerationMemoryTrace(tracked.operationId,input.baseURL,useMemory,[
+          let discoveryHints = stateMemory.hints;
+          let executionCount=stateMemory.executionCount,withheldMemoryHintCount=0;
+          let trace=makeGenerationMemoryTrace(tracked.operationId,input.baseURL,useMemory,[
             ...suggestions.slice(0,4).map(item=>memoryTraceEntry("prerequisite",item.text,[memoryTraceSource(new URL(input.baseURL).origin+":"+item.kind)])),
             ...controlMemory.trace,...stateMemory.trace
           ]);
@@ -2083,8 +2085,14 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             retryMalformedOutput: !dryRun && input.provider === "groq",
             observeResponse: input.provider === "groq" ? tracked.observeResponse : undefined,
             prerequisiteHints: suggestions.map(item => item.text),
-            controlHints,
-            discoveryHints,
+            prepareMemory:snapshot=>{
+              const selected=filterInitialMemoryHints(snapshot,input.baseURL,input.requirements,controlMemory,stateMemory);
+              controlHints=selected.control.hints;discoveryHints=selected.state.hints;
+              executionCount=selected.state.trace.filter(e=>e.kind==="execution-transition").length;
+              withheldMemoryHintCount=selected.withheld;
+              trace=makeGenerationMemoryTrace(tracked.operationId,input.baseURL,useMemory,[...selected.control.trace,...selected.state.trace]);
+              return {controlHints,discoveryHints};
+            },
             instructionCoverage: input.provider === "groq",
             // Acknowledge warnings only after inspecting the actual draft.
           }, tracedProvider);
@@ -2095,7 +2103,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             memorySuggestions: suggestions,
             controlMemoryHintCount: controlHints.length,
             discoveryMemoryHintCount: discoveryHints.length,
-            executionTransitionHintCount: stateMemory.executionCount,
+            executionTransitionHintCount: executionCount,
+            withheldMemoryHintCount,
             memoryProvenance: input.provider==="groq"?{operationId:trace.operationId,stored:traceStored,entries:trace.entries}:undefined,
             diagnostics: {
               provider: input.provider,
