@@ -6,8 +6,8 @@ const parse=(raw:string):any=>{try{return JSON.parse(raw);}catch{return null;}};
 // validate an explicit first click; never infer later-step absence from it.
 // Withholding is per-generation, not permanent invalidation of the store.
 export function filterInitialMemoryHints(snapshot:PageSnapshot,baseURL:string,requirements:string,control:Context,state:Context){
- const first=requirements.trim().split(/\\r?\\n|(?<=[.!?])\\s+|,\\s*then\\s+/i)[0]?.trim().replace(/\\.$/,"")??"";
- const subject=/^Click ([\\p{L}][\\p{L}\\p{N} _'-]{0,79})$/iu.exec(first)?.[1];
+ const first=requirements.trim().split(/\r?\n|(?<=[.!?])\s+|,\s*then\s+/i)[0]?.trim().replace(/\.$/,"")??"";
+ const subject=/^Click ([\p{L}][\p{L}\p{N} _'-]{0,79})$/iu.exec(first)?.[1];
  const retain=(context:Context,predicate:(raw:string)=>boolean):Context=>{
   const hints:string[]=[],trace:MemoryTraceEntry[]=[];
   for(const [index,raw] of context.hints.entries())if(predicate(raw)){

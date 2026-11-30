@@ -29,3 +29,14 @@ test("valid entry controls and data-only changes preserve hints; unknown later s
  assert.deepEqual(run([],"Verify the result.").control,control);
  assert.equal(run([initial],requirements,url+"/redirect").withheld,4);
 });
+
+test("first-click validation recognizes supported clause separators and Unicode names",()=>{
+ for(const text of ["Click Open settings. Click Manage notifications.","Click Open settings, then click Manage notifications.","Click Open settings\nClick Manage notifications.","Click Open settings\r\nClick Manage notifications."]){
+  assert.equal(run([],text).withheld,3,text);
+  assert.equal(run([initial],text).withheld,0,text);
+ }
+ const unicode="Ouvrir paramètres";
+ const h=JSON.stringify({operation:"click",target:{by:"role",role:"button",name:unicode},successfulRuns:1});
+ const selected=filterInitialMemoryHints({url,controls:[]},url,"Click "+unicode+".",context([h],["control"]),context([],[]));
+ assert.equal(selected.withheld,1);
+});
