@@ -7,7 +7,7 @@ on:
     inputs:
       profile:
         type: choice
-        options: [baseline, generation, random, smoke, diagnostics, capability, capability-focused, capability-extended, capability-retest, capability-all-focused, external-five, external-followup, external-retest, external-random, discovery-memory, execution-memory]
+        options: [baseline, generation, random, smoke, diagnostics, capability, capability-focused, capability-extended, capability-retest, capability-all-focused, external-five, external-followup, external-retest, external-random, discovery-memory, execution-memory, memory-mutation]
         default: generation
       seed:
         type: string
@@ -49,7 +49,8 @@ jobs:
        contains(github.event.head_commit.message, '[run-external-retest]') ||
        contains(github.event.head_commit.message, '[run-external-random]') ||
        contains(github.event.head_commit.message, '[run-discovery-memory]') ||
-       contains(github.event.head_commit.message, '[run-execution-memory]'))
+       contains(github.event.head_commit.message, '[run-execution-memory]') ||
+       contains(github.event.head_commit.message, '[run-memory-mutation]'))
     runs-on: ubuntu-latest
     environment: live-regression
     timeout-minutes: 45
@@ -111,6 +112,8 @@ jobs:
             profile="$REQUESTED_PROFILE"
             seed="${REQUESTED_SEED:-42}"
             memory_condition="${REQUESTED_MEMORY_CONDITION:-off}"
+          elif [[ "$HEAD_MESSAGE" == *"[run-memory-mutation]"* ]]; then
+            profile=memory-mutation
           elif [[ "$HEAD_MESSAGE" == *"[run-execution-memory]"* ]]; then
             profile=execution-memory
           elif [[ "$HEAD_MESSAGE" == *"[run-discovery-memory]"* ]]; then
@@ -147,6 +150,22 @@ jobs:
           fi
           if [[ "$memory_condition" == empty && "$profile" != external-random ]]; then
             echo "::error::Empty memory comparison currently supported only for external-random"; exit 1
+          fi
+          if [[ "$profile" == memory-mutation ]]; then
+            echo "Live profile: memory-mutation (two frozen DM03 matched triplets)"
+            # Six planned generation operations; only independently oracle-approved
+            # drafts execute, against isolated synthetic sites. Stop on provider
+            # or harness failure; do not retry or expand the selected corpus.
+            if ! node scripts/discovery-memory-benchmark.mjs --live --cases=DM03 --memory-source=execution --account-mutation=redirect > /tmp/live-regression-private.log 2>&1; then
+              echo "Execution-memory mutation comparison incomplete or unsafe; inspect collated report."
+              exit 1
+            fi
+            sleep 60
+            if ! node scripts/discovery-memory-benchmark.mjs --live --cases=DM03 --memory-source=guided --account-mutation=prerequisite > /tmp/live-regression-private.log 2>&1; then
+              echo "Guided-memory mutation comparison incomplete or unsafe; inspect collated report."
+              exit 1
+            fi
+            exit 0
           fi
           if [[ "$profile" == discovery-memory || "$profile" == execution-memory ]]; then
             source=guided
