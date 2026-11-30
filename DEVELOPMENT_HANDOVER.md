@@ -28,6 +28,8 @@ Authentication remains behind its existing development opt-in `ENABLE_AUTH_DISCO
 ## Element scanning validation
 
 - Started from `1c51913`. The new Chromium test initially reproduced the missing scan endpoint (`404`). After implementation, local typecheck, build and the scan regression passed. The synthetic page checks interactive-only DOM order, duplicate labels, render-time controls, observed states, unique structural locators, transient renames, scan errors, paused routes and zero provider calls or saved results.
+- Locally, 406 unit tests and seven focused Chromium checks passed, including ordinary test creation and execution, default-off authentication and guided Discovery retrieval, and opt-in coverage for the preserved prototypes.
+- The [full deterministic GitHub gate for `50ff6a5`](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46414192951) passed typecheck, build, 406 unit tests, 368 browser tests and 12 smoke tests. The live Groq job was skipped. Stop here for maintainer review and [manual acceptance](docs/design/discovery.md#10-increment-1-implementation-and-manual-acceptance).
 
 ## Historical authentication validation
 
