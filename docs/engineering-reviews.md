@@ -35,3 +35,13 @@ Discovery must produce useful application intelligence, not just verified execut
 All findings are open for review and prioritisation; none are claimed fixed. Complete the existing manual acceptance checklist in `docs/authentication-discovery.md` first. Combine the maintainer's findings with this review into an agreed implementation batch. Do not start a new feature batch or close #159 on the basis of this document. No application code was changed by this review.
 
 For subsequent reviews, record checkpoint, actual evidence inspected, finding ID, severity, rationale, proposed acceptance, scope approval and resolution commit/test evidence.
+
+## 30 November 2026 — Maintainer manual acceptance feedback
+
+### AUTH-R07 — Discovery workspace usability (deferred redesign)
+
+Priority: high usability improvement; schedule after current manual acceptance and correction of defects found during testing. Maintainer reports that the Discovery screen is not intuitive. In particular, creating an account requires saving discovery drafts at the bottom of the workspace before credential fields become available, then returning to the account section to enter credentials. This separates two parts of one natural user task.
+
+Preferred direction: redesign the Discovery workspace around clear user tasks rather than storage implementation details. Account creation and credential configuration should feel like one coherent operation, with obvious local save/confirmation and next actions. Preserve server-side account identity, scoped encrypted storage, explicit execution and retention approval, and safe secret handling. Review the wider screen layout and navigation with the maintainer before implementing. The precise design is not yet approved.
+
+Sequencing: continue manual testing of current functionality; reproduce and correct functional defects first. Then agree a screen redesign and acceptance criteria. Do not start this redesign during the current acceptance run. No production code changed by this entry.
