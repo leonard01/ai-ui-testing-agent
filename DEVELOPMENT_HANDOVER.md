@@ -8,6 +8,12 @@ Repository: leonard01/ai-ui-testing-agent. Active discovery branch: feat/discove
 
 Branch start verified against `origin/feat/discovery-authentication` at `1ac2dbfd42dd7659653968b1357d821d38440fb0`. The baseline CI log confirms the readiness test at `tests/review.spec.ts:1677` and the failing smoke tests hit the same strict-locator ambiguity. The Discovery workspace now labels its input “Discovery site URL”. The editor regression checks both accessible names. See the notes below for the pre-fix CI baseline and the remaining milestones.
 
+### Credential API checkpoint
+
+Loopback POST routes `/api/discovery-credentials/status`, `/save`, and `/remove` validate the exact persisted application, environment, and account. The write accepts both credential fields and the expected vault version. Responses contain only status and the opaque vault version, with cache disabled. The actual vault UUID is authoritative for secret changes. The legacy numeric `credentialRevision` stays read-only for old workspace files. Missing keys and unreadable records fail closed. Remove credentials using their current version before deleting an account. Workspace and vault mutations share an in-process scope lock, and removed account and flow IDs are retired durably. Recover an unreadable credential with the original key or restore a trusted backup before attempting normal account deletion.
+
+Targeted credential API, vault and storage tests passed locally (10/10). The HTTP tests require local loopback access. The next checkpoint connects the write-only multi-account editor, then adds exact-revision execution and separate verification.
+
 ## Pre-fix UI regression baseline
 
 Latest CI at 4404809: https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46368758859. Typecheck, build, 401/401 unit tests, schema and capability checks passed. Sanity: 61 passed, 12 failed. Targeted regression and full browser/smoke gates did not run after sanity failure. Earlier editor commit 0e6814f also failed CI (run 46368319349). The previous storage commit d478e35 passed CI (run 46367575479).

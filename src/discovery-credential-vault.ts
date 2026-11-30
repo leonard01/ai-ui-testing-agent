@@ -10,6 +10,8 @@ const credentialsSchema = z.object({
   password: z.string().min(1).max(4096),
 }).strict();
 export type DiscoveryCredentials = z.infer<typeof credentialsSchema>;
+export const discoveryCredentialVersionSchema = version;
+export const discoveryCredentialsInputSchema = credentialsSchema;
 const envelopeSchema = z.object({
   schemaVersion: z.literal(1),
   version,
@@ -31,8 +33,20 @@ function accountIdentity(input:unknown): DiscoveryAccount {
   if(!result.success)throw new DiscoveryCredentialVaultError("invalid","Invalid account metadata");
   return result.data;
 }
-function identity(a:DiscoveryAccount) {
-  return JSON.stringify([a.origin,a.environmentId,a.id]);
+function recordPath(root: string, account: DiscoveryAccount) {
+  const identity = JSON.stringify([account.origin, account.environmentId, account.id]);
+  return join(resolve(root), "discovery-credentials", createHash("sha256").update(identity).digest("hex") + ".json");
+}
+
+/** Account deletion must check for even unreadable records without accessing a key. */
+export async function discoveryCredentialRecordExists(root: string, account: DiscoveryAccount) {
+  try {
+    await stat(recordPath(root, account));
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw unavailable();
+  }
 }
 function associatedData(a:DiscoveryAccount,v:string){
   return Buffer.from(JSON.stringify(["discovery-credentials-v1",a.origin,a.environmentId,a.id,v]),"utf8");
@@ -55,7 +69,7 @@ export function createDiscoveryCredentialVault(root:string,keyMaterial=process.e
     throw new DiscoveryCredentialVaultError("unconfigured","Invalid discovery vault key");
   const directory=join(resolve(root),"discovery-credentials");
   function file(a:DiscoveryAccount){
-    return join(directory,createHash("sha256").update(identity(a)).digest("hex")+".json");
+    return recordPath(root, a);
   }
   async function read(a:DiscoveryAccount):Promise<{version:string;credentials:DiscoveryCredentials}|null>{
     const path=file(a);
