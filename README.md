@@ -30,6 +30,8 @@ Our upcoming architecture is **discovery → persistent application knowledge �
 
 **Current Discovery checkpoint (30 November 2026).** **Elements** includes page-local bulk selection, persisted scan history, saved name edits and confirmed removal. **Flows** lets you author, reorder and save single-page drafts using saved controls. Both increments are ready for independent review and manual acceptance. [Element management checklist](docs/design/discovery.md#increment-2a-manual-acceptance) · [Flow authoring checklist](docs/design/discovery.md#increment-3-manual-acceptance).
 
+**Next approved Discovery increment:** [verify a saved flow with a test run](docs/design/discovery.md#15-increment-4--verify-a-saved-flow-with-a-test-run). Reuse the deterministic runner and show compact per-step results in Discovery; ordinary test reuse and outcome assertions follow separately.
+
 **Earlier prototypes (paused):** The authentication editor, vault, runner, retention and advanced discovery implementation remain in the repository with their regression coverage and stored data. Ordinary test generation and execution remain available.
 
 **Paused authentication discovery (feature branch; opt-in development only):** the dedicated Discovery editor supports named accounts, write-only encrypted credentials, editable sign-in suggestions, isolated verification, and separate retention approval. Retained sign-in evidence can be reviewed as a prerequisite when generation instructions request the exact account. See the [synthetic fixture and manual acceptance checklist](docs/authentication-discovery.md).

@@ -15,7 +15,7 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 ## Feature design
 
 - Use [the feature design template](docs/design/feature-template.md) for substantial new functionality. Agree the objective first, then work through the remaining design sections with the maintainer. Use concise text, diagrams and mock-ups. Record decisions and reasons as they are agreed; do not treat proposals as approved requirements.
-- The active [Discovery design](docs/design/discovery.md) is the canonical record of the current design discussion. Increment 1 works according to the maintainer. Increment 2 is implemented; the maintainer has requested the handover for element refinements and manual flow authoring. Follow the active handover for increments 2a and 3 only. Subsequent increments are on hold. Previous technical plans are historical context.
+- The active [Discovery design](docs/design/discovery.md) is the canonical record of the current design discussion. Increment 1 works according to the maintainer. Increment 2 is implemented; the maintainer has requested the handover for element refinements and manual flow authoring. The maintainer now authorises increment 4, verify with test run. Follow the active handover and design section 15 only. Subsequent increments are on hold. Previous technical plans are historical context.
 
 ## Working practice
 
@@ -53,6 +53,6 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 
 ## Scope boundaries
 
-- Current bounded scope: Discovery increments 2a and 3, element management refinements and manual single-page flow authoring. Follow the active DEVELOPMENT_HANDOVER.md and docs/design/discovery.md sections 13–14. Complete 2a before 3; stop for independent review and maintainer acceptance. No AI, flow execution, verification checkbox, assertions, test generation integration, authentication or advanced discovery. Keep existing data and regression coverage. Authentication discovery remains paused; do not resume #160 without approval.
+- Current bounded scope: Discovery increment 4 only — verify a saved unchanged single-page flow with the existing deterministic runner, and display lightweight transient results below the flow editor. Follow the active DEVELOPMENT_HANDOVER.md and docs/design/discovery.md section 15. No AI, assertions, verification checkbox, automatic repair, ordinary test creation or Run Tests integration, authentication, advanced discovery or persisted validation status. Preserve existing data and tests; stop for independent review and maintainer acceptance. Authentication remains paused; do not resume #160 without approval.
 - Account overrides in Test Instructions, post-generation editor and per-execution selection are explicitly deferred until discovery is complete, with a zero-AI-call design. Preserve intentional invalid credentials in negative tests.
 - SSO/MFA and bounded autonomous exploration are later phases. API testing is later; current focus is discovery and memory effectiveness.

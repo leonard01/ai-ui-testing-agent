@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increments 2a and 3 implemented · Independent review and manual acceptance pending
+**Status:** Increments 2a and 3 implemented; maintainer authorises progression to increment 4 (flow execution)
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -133,6 +133,7 @@ The selection UI, interaction choices, validation mechanism and exact implementa
 | 2 | Pagination, local element persistence and recall | 10 per page; save explicitly selected elements; recall by URL after restart without a scan; rediscover to add; preserve prior IDs/names; no silent overwrite or duplicates. |
 | 2a | Element management refinements | Select all eligible candidates on current page; recall previously scanned URLs; edit and delete saved elements. |
 | 3 | Basic single-page flow authoring | Create, edit, reorder, save and recall ordered element/action steps. Execution is a later increment. |
+| 4 | Verify saved flow with test run | Execute ordered saved interactions with existing runner; show lightweight results below editor. No AI or new assertions. |
 
 Authentication, semantic matching, flow composition and advanced discovery are outside increment 1.
 
@@ -292,3 +293,42 @@ Stage 2a acceptance: current-page selection preserves other pages' selections an
 3. In **Flows**, choose the `/flow` address under **Scanned pages for flows**, then choose **Load saved flows**. Name a flow **Add sample task**. Add a step for `textbox1` with **Enter text** and **Review report**, then a step for `button1` with **Click**. Check that only Enter text shows a value field. Try saving with the value blank and check the validation message. Verify that saved password, one-time-code, username and dropdown controls are unavailable for steps.
 4. Switch to **Elements** and return to **Flows**. Check that the draft is still present. Save it, then insert a checkbox step above an existing step, move steps up or down, edit the synthetic value and remove the extra step. Try changing the **Saved flow** selection with edits pending and cancel the confirmation. Save the edited draft and create a second flow on the same URL. Load `/other`, check that its saved flow list is empty and create a draft using its own button.
 5. Stop the fixture and restart the review server. Load `/flow`, select the first flow and verify its order and value. In **Elements**, rename the referenced textbox, then try to delete it. The saved flow's name should appear in the deletion error. In **Flows**, check the updated element name, then delete the flow with confirmation. Return to **Elements** and confirm that the referenced textbox can now be deleted.
+
+## 15. Increment 4 — verify a saved flow with a test run
+
+**Objective:** execute a manually authored single-page flow and show whether its interactions completed, without AI or ordinary test creation integration.
+
+**Maintainer decision (30 November 2026):** add **Verify with test run** beside the existing **Save flow** button and show light results below the editor. Keep failure recovery manual.
+
+```text
+[ Save flow ]  [ Verify with test run ]
+
+Latest test run: Failed
+1 passed | 1 failed | 1 not executed | Duration
+1. Enter text — Task entry          Passed
+2. Click — Add task                Failed: target not found
+3. Check — Completed               Not executed
+```
+
+### Minimal behaviour
+
+- Run the saved flow for the currently loaded URL, in its saved order, using the existing deterministic Playwright runner. For the initial slice require a saved, unchanged draft; explain why verification is unavailable when there are unsaved edits or no selected flow. No implicit save or execution during authoring/recall. Disable repeat execution while running.
+- Resolve the stored flow and its element references on the server, with current collection revisions or equivalent exact snapshot validation. Do not trust client-supplied selectors/actions. Validate all steps before browser launch. Map Click, Enter text, Clear text, Check and Uncheck to existing action contracts (Clear text is fill with an empty value). Preserve step IDs/order and display names in results. Initial page loading is setup, not an authored step.
+- Reuse the existing runner rather than a second independent executor; make only the minimum reusable runner changes necessary. Use a fresh context and existing browser request/origin protections. Enforce the approved single-page URL scope (including redirects and page changes); stop on unexpected navigation instead of continuing on another page. No credential execution or sensitive controls. Recheck live target uniqueness, expected control type and action eligibility before interaction; fail safely on missing, ambiguous, changed, disabled or otherwise incompatible targets. The existing structural CSS locator is an observation and cannot prove semantic identity after DOM changes; do not claim it can or silently repair a target.
+- Show overall status (running/passed/failed), total duration, passed/failed/not-executed counts, and ordered per-step action/element name, status and a short sanitized error for a failure. On setup failure report it separately and mark all authored steps not executed; do not invent a failed step. Stop at first failed step; mark remaining steps not executed. Return user to editor for manual corrections and rerun from the beginning. No retry/skip, automatic repair or alternative selection yet.
+- Keep results transient and tied to the exact run snapshot. Clear or mark old results when editing or switching flow/page; do not misrepresent them as current. No new persistent verification flags, history system, ordinary saved test, execution-derived memory or AI call. Reuse temporary runner output as needed, keep it separate from ordinary test history, clean it up, and do not expose raw artifacts, values or sensitive diagnostics in this lightweight panel.
+
+### Acceptance
+
+| Scenario | Expected |
+| --- | --- |
+| Save and verify a two-step flow on controlled fixture | Ordered actions execute, actual fixture records expected input/click effect; two passed, none failed/skipped. |
+| Fill, clear, check, uncheck and click | Actual fixture state independently confirms each supported action; no AI calls. |
+| Second of three steps cannot locate or operate target | First passes, second fails with useful short reason, third never executes; no false success. |
+| Missing/ambiguous/incompatible target, unexpected navigation or setup error | No unsafe fallback or action on wrong page; clear failure and truthful counts. |
+| Unsaved flow, stale revision, invalid/missing saved reference | Run blocked without browser interaction; useful message. |
+| Correct failure manually, save and rerun | Fresh full run uses updated saved definition; no silent mutation of original flow/element data. |
+| Switch flows or edit after execution | Old results not presented as current. |
+| Ordinary test creation and execution | Existing regression remains green; no ordinary saved tests or learning created by flow run. |
+
+Use synthetic non-secret fixture data. Test fixture side effects independently; a successful action sequence is not proof of a business outcome. Per-step **Require verification**, assertions, persisted validation status, Run Tests integration, flow reuse in ordinary test creation, semantic matching, multi-page flows and authentication remain deferred. Stop after this increment for independent review and manual acceptance.

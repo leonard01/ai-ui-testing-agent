@@ -4,7 +4,19 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) remains paused.
 
-## Active Codex handover — element refinements and manual flow authoring
+## Active Codex handover — increment 4: verify with test run
+
+**Approved scope:** maintainer requests execution next, with **Verify with test run** beside **Save flow** in Discovery → Flows, and lightweight inline results. Read [section 15 of the Discovery design](docs/design/discovery.md#15-increment-4--verify-a-saved-flow-with-a-test-run). Increments 2a and 3 are implemented; maintainer authorises progression, not a claim that each manual case was independently verified.
+
+1. Inspect current HEAD, CI, `src/manual-discovery-flow-store.ts`, `src/discovery-element-store.ts`, `src/runner.ts`, schema and flow editor. Reuse existing storage and runner. No second executor or ordinary test creation path.
+2. Resolve the exact saved flow and current element references server-side; check revisions and all action/value compatibility before launch. Use saved-only execution for now. Map the five existing actions to runner contracts; Clear text is fill empty. Keep initial navigation separate from authored results. Require live target compatibility and single-page scope; fail safely on uncertainty. No silent repair or fallback. Keep runtime checks narrowly scoped to Discovery flow execution so ordinary runner semantics remain intact.
+3. Add the button beside Save flow and transient results beneath it: running state, overall verdict, duration, passed/failed/not-executed counts and compact ordered step statuses with sanitized failure reason. Stop at first failure; manual edit/save/rerun from the beginning. Setup failure is separate. Explain disabled button state and prevent concurrent runs. Bind results to the run snapshot and invalidate the display on draft/page changes.
+4. Test the success and failure paths against a controlled fixture with independently observed effects. Cover all five action kinds, missing/ambiguous/incompatible targets, single-page navigation constraints, stale/invalid input, skipped steps, setup failures, stale display, fresh reruns, zero provider calls and no mutation of saved definitions or ordinary tests/history/learning. Preserve existing ordinary workflow tests. No automatic learning or persistent verification status. Clean up transient runner artifacts and avoid returning raw errors or secrets.
+5. Run typecheck, build, targeted deterministic regression and appropriate CI. Diagnose failures before changes. Commit reviewable work, report real results, update design/handover, provide manual acceptance steps and stop for independent review.
+
+**Excluded:** AI, automatic recovery, retries/skip, assertions, per-step Require verification checkbox, test creation integration, Run Tests navigation, multiple flows, parameters, authentication, multi-page discovery, persisted verification flags/history, live Groq, main merge and release. The new button verifies successful execution of actions, not business outcomes. Initial engineering default: saved unchanged flows only, no implicit save; transient results only.
+
+## Historical Codex handover — element refinements and manual flow authoring
 
 **Date:** 30 November 2026. Implementation started at remote `939f970`, with [baseline CI passing](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46423835570). The maintainer approved increments 2a and 3 after increment 2.
 
