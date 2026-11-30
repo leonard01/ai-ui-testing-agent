@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increment 2 implemented; maintainer requests refinements · Increment 3 flow authoring in design
+**Status:** Increment 2 implemented; maintainer authorises progression · Increment 2a and 3 ready for implementation
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -132,7 +132,7 @@ The selection UI, interaction choices, validation mechanism and exact implementa
 | 1 | Single-page interactive-element scan and list | On a controlled page, identify supported interactive controls, exclude passive content, display sequential editable names, types and potential actions; no AI calls or intentional interactions. Report unsupported or incomplete coverage. |
 | 2 | Pagination, local element persistence and recall | 10 per page; save explicitly selected elements; recall by URL after restart without a scan; rediscover to add; preserve prior IDs/names; no silent overwrite or duplicates. |
 | 2a | Element management refinements | Select all eligible candidates on current page; recall previously scanned URLs; edit and delete saved elements. |
-| 3 | Basic single-page flow authoring | Design in review; create, edit, reorder, save and recall ordered element/action steps. Execution is a later increment. |
+| 3 | Basic single-page flow authoring | Create, edit, reorder, save and recall ordered element/action steps. Execution is a later increment. |
 
 Authentication, semantic matching, flow composition and advanced discovery are outside increment 1.
 
@@ -206,7 +206,7 @@ Maintainer feedback after increment 2 implementation (30 November 2026):
 
 Keep the current 10-item pagers, page scoping, atomic persistence, rediscovery safeguards and no-AI path. Once flows reference elements, prevent deletion of referenced elements and identify the dependent flows; do not cascade-delete or silently break flows. This dependency rule is a proposed flow-design safeguard.
 
-## 14. Increment 3 — manual single-page flow authoring (design under review)
+## 14. Increment 3 — manual single-page flow authoring
 
 **Objective:** construct reusable ordered interactions from saved elements, without AI or browser execution.
 
@@ -250,14 +250,22 @@ Flow name      [ Add task                   ]
 
 Use existing action contracts where compatible; only expose actions actually supported by the first future execution slice, or mark unsupported ones clearly. The exact action/value contract and eligible types remain to be agreed. Keep single-page scope; do not add navigation, assertions, authentication, AI, parameters, semantic retrieval, flow composition or test generation in this authoring increment.
 
-### Proposed acceptance (before implementation approval)
+### Acceptance
 
 Create a named two-step flow from saved controls; edit/reorder/delete steps; reject incomplete/invalid steps; save, reload and recall unchanged order/values/IDs; create another flow on the same URL; isolate a second URL; rename a referenced element without breaking the flow; block deletion of referenced elements; delete a flow explicitly. No target-page visit or model request during authoring or recall.
 
-Next design checkpoint: agree the above proposals and exact initial action/value coverage. Only then implement flow authoring. Execute/validate flows and select one saved flow during ordinary test creation in separate subsequent increments.
+Maintainer requested the handover after reviewing the editor proposal. Proceed with the agreed direction and the minimal implementation defaults below. Execute/validate flows and select one saved flow during ordinary test creation in separate subsequent increments.
 
 ### Deferred backlog — optional step verification
 
 - Add a **Require verification** checkbox per flow step. When selected, the user can define the expected result of that interaction (e.g. after clicking Add task, verify that the new task appears).
 - Unchecked: execute the interaction and apply normal action-success checks. Checked: also evaluate the explicit expected outcome; distinguish action failure from verification failure. Do not infer or silently change the expected outcome.
 - Exact assertion targets, supported checks, UI and default checkbox state to be designed later. No implementation or new stored fields in the current authoring increment.
+
+### Implementation defaults for this handover
+
+Use the existing element store as the authoritative source of saved elements. Keep flow records locally in validated, versioned, atomically written JSON per canonical URL; server-side validate all element references and action/value combinations. Preserve existing data and identity on edits. Coordinate flow saves and referenced-element deletion within the single review-server process so neither can leave a dangling reference. No automatic cascading deletion. Name-only element edits preserve ID, locator and flow references. Prevent accidental replacement of another flow; reject stale writes.
+
+For this first slice, support Click, Enter text, Clear text, Check and Uncheck for matching saved element types, where these map to existing deterministic action contracts. Require a literal nonempty synthetic text value for Enter text; use Clear text for emptying fields. No stored credential values. Other actions may remain visible in element discovery but must be clearly unavailable in the initial flow editor until their value contracts are agreed. This deliberately narrow action subset is an engineering default, not a claim the maintainer chose every supported action. Do not add a second runner. Do not execute or validate outcomes in this increment.
+
+Stage 2a acceptance: current-page selection preserves other pages' selections and excludes ineligible rows; prior successful scanned URLs survive restart and selection performs no website scan; saved-name edits preserve IDs/locators; delete removes only the selected saved element after confirmation; invalid/stale writes preserve data. Stage 3 acceptance: see section above; also test missing/incompatible references, unsupported actions, stale writes, no empty flow, no credential entry, and deletion protection in both server operation orders. No AI calls or target navigation during authoring/recall.

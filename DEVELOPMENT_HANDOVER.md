@@ -4,13 +4,35 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) remains paused.
 
-## Next Codex handover — element refinements and flow design
+## Active Codex handover — element refinements and manual flow authoring
 
-The maintainer reports increment 2 implemented and requests three refinements: add all eligible found elements on the current page when saving; a dropdown of previously scanned URLs; edit and delete saved elements. Record these in the next implementation batch. See [element management refinements](docs/design/discovery.md#13-element-management-refinements--next-handover) for acceptance and proposed defaults. No application code changed by this handover.
+**Date:** 30 November 2026. Start from the latest remote HEAD on `feat/discovery-authentication`. The maintainer reports increment 2 implemented and requests the next handover. No application code is changed by this handover.
 
-The maintainer is now designing a separate Flows sub-item: named single-page flows referencing saved elements, compatible interaction dropdowns, add/edit/delete steps and URL-scoped save/recall. See [flow authoring design](docs/design/discovery.md#14-increment-3--manual-single-page-flow-authoring-design-under-review). Reordering, required action values, stable references, unique names and referential deletion safeguards are proposed additions for approval. Do not implement flow authoring until design approval. Execution, test creation integration, AI, assertions, multi-page flows and authentication remain deferred. Do not start a broader redesign or live-model work.
+### A. Element management refinements (increment 2a)
 
-Deferred backlog: per-step **Require verification** checkbox, with explicit outcome checks separate from normal interaction success. See the Discovery design. Do not implement in the current authoring increment.
+Follow [section 13 of the design](docs/design/discovery.md#13-element-management-refinements--next-handover).
+
+- Add **Add all on current page** (select every eligible row on the current 10-item page for the existing explicit save; do not save silently or change selection on other pages).
+- Add a dropdown of previously successfully scanned URLs, with manual URL entry retained; local bounded history survives restart, including scans with no saved elements. Selecting a URL does not scan.
+- Edit saved element names and delete saved elements with explicit confirmation. Preserve IDs and locators when renaming. Never cascade-delete. Preserve the existing scan and rediscovery safeguards.
+
+Complete targeted tests and make a reviewable checkpoint before B.
+
+### B. Manual flow editor (increment 3)
+
+Follow [section 14 of the design](docs/design/discovery.md#14-increment-3--manual-single-page-flow-authoring).
+
+- Discovery sub-items: **Elements** and **Flows**. URL selection and saved-flow dropdown scoped to that exact URL. Create new named flow, edit existing, delete flow with confirmation.
+- Each ordered step selects a saved element, then a compatible interaction. Show a value input only if required. Add, edit, remove and reorder steps; retain unsaved edits or warn before discarding.
+- Store stable flow/step IDs and saved element references, not duplicated names/locators. Nonblank unique flow name per URL; at least one complete step. Enforce references and actions server-side. Local versioned atomic JSON; recall without scanning. Protect referenced elements from deletion and list dependent flows. Ensure coordinated writes cannot produce dangling references.
+- Keep the first action subset small: Click, Enter text, Clear text, Check, Uncheck where compatible with the existing contracts. Use non-secret literal input data. Clearly defer other actions. Saved means authored, not executed or validated.
+- The additional safeguards and narrow action subset are implementation defaults for this batch; record any material deviation and its rationale. Do not expand scope.
+
+### Validation and stop point
+
+Inspect current HEAD, source and CI first. Reuse existing contracts and storage conventions. Add deterministic unit and browser tests for both stages against controlled fixtures. Cover pagination, local restart, URL isolation, edit/delete, flow order and required values, stable references, deletion protection, invalid/stale writes, no provider calls and no target navigation during authoring/recall. Preserve existing tests, ordinary test workflows and paused data. Run typecheck/build, targeted regression and appropriate CI; diagnose failures before corrections. Commit reviewable checkpoints, report actual results, update design/handover and supply manual acceptance instructions. Stop after increment 3 for independent review and maintainer acceptance.
+
+**Explicitly excluded:** Require verification checkbox (backlog only; no new fields or UI), assertions, flow execution, ordinary test generation integration, flow composition, parameters, authentication, multi-page flows, semantic retrieval, AI calls and advanced discovery. No live Groq, main merge or release. The old authentication implementation and #159 remain separate.
 
 ## Historical Codex handover — Discovery increment 2
 
