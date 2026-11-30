@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increments 2a through 4 implemented · Increment 4 independent review and manual acceptance pending
+**Status:** Increment 4 implemented; maintainer confirms verification works · Next expansion in design
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -346,3 +346,21 @@ The initial document request must load the exact saved URL successfully. Initial
 3. Stop the fixture and restart it with `node dist/demo/discovery-elements-fixture.js --flow-missing`. Verify the same saved flow. Check for one passed step, one failed step with a target-not-found message, and one not executed step.
 4. Edit step 2 to **Check** on `checkbox1` and step 3 to **Uncheck**. Add **Clear text** on `textbox1` if you want to try the fifth interaction. Save and verify again. The new run starts from step 1. Switch to a different flow or page and check that the old results disappear.
 5. With the saved flow selected, stop the fixture and verify again. The setup error should be displayed separately, with every step marked not executed. Start the fixture again, reload the review UI, and confirm that previous results are absent from Discovery and Run Tests history.
+
+## 16. Next expansion — design discussion
+
+Maintainer confirms **Verify with test run** is working (30 November 2026) and wants to expand Discovery. This is confirmation of the observed functionality, not a report that every manual acceptance case passed.
+
+Proposed sequence (agree each increment before implementation):
+
+| Increment | Scope | Purpose |
+| --- | --- | --- |
+| 5 | Select one saved flow during ordinary test creation | Complete deterministic end-to-end Discovery-to-test POC. Reuse existing draft review, approval and execution; no AI. |
+| 6 | Broader standard element/action coverage | Extend supported interactions in small independently tested batches, e.g. select option, select radio button, press key. |
+| 7 | Assertion targets and optional outcome verification | Discover useful non-interactive targets separately; revisit deferred Require verification checkbox and explicit expected outcomes. |
+| 8 | Interaction-revealed elements | Discover controls appearing after an approved interaction, initially within one page. Agree state identity and safe reuse first. |
+| Later | Flow composition, parameters and semantic selection | Build on verified deterministic reuse; AI only where interpretation is genuinely needed. |
+
+Preserve the existing element/flow IDs, exact URL scope, explicit approval, deterministic runner and separation between action completion and outcome verification. Structural locators can silently match a different same-type element on changed pages; continue to treat them as historical observations, not proof of identity. Strengthen identity and live validation as coverage expands. No authentication reactivation, autonomous exploration or broad implementation batch is approved by this discussion.
+
+Proposed engineering principle: never require AI to repeat functionality already reliably established by the application. Measure the benefit later against matched memory-off/empty/populated scenarios.

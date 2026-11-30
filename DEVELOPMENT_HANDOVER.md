@@ -4,7 +4,11 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) remains paused.
 
-## Active Codex handover — increment 4: verify with test run
+## Current checkpoint — next expansion in design
+
+The maintainer confirms the new Verify with test run functionality works and wants to expand Discovery. The implementation and CI evidence below remain the checkpoint. The proposed next sequence is recorded in [Discovery design section 16](docs/design/discovery.md#16-next-expansion--design-discussion): first single-flow reuse in ordinary test creation, then broaden Discovery coverage in small increments. No new implementation batch is authorised by this design note; agree the next bounded scope and acceptance criteria before a new Codex handover. Preserve the paused authentication work and separate release blocker #159.
+
+## Historical Codex handover — increment 4: verify with test run
 
 **Approved scope:** maintainer requests execution next, with **Verify with test run** beside **Save flow** in Discovery → Flows, and lightweight inline results. Read [section 15 of the Discovery design](docs/design/discovery.md#15-increment-4--verify-a-saved-flow-with-a-test-run). Increments 2a and 3 are implemented; maintainer authorises progression, not a claim that each manual case was independently verified.
 
@@ -24,7 +28,7 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 **GitHub validation.** Implementation commit `dfbcdb1` passed the [full deterministic CI gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46433099315). Typecheck, build, 417 unit tests, 12 independent smoke tests, 376 browser and structured-runner tests, and the capability checks passed. The live Groq job was skipped.
 
-**Next step.** Independent review and maintainer acceptance of increment 4. Use the fixture's missing-button mode to verify the failure counts and manual rerun.
+**Next step.** Maintainer reports verification works. Detailed manual failure-case acceptance and independent review remain separate evidence; do not claim unreported results. Next expansion is in design.
 
 ## Historical Codex handover — element refinements and manual flow authoring
 
