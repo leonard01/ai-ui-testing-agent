@@ -20,7 +20,7 @@ Complete targeted tests and make a reviewable checkpoint before B.
 
 **Implementation checkpoint.** Current-page bulk selection retains selections elsewhere and leaves saved overlaps unavailable. The last 30 successfully observed saveable addresses are stored separately, including scans without saved controls. Name-only edits preserve IDs and locators. Confirmed removal retains the page revision and requires a fresh scan to add the control again. See the [2a manual checklist](docs/design/discovery.md#increment-2a-manual-acceptance).
 
-**Local validation.** Typecheck, build, 6 focused storage tests, and all 5 element Discovery browser tests passed. Browser coverage includes page-local selection, unsaved scan history after restart, saved name edits and confirmed deletion.
+**Validation.** Typecheck, build, all 6 focused storage tests and all 5 element Discovery browser tests passed locally. Checkpoint `8876e39` passed the [GitHub sanity gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46425622161). Browser coverage includes page-local selection, unsaved scan history after restart, saved name edits and confirmed deletion.
 
 ### B. Manual flow editor (increment 3)
 
@@ -31,6 +31,12 @@ Follow [section 14 of the design](docs/design/discovery.md#14-increment-3--manua
 - Store stable flow/step IDs and saved element references, not duplicated names/locators. Nonblank unique flow name per URL; at least one complete step. Enforce references and actions server-side. Local versioned atomic JSON; recall without scanning. Protect referenced elements from deletion and list dependent flows. Ensure coordinated writes cannot produce dangling references.
 - Keep the first action subset small: Click, Enter text, Clear text, Check, Uncheck where compatible with the existing contracts. Use non-secret literal input data. Clearly defer other actions. Saved means authored, not executed or validated.
 - The additional safeguards and narrow action subset are implementation defaults for this batch; record any material deviation and its rationale. Do not expand scope.
+
+**Implementation checkpoint.** The default workspace now has Elements and Flows. The editor uses current saved element names and server-derived action options. Drafts survive switching sections, and switching the loaded page or flow asks before discarding edits. The loopback authoring API and versioned JSON under `generated/discovery-manual-flows` are independent of the paused authentication workspace. Writes use the same per-page lock as element deletion. New scans record positive text-entry type evidence, so legacy textboxes remain saved with their IDs and locators but are unavailable for Enter text or Clear text. See [implementation details and recovery](docs/design/discovery.md#increment-3-implementation) and the [manual flow checklist](docs/design/discovery.md#increment-3-manual-acceptance).
+
+**Local validation.** Typecheck and build passed. All 10 focused Discovery storage tests passed, including stale and competing writes, both deletion orders, and corrupt data. The 5 existing element browser tests and the new full flow authoring browser test passed. The first flow test run exposed an ambiguous text-field locator caused by the paused editor's hidden “Flow name” field. The test now selects the visible textbox by role, preserving the paused editor. The application fixture checks observed target requests and an injected model stub checks provider calls during authoring and recall.
+
+**Next step.** Independent review and maintainer acceptance of both increments. Further implementation needs a separate approved scope.
 
 ### Validation and stop point
 

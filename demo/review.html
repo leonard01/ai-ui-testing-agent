@@ -421,6 +421,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       <main id="workspace-main" data-workspace="instructions">
     <section id="discovery-flow-panel" aria-labelledby="discovery-flow-heading">
       <h2 id="discovery-flow-heading">Application discovery</h2>
+      <nav id="discovery-sections" class="actions" aria-label="Discovery sections">
+        <button type="button" id="show-discovery-elements" class="secondary" aria-controls="element-discovery" aria-current="true">Elements</button>
+        <button type="button" id="show-manual-flows" class="secondary" aria-controls="manual-flow-editor">Flows</button>
+      </nav>
       <div id="element-discovery">
         <form id="element-scan-form">
           <label for="element-scan-url">Page URL</label>
@@ -470,6 +474,36 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             </div>
           </div>
           <p id="element-save-status" role="status" class="muted"></p>
+        </div>
+      </div>
+      <div id="manual-flow-editor" hidden>
+        <form id="manual-flow-page-form">
+          <label for="manual-flow-url">Flow page URL</label>
+          <input id="manual-flow-url" type="url" required maxlength="2048" autocomplete="off">
+          <label for="manual-flow-history">Scanned pages for flows</label>
+          <select id="manual-flow-history"><option value="">Choose a scanned page</option></select>
+          <div class="actions"><button type="submit" class="secondary">Load saved flows</button></div>
+        </form>
+        <p id="manual-flow-status" role="status" class="muted"></p>
+        <div id="manual-flow-scope" hidden>
+          <p id="manual-flow-address" class="muted"></p>
+          <label for="manual-flow-selection">Saved flow</label>
+          <select id="manual-flow-selection"></select>
+          <label for="manual-flow-name">Flow name</label>
+          <input id="manual-flow-name" type="text" maxlength="120" autocomplete="off">
+          <p class="muted" id="manual-flow-help">Use synthetic, non-secret text values. Saved flows are authored drafts awaiting execution and validation.</p>
+          <p class="muted" id="manual-flow-element-help"></p>
+          <div class="catalog-table-wrap">
+            <table class="catalog-table" aria-label="Flow steps">
+              <thead><tr><th scope="col">Step</th><th scope="col">Saved element</th><th scope="col">Interaction</th><th scope="col">Value</th><th scope="col">Manage</th></tr></thead>
+              <tbody id="manual-flow-steps"></tbody>
+            </table>
+          </div>
+          <div class="actions">
+            <button type="button" id="manual-flow-add" class="secondary">Add step</button>
+            <button type="button" id="manual-flow-save">Save flow</button>
+            <button type="button" id="manual-flow-delete" class="danger" hidden>Delete flow</button>
+          </div>
         </div>
       </div>
       <div id="authentication-discovery-editor" hidden>
@@ -5221,6 +5255,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     const advancedDiscoveryEnabled = false;
     $("advanced-discovery-tools").hidden = !advancedDiscoveryEnabled;
     $("element-discovery").hidden = authenticationDiscoveryEnabled;
+    $("discovery-sections").hidden = authenticationDiscoveryEnabled;
     $("authentication-discovery-editor").hidden = !authenticationDiscoveryEnabled;
     $("open-flow-discovery").hidden = !authenticationDiscoveryEnabled;
     $("authentication-discovery-link-note").hidden = !authenticationDiscoveryEnabled;
@@ -5470,6 +5505,234 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           saveStatus.textContent = error.message || "Could not save elements.";
         } finally { setBusy(false); found.render(); }
       };
+    })();
+    (() => {
+      if (authenticationDiscoveryEnabled) return;
+      const showElements = $("show-discovery-elements"), showFlows = $("show-manual-flows");
+      const panel = $("manual-flow-editor"), form = $("manual-flow-page-form"), url = $("manual-flow-url");
+      const history = $("manual-flow-history"), status = $("manual-flow-status"), scope = $("manual-flow-scope");
+      const selection = $("manual-flow-selection"), name = $("manual-flow-name"), steps = $("manual-flow-steps");
+      const add = $("manual-flow-add"), save = $("manual-flow-save"), remove = $("manual-flow-delete");
+      const post = (action, body) => requestJSON("/api/manual-discovery-flows/" + action, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      const newStep = () => ({ id: crypto.randomUUID(), elementId: "", action: "" });
+      let loaded, draft, original, busy = false;
+      const dirty = () => !!draft && JSON.stringify(draft) !== original;
+      const discard = () => !dirty() || window.confirm("Discard unsaved changes to this flow?");
+      const currentAddress = () => {
+        try { return new URL(url.value.trim()).href; } catch { return ""; }
+      };
+      const findElement = id => loaded.elements.find(element => element.id === id);
+      const actionFor = step => findElement(step.elementId)?.actions.find(action => action.id === step.action);
+      function updateControls() {
+        form.inert = scope.inert = busy;
+        if (!loaded) return;
+        const matches = currentAddress() === loaded.url;
+        $("manual-flow-address").textContent = matches ? "" : "Draft for " + loaded.url + ". Load saved flows to switch pages.";
+        add.disabled = !matches || draft.steps.length >= 50 || !loaded.elements.some(element => element.actions.length);
+        save.disabled = remove.disabled = !matches;
+        remove.hidden = !draft.id;
+      }
+      function syncHistory() {
+        history.value = currentAddress();
+        if (!history.value) history.value = "";
+      }
+      function adopt(flow) {
+        draft = flow ? structuredClone(flow) : { name: "", steps: [] };
+        original = JSON.stringify(draft);
+        name.value = draft.name;
+        selection.replaceChildren(new Option("Create new flow", ""), ...loaded.flows.map(item => new Option(item.name, item.id)));
+        selection.value = draft.id ?? "";
+        render();
+      }
+      function render() {
+        const hasSupportedElements = loaded.elements.some(element => element.actions.length);
+        $("manual-flow-element-help").textContent = hasSupportedElements
+          ? "The editor offers Click, Enter text, Clear text, Check and Uncheck where supported."
+          : "Save supported controls in Elements to add steps for this page.";
+        steps.replaceChildren(...draft.steps.map((step, index) => {
+          const number = index + 1;
+          const row = make("tr"), element = make("select"), interaction = make("select");
+          const elementCell = make("td"), actionCell = make("td"), valueCell = make("td"), controls = make("td");
+          row.dataset.stepId = step.id;
+          element.id = "manual-flow-element-" + step.id;
+          interaction.id = "manual-flow-action-" + step.id;
+          element.setAttribute("aria-label", `Step ${number} element`);
+          interaction.setAttribute("aria-label", `Step ${number} interaction`);
+          const available = findElement(step.elementId);
+          element.append(new Option(step.elementId && !available ? "Saved element unavailable" : "Choose a saved element", ""));
+          for (const item of loaded.elements) {
+            const option = new Option(item.actions.length ? item.name : item.name + " (unavailable)", item.id);
+            option.disabled = !item.actions.length;
+            element.append(option);
+          }
+          element.value = available?.id ?? "";
+          interaction.replaceChildren(new Option("Choose an interaction", ""),
+            ...(available?.actions ?? []).map(action => new Option(action.label, action.id)));
+          interaction.value = actionFor(step)?.id ?? "";
+          interaction.disabled = !available?.actions.length;
+          element.onchange = () => {
+            step.elementId = element.value;
+            if (!actionFor(step)) {
+              step.action = "";
+              delete step.value;
+            }
+            render();
+            $(interaction.id).disabled ? $(element.id).focus() : $(interaction.id).focus();
+          };
+          interaction.onchange = () => {
+            step.action = interaction.value;
+            if (!actionFor(step)?.needsValue) delete step.value;
+            render();
+            ($("manual-flow-value-" + step.id) ?? $(interaction.id)).focus();
+          };
+          if (actionFor(step)?.needsValue) {
+            const value = make("input");
+            value.id = "manual-flow-value-" + step.id;
+            value.type = "text";
+            value.maxLength = 500;
+            value.autocomplete = "off";
+            value.value = step.value ?? "";
+            value.setAttribute("aria-label", `Step ${number} value`);
+            value.setAttribute("aria-describedby", "manual-flow-help");
+            value.oninput = () => { step.value = value.value; };
+            valueCell.append(value);
+          }
+          function control(label, change, disabled = false) {
+            const button = make("button", label, "secondary");
+            button.type = "button";
+            button.disabled = disabled;
+            button.setAttribute("aria-label", `${label} step ${number}`);
+            button.onclick = () => {
+              const focusId = change();
+              render();
+              ($(focusId) ?? add).focus();
+            };
+            return button;
+          }
+          function move(offset) {
+            [draft.steps[index], draft.steps[index + offset]] = [draft.steps[index + offset], draft.steps[index]];
+            return element.id;
+          }
+          controls.append(
+            control("Insert above", () => {
+              const item = newStep();
+              draft.steps.splice(index, 0, item);
+              return "manual-flow-element-" + item.id;
+            }, draft.steps.length >= 50 || !hasSupportedElements),
+            control("Move up", () => move(-1), index === 0),
+            control("Move down", () => move(1), index === draft.steps.length - 1),
+            control("Remove", () => {
+              draft.steps.splice(index, 1);
+              return "manual-flow-element-" + draft.steps[Math.min(index, draft.steps.length - 1)]?.id;
+            }),
+          );
+          elementCell.append(element);
+          actionCell.append(interaction);
+          row.append(make("th", String(number)), elementCell, actionCell, valueCell, controls);
+          row.firstElementChild.scope = "row";
+          return row;
+        }));
+        updateControls();
+      }
+      async function loadHistory() {
+        try {
+          const { urls } = await requestJSON("/api/discovery-elements/history", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+          });
+          history.replaceChildren(new Option("Choose a scanned page", ""), ...urls.map(address => new Option(address, address)));
+          syncHistory();
+        } catch {
+          $("manual-flow-history").title = "Previously scanned pages could not be read. Enter the page URL directly.";
+        }
+      }
+      async function change(operation) {
+        busy = true;
+        updateControls();
+        try { await operation(); }
+        catch (error) { status.textContent = error.message || "Saved flows could not be updated."; }
+        finally { busy = false; updateControls(); }
+      }
+      showElements.onclick = () => {
+        $("element-discovery").hidden = false;
+        panel.hidden = true;
+        showElements.setAttribute("aria-current", "true");
+        showFlows.removeAttribute("aria-current");
+      };
+      showFlows.onclick = () => {
+        if (!panel.hidden) return;
+        panel.hidden = false;
+        $("element-discovery").hidden = true;
+        showFlows.setAttribute("aria-current", "true");
+        showElements.removeAttribute("aria-current");
+        if (!url.value && !loaded) url.value = $("element-scan-url").value;
+        void loadHistory();
+        if (loaded && !busy) void change(async () => {
+          const fresh = await post("recall", { url: loaded.url });
+          loaded.elements = fresh.elements;
+          render();
+        });
+      };
+      url.oninput = () => { syncHistory(); updateControls(); };
+      history.onchange = () => {
+        if (history.value) url.value = history.value;
+        updateControls();
+      };
+      form.onsubmit = event => {
+        event.preventDefault();
+        if (busy || !discard()) return;
+        void change(async () => {
+          const result = await post("recall", { url: url.value.trim() });
+          const id = loaded?.url === result.url ? draft?.id : undefined;
+          loaded = result;
+          url.value = result.url;
+          syncHistory();
+          adopt(loaded.flows.find(item => item.id === id));
+          scope.hidden = false;
+          status.textContent = loaded.flows.length ? "Saved flows loaded." : "No saved flows for this page.";
+        });
+      };
+      selection.onchange = () => {
+        if (!discard()) { selection.value = draft.id ?? ""; return; }
+        adopt(loaded.flows.find(item => item.id === selection.value));
+        status.textContent = "";
+      };
+      name.oninput = () => { draft.name = name.value; };
+      add.onclick = () => {
+        const item = newStep();
+        draft.steps.push(item);
+        render();
+        $("manual-flow-element-" + item.id).focus();
+      };
+      save.onclick = () => {
+        if (!draft.name.trim() || !draft.steps.length || draft.steps.some(step => {
+          const action = actionFor(step);
+          return !action || action.needsValue && !step.value?.trim();
+        })) {
+          status.textContent = "Give the flow a name and at least one complete step. Enter text requires a value.";
+          return;
+        }
+        void change(async () => {
+          const editing = draft.id;
+          const result = await post("save", { url: loaded.url, expectedRevision: loaded.revision, ...draft });
+          Object.assign(loaded, result);
+          adopt(editing ? loaded.flows.find(flow => flow.id === editing) : loaded.flows.at(-1));
+          status.textContent = "Flow saved as an authored draft.";
+        });
+      };
+      remove.onclick = () => {
+        const saved = loaded.flows.find(flow => flow.id === draft.id);
+        if (!window.confirm(`Delete saved flow “${saved.name}”?${dirty() ? " Unsaved edits will be discarded." : ""}`)) return;
+        void change(async () => {
+          Object.assign(loaded, await post("remove", { url: loaded.url, expectedRevision: loaded.revision, id: saved.id, confirmed: true }));
+          adopt();
+          status.textContent = "Saved flow deleted.";
+        });
+      };
+      window.addEventListener("beforeunload", event => {
+        if (dirty()) { event.preventDefault(); event.returnValue = ""; }
+      });
     })();
     (() => {
       if (!authenticationDiscoveryEnabled) return;

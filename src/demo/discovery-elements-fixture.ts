@@ -6,6 +6,13 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
   return createServer((request, response) => {
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     if (request.url === "/other") return response.end("<!doctype html><button>Other page</button>");
+    if (request.url === "/flow") return response.end(`<!doctype html><h1>Flow authoring fixture</h1>
+      <label>Task <input type="text"></label><button type="button">Add task</button>
+      <label>Mark complete <input type="checkbox"></label>
+      <label>Dummy password <input type="password"></label>
+      <label>Dummy code <input type="text" autocomplete="one-time-code"></label>
+      <label>Dummy username <input type="text" autocomplete="username"></label>
+      <label>Category <select><option>Sample</option></select></label>`);
     const state = variant();
     if (request.url !== "/" || state === "failed") return response.writeHead(404).end("Page unavailable");
     const count = state === "append" ? 24 : state === "remove" ? 22 : 23;

@@ -32,7 +32,7 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 
 **Engineering pivot:** discovery and verified application knowledge are the foundation of test generation, rather than by-products of executing an AI-generated script. The existing runner, reviewer, validation and test infrastructure remain the foundation of the product.
 
-**Current checkpoint (30 November 2026): [element management, increment 2a](docs/design/discovery.md#increment-2a-manual-acceptance).** Element discovery includes page-local bulk selection, persisted scan history, name edits and confirmed removal. [Manual single-page authoring](docs/design/discovery.md#14-increment-3--manual-single-page-flow-authoring) follows this checkpoint. Flow execution and reuse in test creation are later increments.
+**Current checkpoint (30 November 2026).** Increment 2a adds page-local bulk selection, persisted scan history, name edits and confirmed removal. Increment 3 adds local single-page flow authoring with ordered steps that reference saved elements. Both are implemented on the feature branch for independent review and manual acceptance. [Discovery design and acceptance](docs/design/discovery.md#increment-3-manual-acceptance).
 
 **Earlier prototypes (paused):** Authentication and advanced discovery are inactive in the default workspace. Their code, stored data and regression coverage are preserved. Ordinary test generation and execution continue.
 

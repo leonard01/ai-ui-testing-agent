@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increment 2a implemented · Increment 3 approved for implementation
+**Status:** Increments 2a and 3 implemented · Independent review and manual acceptance pending
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -212,7 +212,7 @@ Keep the current 10-item pagers, page scoping, atomic persistence, rediscovery s
 
 1. Start the review server and the 23-control fixture using [the increment 2 setup](#12-increment-2-implementation-and-manual-acceptance). In a fresh acceptance workspace, scan `http://127.0.0.1:3201/`, select `button11` on page two, return to page one, and choose **Add all on current page**. Check that 11 rows are selected across all pages. Choose **Save selected elements** to retain them.
 2. Scan `http://127.0.0.1:3201/other` and leave its controls unsaved. Stop the fixture and restart the review server. Both addresses should be available under **Previously scanned pages**. Choosing one fills **Page URL**. Use **Recall saved elements** to check the empty `/other` scope and the 11 saved records at `/`.
-3. Edit one saved name, recall the page again, and check the new name. Choose **Delete** on another row, cancel the confirmation, and check the list. Then confirm the deletion and check that only the selected row disappears. Start the fixture again and scan before re-adding that element.
+3. Edit the saved name of `button1`, recall the page again, and check the new name. Choose **Delete** on `button2`, cancel the confirmation, and check the list. Then confirm the deletion and check that only `button2` disappears. Start the fixture again and scan before re-adding it.
 4. Scan `/` again and use **Add all on current page** on a page with both saved overlaps and eligible new rows. Confirm that overlapping rows stay unselected and the batch still needs explicit approval.
 
 ## 14. Increment 3 — manual single-page flow authoring
@@ -278,3 +278,17 @@ Use the existing element store as the authoritative source of saved elements. Ke
 For this first slice, support Click, Enter text, Clear text, Check and Uncheck for matching saved element types, where these map to existing deterministic action contracts. Require a literal nonempty synthetic text value for Enter text; use Clear text for emptying fields. No stored credential values. Other actions may remain visible in element discovery but must be clearly unavailable in the initial flow editor until their value contracts are agreed. This deliberately narrow action subset is an engineering default, not a claim the maintainer chose every supported action. Do not add a second runner. Do not execute or validate outcomes in this increment.
 
 Stage 2a acceptance: current-page selection preserves other pages' selections and excludes ineligible rows; prior successful scanned URLs survive restart and selection performs no website scan; saved-name edits preserve IDs/locators; delete removes only the selected saved element after confirmation; invalid/stale writes preserve data. Stage 3 acceptance: see section above; also test missing/incompatible references, unsupported actions, stale writes, no empty flow, no credential entry, and deletion protection in both server operation orders. No AI calls or target navigation during authoring/recall.
+
+### Increment 3 implementation
+
+- **Elements** and **Flows** share a workspace. The flow page chooser can use local scan history or an entered URL. **Load saved flows** reads local records. A draft survives switching between Elements and Flows. The editor confirms replacement of unsaved edits when changing the loaded page or flow and warns before browser reload.
+- Flow JSON under `generated/discovery-manual-flows` is versioned, written atomically and scoped to the exact canonical URL. A flow stores a stable ID, its name and ordered steps with stable step IDs, saved element IDs, actions and a literal value only for Enter text. Element names come from the current saved collection. A shared per-page lock coordinates saving flows with deleting elements in one review process. Stale revisions reject writes. Dependent flow names appear in the element deletion error.
+- Click is available for saved buttons and links. Check and Uncheck are available for checkboxes. Enter text and Clear text require an editable textbox with positive scan evidence. Native password inputs and controls with credential or payment autocomplete tokens are ineligible. Older saved textboxes lack the required type evidence, so their names, IDs and locators are kept and their text actions are unavailable. To use one for text, confirm its target on the page, delete the unreferenced saved record, then scan and explicitly save it again. Use synthetic values because ordinary text controls accept arbitrary literals. The editor saves drafts awaiting execution and validation.
+
+### Increment 3 manual acceptance
+
+1. With Node 22 and Chromium already installed, run `npm run start:demo` to start the review UI at `http://127.0.0.1:3100/` and the regular demo at `http://127.0.0.1:3000/`. In a second terminal run `node dist/demo/discovery-elements-fixture.js` to start the separate acceptance fixture at `http://127.0.0.1:3201/`. Use a fresh local acceptance workspace or unused fixture address.
+2. In **Discovery → Elements**, scan `http://127.0.0.1:3201/flow`. Select and save `textbox1`, `button1` and `checkbox1`. Save the other controls as well to see unavailable options in the flow editor. Scan `http://127.0.0.1:3201/other` and save its button to check separate page scope.
+3. In **Flows**, choose the `/flow` address under **Scanned pages for flows**, then choose **Load saved flows**. Name a flow **Add sample task**. Add a step for `textbox1` with **Enter text** and **Review report**, then a step for `button1` with **Click**. Check that only Enter text shows a value field. Try saving with the value blank and check the validation message. Verify that saved password, one-time-code, username and dropdown controls are unavailable for steps.
+4. Switch to **Elements** and return to **Flows**. Check that the draft is still present. Save it, then insert a checkbox step above an existing step, move steps up or down, edit the synthetic value and remove the extra step. Try changing the **Saved flow** selection with edits pending and cancel the confirmation. Save the edited draft and create a second flow on the same URL. Load `/other`, check that its saved flow list is empty and create a draft using its own button.
+5. Stop the fixture and restart the review server. Load `/flow`, select the first flow and verify its order and value. In **Elements**, rename the referenced textbox, then try to delete it. The saved flow's name should appear in the deletion error. In **Flows**, check the updated element name, then delete the flow with confirmation. Return to **Elements** and confirm that the referenced textbox can now be deleted.

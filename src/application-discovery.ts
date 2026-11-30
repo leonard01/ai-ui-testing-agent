@@ -20,6 +20,7 @@ type ElementObservation = {
   visible: boolean;
   disabled: boolean;
   readOnly: boolean;
+  flowTextEntry?: true;
   locator: { strategy: "css"; selector: string; matches: 1 };
 };
 
@@ -185,6 +186,12 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
           const matches = document.querySelectorAll(selector);
           return matches.length === 1 && matches[0] === node ? { strategy: "css", selector, matches: 1 } : undefined;
         }
+        function allowsFlowTextEntry(node: HTMLElement): boolean {
+          const autocomplete = (node.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
+          if (autocomplete.some(token => /^(username|current-password|new-password|one-time-code|webauthn|cc-.+)$/.test(token))) return false;
+          if (node instanceof HTMLInputElement) return ["text", "email", "search", "tel", "url"].includes(node.type);
+          return node instanceof HTMLTextAreaElement || (node.hasAttribute("contenteditable") && node.isContentEditable);
+        }
         const clip=(s:string|null|undefined)=> (s??"").trim().replace(/\s+/g," ").slice(0,180);
         const label=(el:HTMLElement)=>{
           const referenced=(el.getAttribute("aria-labelledby")??"").split(/\s+/).slice(0,8).map(id=>document.getElementById(id)?.textContent??"").join(" ");
@@ -219,6 +226,7 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
                     else {
                       const style = getComputedStyle(node);
                       elementResults.push({ type, locator,
+                        ...(type === "textbox" && allowsFlowTextEntry(node) ? { flowTextEntry: true } : {}),
                         visible: node.getClientRects().length > 0 && !["hidden", "collapse"].includes(style.visibility),
                         disabled: node.matches(":disabled") || !!node.closest('[aria-disabled="true"],[inert]'),
                         readOnly: node.matches('[aria-readonly="true"],input[readonly],textarea[readonly]'),

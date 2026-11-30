@@ -1,0 +1,144 @@
+import { createHash, randomUUID } from "node:crypto";
+import { lstat, readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { z } from "zod";
+import { canonicalDiscoveryPageURL, DiscoveryElementStoreError, type createDiscoveryElementStore, type SavedDiscoveryElement } from "./discovery-element-store.js";
+import { replaceDiscoveryJSON } from "./discovery-local-json.js";
+
+const maxFlows = 100;
+const maxSteps = 50;
+const maxStoreBytes = 3 * 1024 * 1024;
+const uuid = z.string().uuid();
+const name = z.string().min(1).max(120).refine(value => value === value.trim() && !/[\u0000-\u001f\u007f]/u.test(value));
+const revision = z.number().int().nonnegative().safe();
+const stepIdentity = z.object({ id: uuid, elementId: uuid });
+const step = z.discriminatedUnion("action", [
+  stepIdentity.extend({ action: z.literal("fill"), value: z.string().max(500).refine(value => !!value.trim()) }).strict(),
+  stepIdentity.extend({ action: z.enum(["click", "clear", "check", "uncheck"]) }).strict(),
+]);
+const steps = z.array(step).min(1).max(maxSteps).refine(items => new Set(items.map(item => item.id)).size === items.length);
+const flow = z.object({ id: uuid, name, steps }).strict();
+const collection = z.object({
+  schemaVersion: z.literal(1), url: z.string(), revision: revision.min(1), flows: z.array(flow).max(maxFlows),
+}).strict().refine(({ flows }) => new Set(flows.map(item => item.id)).size === flows.length &&
+  new Set(flows.map(item => item.name.toLowerCase())).size === flows.length);
+const recallInput = z.object({ url: z.string() }).strict();
+const writeInput = recallInput.extend({ expectedRevision: revision });
+const saveInput = writeInput.extend({ id: uuid.optional(), name: z.string().trim().pipe(name), steps });
+const removeInput = writeInput.extend({ id: uuid, confirmed: z.literal(true) });
+type Collection = z.infer<typeof collection>;
+type Flow = z.infer<typeof flow>;
+type Action = z.infer<typeof step>["action"];
+type ActionOption = { id: Action; label: string; needsValue: boolean };
+const click: ActionOption[] = [{ id: "click", label: "Click", needsValue: false }];
+const textEntry: ActionOption[] = [
+  { id: "fill", label: "Enter text", needsValue: true }, { id: "clear", label: "Clear text", needsValue: false },
+];
+const checkbox: ActionOption[] = [
+  { id: "check", label: "Check", needsValue: false }, { id: "uncheck", label: "Uncheck", needsValue: false },
+];
+
+function actionsFor(element: SavedDiscoveryElement): ActionOption[] {
+  if (element.disabled) return [];
+  if (element.type === "button" || element.type === "link") return click;
+  if (element.type === "checkbox") return checkbox;
+  if (element.type === "textbox" && element.flowTextEntry && !element.readOnly) return textEntry;
+  return [];
+}
+
+function pageURL(address: string): string {
+  const url = canonicalDiscoveryPageURL(address);
+  if (!url) throw new DiscoveryElementStoreError(400, "Use an HTTP or HTTPS flow page URL without sign-in information, a query, or a fragment.");
+  return url;
+}
+
+export function createManualDiscoveryFlowStore(root: string, elements: ReturnType<typeof createDiscoveryElementStore>) {
+  const directory = join(resolve(root), "discovery-manual-flows");
+  const fileFor = (url: string) => join(directory, createHash("sha256").update(url).digest("hex") + ".json");
+
+  async function read(url: string): Promise<Collection> {
+    const file = fileFor(url);
+    try {
+      const info = await lstat(file);
+      if (!info.isFile() || info.size > maxStoreBytes) throw Error();
+      const saved = collection.parse(JSON.parse(await readFile(file, "utf8")));
+      if (saved.url !== url) throw Error();
+      return saved;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { schemaVersion: 1, url, revision: 0, flows: [] };
+      throw new DiscoveryElementStoreError(500, "Saved flows could not be read. The stored file was left in place.");
+    }
+  }
+
+  async function update(url: string, expectedRevision: number, change: (flows: Flow[]) => Promise<Flow[]>) {
+    return elements.withPageWrite(url, async () => {
+      const current = await read(url);
+      if (current.revision !== expectedRevision)
+        throw new DiscoveryElementStoreError(409, "Saved flows changed. Load saved flows before trying again.");
+      const flows = await change(current.flows);
+      if (flows.length > maxFlows) throw new DiscoveryElementStoreError(409, "This page has reached the saved flow limit.");
+      try {
+        const next = collection.parse({ ...current, revision: current.revision + 1, flows });
+        const json = JSON.stringify(next, null, 2) + "\n";
+        if (Buffer.byteLength(json) > maxStoreBytes) throw new DiscoveryElementStoreError(409, "This page has reached the saved flow storage limit.");
+        await replaceDiscoveryJSON(fileFor(url), json);
+        return next;
+      } catch (error) {
+        if (error instanceof DiscoveryElementStoreError) throw error;
+        throw new DiscoveryElementStoreError(500, "Could not save changes to the flows. Load saved flows before trying again.");
+      }
+    });
+  }
+
+  return {
+    async recall(input: unknown) {
+      const { url: address } = recallInput.safeParse(input).data ?? { url: "" };
+      const url = pageURL(address);
+      return elements.withPageWrite(url, async () => {
+        const [saved, available] = await Promise.all([read(url), elements.recall({ url })]);
+        return { ...saved, elements: available.elements.map(element => ({
+          id: element.id, name: element.name, type: element.type, actions: actionsFor(element),
+        })) };
+      });
+    },
+
+    async save(input: unknown) {
+      const parsed = saveInput.safeParse(input);
+      if (!parsed.success)
+        throw new DiscoveryElementStoreError(400, "Give the flow a name and 1 to 50 complete steps. Enter text requires a nonblank value of up to 500 characters.");
+      const { url: address, expectedRevision, id, name, steps } = parsed.data;
+      const url = pageURL(address);
+      return update(url, expectedRevision, async flows => {
+        if (id && !flows.some(item => item.id === id)) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
+        if (flows.some(item => item.id !== id && item.name.toLowerCase() === name.toLowerCase()))
+          throw new DiscoveryElementStoreError(409, "A flow already has that name on this page.");
+        const available = await elements.recall({ url });
+        const byId = new Map(available.elements.map(element => [element.id, element]));
+        for (const item of steps) {
+          const element = byId.get(item.elementId);
+          if (!element) throw new DiscoveryElementStoreError(409, "A step refers to an element that is no longer saved for this page.");
+          if (!actionsFor(element).some(action => action.id === item.action))
+            throw new DiscoveryElementStoreError(400, "A step uses an interaction that is unavailable for its saved element.");
+        }
+        const next = { id: id ?? randomUUID(), name, steps };
+        return id ? flows.map(item => item.id === id ? next : item) : [...flows, next];
+      });
+    },
+
+    async remove(input: unknown) {
+      const parsed = removeInput.safeParse(input);
+      if (!parsed.success) throw new DiscoveryElementStoreError(400, "Confirm deletion of a saved flow.");
+      const { url: address, id, expectedRevision } = parsed.data;
+      const url = pageURL(address);
+      return update(url, expectedRevision, async flows => {
+        if (!flows.some(item => item.id === id)) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
+        return flows.filter(item => item.id !== id);
+      });
+    },
+
+    async dependents(url: string, elementId: string) {
+      const saved = await read(url);
+      return saved.flows.filter(item => item.steps.some(item => item.elementId === elementId)).map(item => item.name);
+    },
+  };
+}

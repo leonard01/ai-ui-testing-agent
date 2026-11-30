@@ -16,18 +16,21 @@ const name = z.string().min(1).max(120).refine(value => value === value.trim() &
 const types = Object.keys(discoveryElementActions) as [keyof typeof discoveryElementActions, ...(keyof typeof discoveryElementActions)[]];
 const savedElement = z.object({
   id: uuid, name, type: z.enum(types), visible: z.boolean(), disabled: z.boolean(), readOnly: z.boolean(),
+  flowTextEntry: z.literal(true).optional(),
   locator: z.object({ strategy: z.literal("css"), matches: z.literal(1), selector: z.string().max(1024)
     .regex(/^html(?: > (?:[a-z][a-z0-9-]*:nth-of-type|:nth-child)\([1-9][0-9]*\))+$/) }).strict(),
   actions: z.array(z.string()).min(1).max(2), observedAt: z.string().datetime(),
 }).strict().refine(element => {
   const actions = discoveryElementActions[element.type];
-  return actions.length === element.actions.length && actions.every((action, index) => action === element.actions[index]);
+  return (!element.flowTextEntry || element.type === "textbox") &&
+    actions.length === element.actions.length && actions.every((action, index) => action === element.actions[index]);
 });
 const collection = z.object({ schemaVersion: z.literal(1), url: z.string(), revision: revision.min(1),
   elements: z.array(savedElement).max(maxStoredElements) }).strict().refine(saved =>
   new Set(saved.elements.map(element => element.id)).size === saved.elements.length &&
   new Set(saved.elements.map(element => element.locator.selector)).size === saved.elements.length);
 type Collection = z.infer<typeof collection>;
+export type SavedDiscoveryElement = Collection["elements"][number];
 type ScanReport = Awaited<ReturnType<typeof scanPageElements>>;
 const recallInput = z.object({ url: z.string() }).strict();
 const saveInput = recallInput.extend({ scanId: uuid, expectedRevision: revision, confirmNew: z.boolean().optional(),
@@ -98,6 +101,7 @@ export function createDiscoveryElementStore(root: string) {
   }
 
   return {
+    withPageWrite,
     registerScan(input: string, report: ScanReport) {
       const url = canonicalDiscoveryPageURL(input);
       if (report.status !== "observed" && report.status !== "partial") return {};
@@ -162,7 +166,7 @@ export function createDiscoveryElementStore(root: string) {
       });
     },
 
-    async remove(input: unknown) {
+    async remove(input: unknown, findDependents?: (url: string, elementId: string) => Promise<string[]>) {
       const parsed = deleteInput.safeParse(input);
       if (!parsed.success) throw new DiscoveryElementStoreError(400, "Confirm deletion of a saved element.");
       const { id, expectedRevision } = parsed.data;
@@ -170,6 +174,9 @@ export function createDiscoveryElementStore(root: string) {
       if (!url) throw new DiscoveryElementStoreError(400, urlError);
       const next = await update(url, expectedRevision, async elements => {
         if (!elements.some(element => element.id === id)) throw new DiscoveryElementStoreError(409, "This element is no longer saved for the page.");
+        const dependents = await findDependents?.(url, id);
+        if (dependents?.length)
+          throw new DiscoveryElementStoreError(409, "This element is used by saved flows: " + dependents.join(", ") + ".");
         return elements.filter(element => element.id !== id);
       });
       for (const [scanId, scan] of scans) if (scan.url === url) scans.delete(scanId);

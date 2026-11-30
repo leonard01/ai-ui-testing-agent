@@ -25,6 +25,7 @@ import { ensureAllowedNavigation } from "./inspect.js";
 import {filterInitialMemoryHints} from "./initial-memory-validation.js";
 import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages, discoveryLimits, scanPageElements } from "./application-discovery.js";
 import { canonicalDiscoveryPageURL, createDiscoveryElementStore, DiscoveryElementStoreError } from "./discovery-element-store.js";
+import { createManualDiscoveryFlowStore } from "./manual-discovery-flow-store.js";
 import { createDiscoveryScanHistory } from "./discovery-scan-history.js";
 import { createGuidedDiscovery } from "./guided-discovery.js";
 import { readDiscoveryFlowWorkspace, saveDiscoveryFlowWorkspace, DiscoveryFlowStorageError } from "./discovery-flow-storage.js";
@@ -222,6 +223,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     .replace("const advancedDiscoveryEnabled = false;", "const advancedDiscoveryEnabled = " + advancedDiscovery + ";");
   const savedDir = resolve(outputDir);
   const discoveryElements = createDiscoveryElementStore(savedDir);
+  const manualFlows = createManualDiscoveryFlowStore(savedDir, discoveryElements);
   const discoveryScanHistory = createDiscoveryScanHistory(savedDir);
   const discoveryCredentials = createDiscoveryCredentials(savedDir, discoveryVaultKey);
   const discoveryAuth = createDiscoveryAuth(savedDir, discoveryVaultKey);
@@ -913,7 +915,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       const credentialAction = /^\/api\/discovery-credentials\/(status|save|remove)$/.exec(path)?.[1] as "status" | "save" | "remove" | undefined;
       const authAction = /^\/api\/discovery-auth\/(prepare|run|retain|list|quarantine|suggest)$/.exec(path)?.[1] as keyof typeof authOperations | undefined;
       const elementAction = /^\/api\/discovery-elements\/(scan|history|recall|save|rename|remove)$/.exec(path)?.[1];
-      if (req.method !== "POST" || (!credentialAction && !authAction && !elementAction && !advancedDiscoveryRoutes.has(path) && !["/api/discovery-flows/read", "/api/discovery-flows/save", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
+      const manualFlowAction = /^\/api\/manual-discovery-flows\/(recall|save|remove)$/.exec(path)?.[1] as "recall" | "save" | "remove" | undefined;
+      if (req.method !== "POST" || (!credentialAction && !authAction && !elementAction && !manualFlowAction && !advancedDiscoveryRoutes.has(path) && !["/api/discovery-flows/read", "/api/discovery-flows/save", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
         json(res, 404, { error: "Not found" });
         return;
       }
@@ -970,10 +973,20 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       }
       if (elementAction === "recall" || elementAction === "save" || elementAction === "rename" || elementAction === "remove") {
         try {
-          json(res, 200, await discoveryElements[elementAction](body));
+          const result = elementAction === "remove" ? await discoveryElements.remove(body, manualFlows.dependents)
+            : await discoveryElements[elementAction](body);
+          json(res, 200, result);
         } catch (error) {
           if (error instanceof DiscoveryElementStoreError) json(res, error.status, { error: error.message });
           else json(res, 500, { error: "Saved elements are unavailable." });
+        }
+        return;
+      }
+      if (manualFlowAction) {
+        try { json(res, 200, await manualFlows[manualFlowAction](body)); }
+        catch (error) {
+          if (error instanceof DiscoveryElementStoreError) json(res, error.status, { error: error.message });
+          else json(res, 500, { error: "Saved flows are unavailable." });
         }
         return;
       }
