@@ -24,6 +24,12 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 **Regression correction.** All 417 local unit tests and five ordinary browser regressions passed, including prewritten generation, mocked Groq, approval, naming and execution. The [first full CI run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46442090835) stopped at the independent smoke gate. Its existing `getByLabel("Application URL")` locator also matched the hidden saved-flow chooser because that chooser's label contained the same phrase. The chooser now uses **Saved flow to reuse**. The new browser test checks that the Application URL label remains unique in both modes. The original smoke tests remain unchanged.
 
+**Local retest.** After the label fix, the combined smoke and saved-flow Chromium run passed 16 of 17 cases. The existing website-suite smoke case timed out waiting for its second fixture draft while ordinary generation was still in progress. That case passed unchanged when run alone.
+
+**GitHub validation.** Implementation commit `5e41367` and label correction `c38008b` are published on the feature branch. The corrected [full deterministic gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46442747355) passed typecheck, build, 417 unit tests, 12 independent smoke tests, 378 browser and structured-runner tests, and capability checks. The live Groq job was skipped.
+
+**Next step.** Independent review and maintainer acceptance of increment 5. Use the checklist to verify the fixed copy after changing the source flow, and use the missing-button fixture to verify failure and not-executed counts.
+
 ## Historical Codex handover — increment 4: verify with test run
 
 **Approved scope:** maintainer requests execution next, with **Verify with test run** beside **Save flow** in Discovery → Flows, and lightweight inline results. Read [section 15 of the Discovery design](docs/design/discovery.md#15-increment-4--verify-a-saved-flow-with-a-test-run). Increments 2a and 3 are implemented; maintainer authorises progression, not a claim that each manual case was independently verified.
