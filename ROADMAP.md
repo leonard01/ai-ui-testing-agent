@@ -32,7 +32,7 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 
 **Engineering pivot:** discovery and verified application knowledge are the foundation of test generation, rather than by-products of executing an AI-generated script. The existing runner, reviewer, validation and test infrastructure remain the foundation of the product.
 
-**Current checkpoint (30 November 2026): [interactive element scanning, increment 1](docs/design/discovery.md).** The initial scan is implemented for maintainer review. It classifies one rendered page's standard controls, assigns editable sequential names and retains scan-local locator candidates. Approval, persistence and flow work await separate scope approval.
+**Current checkpoint (30 November 2026): [interactive element scanning, increment 1](docs/design/discovery.md).** The initial scan is implemented for maintainer review. It classifies one rendered page's standard controls, assigns editable sequential names and retains scan-local locator candidates. Next increment: paginate by 10, explicitly save approved elements locally by URL, recall without scanning, and rediscover to add. Flow work follows acceptance of persistence.
 
 **Earlier prototypes (paused):** Authentication and advanced discovery are inactive in the default workspace. Their code, stored data and regression coverage are preserved. Ordinary test generation and execution continue.
 

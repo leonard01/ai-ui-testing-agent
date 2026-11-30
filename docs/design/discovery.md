@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increment 1 implemented · maintainer review pending
+**Status:** Increment 1 accepted by maintainer (scanning works) · Increment 2 scoped
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -75,6 +75,23 @@ flowchart LR
 
 Next checkpoint: approve and save selected elements. Keep renaming and approval simple. No action execution during scanning.
 
+### Increment 2 — persistence and recall
+
+```mermaid
+flowchart LR
+  A["Page URL"] --> B["Recall saved elements"]
+  A --> C["Discover / rediscover"]
+  C --> D["Select and rename"]
+  D --> E["Save selected"]
+  E --> B
+```
+
+- Recall all saved elements for the exact canonical page URL, without visiting the target page or making an AI call.
+- Show 10 elements per page in both found and saved lists; previous/next, range and total. Preserve edits and selections across pages. Apply operations to the selected set, not just the visible page.
+- Keep newly scanned candidates separate from saved elements. Explicit save is approval; rediscovery must be required to add new elements. A scan alone changes no saved records.
+- On rediscovery, preserve existing IDs and names. Flag possible duplicates or ambiguous matches for review; a structural CSS match alone is not proof of identity. Do not silently overwrite, delete, remap or duplicate approved elements. Missing controls stay saved until a later explicit management decision. Keep reconciliation minimal and conservative.
+- Use local versioned JSON, scoped to canonical page URL (different paths remain separate), with atomic writes and safe validation. Initial persistence supports ordinary HTTP(S) page URLs without userinfo, query or fragment; clearly report unsupported URLs instead of stripping them or conflating pages. Persist user-approved name, stable ID, type, locator candidate, potential actions and observed state/time; do not retain raw DOM, form values or secrets. Recall is historical knowledge, not proof of current actionability.
+
 ## 4. Responsibilities
 
 *To be agreed.*
@@ -113,7 +130,7 @@ The selection UI, interaction choices, validation mechanism and exact implementa
 | Increment | Deliverable | Acceptance |
 | --- | --- | --- |
 | 1 | Single-page interactive-element scan and list | On a controlled page, identify supported interactive controls, exclude passive content, display sequential editable names, types and potential actions; no AI calls or intentional interactions. Report unsupported or incomplete coverage. |
-| 2 | Approve and save discovered elements | Proposed next checkpoint; agree identity and persistence before implementation. |
+| 2 | Pagination, local element persistence and recall | 10 per page; save explicitly selected elements; recall by URL after restart without a scan; rediscover to add; preserve prior IDs/names; no silent overwrite or duplicates. |
 | 3 | Basic single-page flows | Deferred until the element foundation works. |
 
 Authentication, semantic matching, flow composition and advanced discovery are outside increment 1.
@@ -128,7 +145,8 @@ Authentication, semantic matching, flow composition and advanced discovery are o
 | DISC-Q01 | How should users select elements and interactions? | Compare visual selection, search and natural language; agree the minimal first slice. | Open |
 | DISC-D04 | Start with a single-page DOM scan of interactive controls only. | Isolate basic element discovery before flows; passive assertion targets and interaction effects can wait. | Agreed scope |
 | DISC-D05 | Use deterministic scanning and type-based sequential element names, with manual renaming. Defer suggested semantic names. | Isolate basic identification from AI interpretation and naming complexity. | Agreed direction |
-| DISC-Q02 | Exact element approval and persistence contract. | Keep the next checkpoint small and avoid premature schema design. | Open |
+| DISC-D06 | Paginate found elements by 10; persist and recall saved elements per URL; rediscover to add elements. | Separate stored knowledge from live discovery and make long inventories manageable. | Agreed direction |
+| DISC-P01 | Local JSON, 10 per page in saved view too, explicit selected save, conservative duplicate review and simple URL scope. | Minimal implementation choices for increment 2; no automatic reconciliation or database. | Proposed implementation defaults |
 
 ## 10. Increment 1 implementation and manual acceptance
 
@@ -141,4 +159,19 @@ The scan covers one rendered document, up to 2,000 DOM nodes and 200 controls. R
 3. Rename `textbox1` to `Task entry` and press Tab. Its type, observed state and potential interactions should stay the same. Scan again to get fresh sequential names. Refreshing the review UI also clears the scan.
 4. Scan `http://127.0.0.1:3000/missing` to check the error state and confirm the previous results clear. Open **Test Instructions** and check that ordinary test creation is still available. The authentication, flow and guided-discovery controls are paused in the default workspace.
 
-Review this checkpoint before approving scope for increment 2.
+Maintainer reports increment 1 works. These instructions describe the original transient scan checkpoint. Increment 2 supersedes transient-only behaviour when explicitly saving elements.
+
+## 11. Increment 2 acceptance
+
+| Test | Expected |
+| --- | --- |
+| Scan a page with 23 controls | Pages contain 10, 10 and 3; range and total correct. |
+| Rename/select on page 1, visit page 2 and return | Edits and selections preserved. |
+| Save selected controls from several pages | Exactly the approved set is saved; no scan-only persistence. |
+| Reload UI and restart review server; recall URL | Names, IDs, types, locators and actions preserved; no target page request or AI call. |
+| Recall another URL on the same origin | Only that page's elements (or a clear empty state). |
+| Rediscover unchanged page | Existing elements not silently duplicated; saved names and IDs preserved. |
+| Rediscover changed page with a new control | New candidate can be approved and added; existing records unaffected; uncertain matches require review. |
+| Invalid/failed scan, failed save or invalid stored file | Existing knowledge is not lost or overwritten; useful error. |
+
+Stop for review after increment 2. No flows, authentication, AI, automated interaction or advanced discovery.
