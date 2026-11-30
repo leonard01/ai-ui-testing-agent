@@ -26,6 +26,7 @@ const recallInput = z.object({ url: z.string() }).strict();
 const writeInput = recallInput.extend({ expectedRevision: revision });
 const saveInput = writeInput.extend({ id: uuid.optional(), name: z.string().trim().pipe(name), steps });
 const removeInput = writeInput.extend({ id: uuid, confirmed: z.literal(true) });
+const verifyInput = writeInput.extend({ id: uuid, expectedElementRevision: revision });
 type Collection = z.infer<typeof collection>;
 type Flow = z.infer<typeof flow>;
 type Action = z.infer<typeof step>["action"];
@@ -44,6 +45,17 @@ function actionsFor(element: SavedDiscoveryElement): ActionOption[] {
   if (element.type === "checkbox") return checkbox;
   if (element.type === "textbox" && element.flowTextEntry && !element.readOnly) return textEntry;
   return [];
+}
+
+function resolveSteps(items: z.infer<typeof steps>, elements: SavedDiscoveryElement[]) {
+  const byId = new Map(elements.map(element => [element.id, element]));
+  return items.map(item => {
+    const element = byId.get(item.elementId);
+    if (!element) throw new DiscoveryElementStoreError(409, "A step refers to an element that is no longer saved for this page.");
+    const action = actionsFor(element).find(action => action.id === item.action);
+    if (!action) throw new DiscoveryElementStoreError(400, "A step uses an interaction that is unavailable for its saved element.");
+    return { step: item, element, actionLabel: action.label };
+  });
 }
 
 function pageURL(address: string): string {
@@ -96,7 +108,7 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
       const url = pageURL(address);
       return elements.withPageWrite(url, async () => {
         const [saved, available] = await Promise.all([read(url), elements.recall({ url })]);
-        return { ...saved, elements: available.elements.map(element => ({
+        return { ...saved, elementRevision: available.revision, elements: available.elements.map(element => ({
           id: element.id, name: element.name, type: element.type, actions: actionsFor(element),
         })) };
       });
@@ -113,15 +125,25 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
         if (flows.some(item => item.id !== id && item.name.toLowerCase() === name.toLowerCase()))
           throw new DiscoveryElementStoreError(409, "A flow already has that name on this page.");
         const available = await elements.recall({ url });
-        const byId = new Map(available.elements.map(element => [element.id, element]));
-        for (const item of steps) {
-          const element = byId.get(item.elementId);
-          if (!element) throw new DiscoveryElementStoreError(409, "A step refers to an element that is no longer saved for this page.");
-          if (!actionsFor(element).some(action => action.id === item.action))
-            throw new DiscoveryElementStoreError(400, "A step uses an interaction that is unavailable for its saved element.");
-        }
+        resolveSteps(steps, available.elements);
         const next = { id: id ?? randomUUID(), name, steps };
         return id ? flows.map(item => item.id === id ? next : item) : [...flows, next];
+      });
+    },
+
+    async prepareVerification(input: unknown) {
+      const parsed = verifyInput.safeParse(input);
+      if (!parsed.success) throw new DiscoveryElementStoreError(400, "Select a saved flow and load its saved elements before verifying.");
+      const { url: address, id, expectedRevision, expectedElementRevision } = parsed.data;
+      const url = pageURL(address);
+      return elements.withPageWrite(url, async () => {
+        const [saved, available] = await Promise.all([read(url), elements.recall({ url })]);
+        if (saved.revision !== expectedRevision || available.revision !== expectedElementRevision)
+          throw new DiscoveryElementStoreError(409, "Saved flows or elements changed. Load saved flows before verifying again.");
+        const flow = saved.flows.find(item => item.id === id);
+        if (!flow) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
+        return { url, flowId: id, title: flow.name, flowRevision: saved.revision, elementRevision: available.revision,
+          steps: resolveSteps(flow.steps, available.elements) };
       });
     },
 

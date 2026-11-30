@@ -491,7 +491,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <select id="manual-flow-selection"></select>
           <label for="manual-flow-name">Flow name</label>
           <input id="manual-flow-name" type="text" maxlength="120" autocomplete="off">
-          <p class="muted" id="manual-flow-help">Use synthetic, non-secret text values. Saved flows are authored drafts awaiting execution and validation.</p>
+          <p class="muted" id="manual-flow-help">Use synthetic, non-secret text values. Test runs check whether the saved interactions complete.</p>
           <p class="muted" id="manual-flow-element-help"></p>
           <div class="catalog-table-wrap">
             <table class="catalog-table" aria-label="Flow steps">
@@ -502,9 +502,17 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <div class="actions">
             <button type="button" id="manual-flow-add" class="secondary">Add step</button>
             <button type="button" id="manual-flow-save">Save flow</button>
+            <button type="button" id="manual-flow-verify" class="secondary" aria-describedby="manual-flow-verify-help" disabled>Verify with test run</button>
             <button type="button" id="manual-flow-delete" class="danger" hidden>Delete flow</button>
           </div>
+          <p id="manual-flow-verify-help" class="muted"></p>
         </div>
+        <section id="manual-flow-run" aria-labelledby="manual-flow-verdict" hidden>
+          <h3 id="manual-flow-verdict" role="status"></h3>
+          <p id="manual-flow-run-counts"></p>
+          <p id="manual-flow-setup-error"></p>
+          <ol id="manual-flow-run-steps"></ol>
+        </section>
       </div>
       <div id="authentication-discovery-editor" hidden>
       <p class="sub">Start with reusable authentication flows and named accounts. Drafts are not verified application knowledge.</p>
@@ -5513,11 +5521,14 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const history = $("manual-flow-history"), status = $("manual-flow-status"), scope = $("manual-flow-scope");
       const selection = $("manual-flow-selection"), name = $("manual-flow-name"), steps = $("manual-flow-steps");
       const add = $("manual-flow-add"), save = $("manual-flow-save"), remove = $("manual-flow-delete");
+      const verify = $("manual-flow-verify"), verifyHelp = $("manual-flow-verify-help");
+      const runPanel = $("manual-flow-run"), verdict = $("manual-flow-verdict"), counts = $("manual-flow-run-counts");
+      const setupError = $("manual-flow-setup-error"), runSteps = $("manual-flow-run-steps");
       const post = (action, body) => requestJSON("/api/manual-discovery-flows/" + action, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       const newStep = () => ({ id: crypto.randomUUID(), elementId: "", action: "" });
-      let loaded, draft, original, busy = false;
+      let loaded, draft, original, busy = false, verifying = false, verificationEpoch = 0;
       const dirty = () => !!draft && JSON.stringify(draft) !== original;
       const discard = () => !dirty() || window.confirm("Discard unsaved changes to this flow?");
       const currentAddress = () => {
@@ -5526,19 +5537,30 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const findElement = id => loaded.elements.find(element => element.id === id);
       const actionFor = step => findElement(step.elementId)?.actions.find(action => action.id === step.action);
       function updateControls() {
-        form.inert = scope.inert = busy;
+        form.inert = scope.inert = busy || verifying;
         if (!loaded) return;
         const matches = currentAddress() === loaded.url;
         $("manual-flow-address").textContent = matches ? "" : "Draft for " + loaded.url + ". Load saved flows to switch pages.";
         add.disabled = !matches || draft.steps.length >= 50 || !loaded.elements.some(element => element.actions.length);
         save.disabled = remove.disabled = !matches;
         remove.hidden = !draft.id;
+        const reason = verifying ? "A test run is in progress." : !matches ? "Load the page’s saved flows before verifying." : !draft.id
+          ? "Save this flow before verifying." : dirty() ? "Save your changes before verifying." : "";
+        verifyHelp.textContent = reason;
+        verify.disabled = !!reason || busy || verifying;
+      }
+      function clearVerification() {
+        verificationEpoch++;
+        runPanel.hidden = true;
+        verdict.textContent = counts.textContent = setupError.textContent = "";
+        runSteps.replaceChildren();
       }
       function syncHistory() {
         history.value = currentAddress();
         if (!history.value) history.value = "";
       }
       function adopt(flow) {
+        clearVerification();
         draft = flow ? structuredClone(flow) : { name: "", steps: [] };
         original = JSON.stringify(draft);
         name.value = draft.name;
@@ -5573,6 +5595,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           interaction.value = actionFor(step)?.id ?? "";
           interaction.disabled = !available?.actions.length;
           element.onchange = () => {
+            clearVerification();
             step.elementId = element.value;
             if (!actionFor(step)) {
               step.action = "";
@@ -5582,6 +5605,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             $(interaction.id).disabled ? $(element.id).focus() : $(interaction.id).focus();
           };
           interaction.onchange = () => {
+            clearVerification();
             step.action = interaction.value;
             if (!actionFor(step)?.needsValue) delete step.value;
             render();
@@ -5596,7 +5620,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             value.value = step.value ?? "";
             value.setAttribute("aria-label", `Step ${number} value`);
             value.setAttribute("aria-describedby", "manual-flow-help");
-            value.oninput = () => { step.value = value.value; };
+            value.oninput = () => { step.value = value.value; clearVerification(); updateControls(); };
             valueCell.append(value);
           }
           function control(label, change, disabled = false) {
@@ -5605,6 +5629,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             button.disabled = disabled;
             button.setAttribute("aria-label", `${label} step ${number}`);
             button.onclick = () => {
+              clearVerification();
               const focusId = change();
               render();
               ($(focusId) ?? add).focus();
@@ -5655,6 +5680,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         finally { busy = false; updateControls(); }
       }
       showElements.onclick = () => {
+        clearVerification();
         $("element-discovery").hidden = false;
         panel.hidden = true;
         showElements.setAttribute("aria-current", "true");
@@ -5668,20 +5694,22 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         showElements.removeAttribute("aria-current");
         if (!url.value && !loaded) url.value = $("element-scan-url").value;
         void loadHistory();
-        if (loaded && !busy) void change(async () => {
+        if (loaded && !busy && !verifying) void change(async () => {
           const fresh = await post("recall", { url: loaded.url });
           loaded.elements = fresh.elements;
+          loaded.elementRevision = fresh.elementRevision;
           render();
         });
       };
-      url.oninput = () => { syncHistory(); updateControls(); };
+      url.oninput = () => { clearVerification(); syncHistory(); updateControls(); };
       history.onchange = () => {
         if (history.value) url.value = history.value;
+        clearVerification();
         updateControls();
       };
       form.onsubmit = event => {
         event.preventDefault();
-        if (busy || !discard()) return;
+        if (busy || verifying || !discard()) return;
         void change(async () => {
           const result = await post("recall", { url: url.value.trim() });
           const id = loaded?.url === result.url ? draft?.id : undefined;
@@ -5698,8 +5726,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         adopt(loaded.flows.find(item => item.id === selection.value));
         status.textContent = "";
       };
-      name.oninput = () => { draft.name = name.value; };
+      name.oninput = () => { draft.name = name.value; clearVerification(); updateControls(); };
       add.onclick = () => {
+        clearVerification();
         const item = newStep();
         draft.steps.push(item);
         render();
@@ -5729,6 +5758,40 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           adopt();
           status.textContent = "Saved flow deleted.";
         });
+      };
+      verify.onclick = async () => {
+        if (verify.disabled) return;
+        clearVerification();
+        const epoch = verificationEpoch;
+        const payload = { url: loaded.url, id: draft.id, expectedRevision: loaded.revision, expectedElementRevision: loaded.elementRevision };
+        verifying = true;
+        updateControls();
+        runPanel.hidden = false;
+        verdict.textContent = "Latest test run · Running";
+        try {
+          const result = await post("verify", payload);
+          if (epoch !== verificationEpoch) return;
+          if (result.flowId !== payload.id || result.url !== payload.url ||
+              result.flowRevision !== payload.expectedRevision || result.elementRevision !== payload.expectedElementRevision) {
+            throw new Error("The result does not match the requested saved flow. Load saved flows and run it again.");
+          }
+          verdict.textContent = "Latest test run · " + (result.status === "passed" ? "Passed" : "Failed");
+          counts.textContent = `${result.passed} passed · ${result.failed} failed · ${result.notExecuted} not executed · ${(result.durationMs / 1000).toFixed(2)} s`;
+          setupError.textContent = result.setupError ? "Page setup: " + result.setupError : "";
+          const labels = { passed: "Passed", failed: "Failed", "not-executed": "Not executed" };
+          runSteps.replaceChildren(...result.steps.map(step => {
+            const row = make("li", `${step.action} — ${step.element} · ${labels[step.status]}${step.reason ? ": " + step.reason : ""}`);
+            row.dataset.stepId = step.id;
+            return row;
+          }));
+        } catch (error) {
+          if (epoch !== verificationEpoch) return;
+          verdict.textContent = "Test run could not start";
+          setupError.textContent = error.message || "Flow verification is unavailable.";
+        } finally {
+          verifying = false;
+          updateControls();
+        }
       };
       window.addEventListener("beforeunload", event => {
         if (dirty()) { event.preventDefault(); event.returnValue = ""; }

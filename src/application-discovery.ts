@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { ensureAllowedNavigation } from "./inspect.js";
 import { browserRequestDecision } from "./browser-request-policy.js";
+import { flowTextInputTypes, sensitiveFlowAutocomplete } from "./discovery-flow-control-policy.js";
 
 export const discoveryLimits = { nodes: 2000, controls: 200, navigationMs: 10000, pages: 5, urlChars: 2048 } as const;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -142,7 +143,7 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
 
 /** Shared bounded structural inventory; no DOM interaction or model call. */
 async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:string,reviewCandidates?:DiscoveryNameCandidate[], elements?: ElementObservation[]):Promise<void>{
-      const snapshot=await page.evaluate(({nodes,controls,elementScan})=>{
+      const snapshot=await page.evaluate(({nodes,controls,elementScan,flowTextInputTypes,sensitiveFlowAutocomplete})=>{
         const knownRoles=new Set(["button","link","checkbox","radio","combobox","listbox","option","textbox","searchbox","slider","spinbutton","switch","tab","tabpanel","menu","menuitem","tree","treeitem","grid","gridcell","row","list","listitem","article","group","dialog","alertdialog","status","alert","tooltip","heading","progressbar","navigation","region","img","table"]);
         const selector="button,input:not([type=hidden]),select,textarea,a[href],area[href],summary,details,[role],[contenteditable]:not([contenteditable=false]),[tabindex],h1,h2,h3,h4,h5,h6,output,progress,meter";
         const types=new Set(["button","checkbox","color","date","datetime-local","email","file","image","month","number","password","radio","range","reset","search","submit","tel","text","time","url","week"]);
@@ -188,8 +189,8 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
         }
         function allowsFlowTextEntry(node: HTMLElement): boolean {
           const autocomplete = (node.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
-          if (autocomplete.some(token => /^(username|current-password|new-password|one-time-code|webauthn|cc-.+)$/.test(token))) return false;
-          if (node instanceof HTMLInputElement) return ["text", "email", "search", "tel", "url"].includes(node.type);
+          if (autocomplete.some(token => new RegExp(sensitiveFlowAutocomplete).test(token))) return false;
+          if (node instanceof HTMLInputElement) return flowTextInputTypes.includes(node.type);
           return node instanceof HTMLTextAreaElement || (node.hasAttribute("contenteditable") && node.isContentEditable);
         }
         const clip=(s:string|null|undefined)=> (s??"").trim().replace(/\s+/g," ").slice(0,180);
@@ -258,7 +259,7 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
           node=walker.nextNode();
         }
         return {url:location.href,controls:out,count,frames,shadows,truncated:!!node||overflow,elementResults,locatorLimited};
-      },{nodes:discoveryLimits.nodes,controls:discoveryLimits.controls,elementScan:elements!==undefined});
+      },{nodes:discoveryLimits.nodes,controls:discoveryLimits.controls,elementScan:elements!==undefined,flowTextInputTypes,sensitiveFlowAutocomplete});
       if(snapshot.url!==expectedURL||page.url()!==expectedURL)throw Error("Page changed during discovery.");
       report.scannedNodes=snapshot.count;report.frameCount=snapshot.frames;report.openShadowRootCount=snapshot.shadows;
       elements?.push(...snapshot.elementResults);

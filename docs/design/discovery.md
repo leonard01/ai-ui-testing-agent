@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increments 2a and 3 implemented; maintainer authorises progression to increment 4 (flow execution)
+**Status:** Increments 2a through 4 implemented · Increment 4 independent review and manual acceptance pending
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -332,3 +332,17 @@ Latest test run: Failed
 | Ordinary test creation and execution | Existing regression remains green; no ordinary saved tests or learning created by flow run. |
 
 Use synthetic non-secret fixture data. Test fixture side effects independently; a successful action sequence is not proof of a business outcome. Per-step **Require verification**, assertions, persisted validation status, Run Tests integration, flow reuse in ordinary test creation, semantic matching, multi-page flows and authentication remain deferred. Stop after this increment for independent review and manual acceptance.
+
+### Increment 4 implementation
+
+The loopback verification API accepts only a saved flow ID, its page URL and the revisions of the flow and element collections. It resolves every stored step under the page lock before starting the browser. One verification runs at a time per review server. The deterministic runner handles the actual interactions with a fresh context. It returns an in-memory report to Discovery with static failure messages. Trace, screenshot and ordinary report output are disabled for this entry point.
+
+The initial document request must load the exact saved URL successfully. Initial redirects, subsequent document requests and new windows are blocked. Same-document URL changes fail the run. Before each interaction, the runner requires a unique visible, enabled control of the saved type and pins that element for the action. It blocks text entry into password fields and refuses controls in forms with known credential or payment fields. Structural selectors describe a position and can still match a different control of the same type after a page changes. Use a controlled fixture and synthetic inputs.
+
+### Increment 4 manual acceptance
+
+1. Run `npm run start:demo` and open the review UI at `http://127.0.0.1:3100/`. Once built, run `node dist/demo/discovery-elements-fixture.js` in another terminal. Replace any older fixture process on port 3201. In **Discovery → Elements**, scan `http://127.0.0.1:3201/flow` and save `textbox1`, `button1` and `checkbox1`. You can reuse those controls if you saved them during increment 3.
+2. In **Flows**, load that page and create a draft with **Enter text** on `textbox1` using **Review report**, **Click** on `button1`, and **Check** on `checkbox1`. Before saving, check the explanation beside the disabled **Verify with test run** button. Save and verify. The inline results should show all three steps passed in order, with a duration. Edit the text and confirm the old results disappear and verification is disabled until you save.
+3. Stop the fixture and restart it with `node dist/demo/discovery-elements-fixture.js --flow-missing`. Verify the same saved flow. Check for one passed step, one failed step with a target-not-found message, and one not executed step.
+4. Edit step 2 to **Check** on `checkbox1` and step 3 to **Uncheck**. Add **Clear text** on `textbox1` if you want to try the fifth interaction. Save and verify again. The new run starts from step 1. Switch to a different flow or page and check that the old results disappear.
+5. With the saved flow selected, stop the fixture and verify again. The setup error should be displayed separately, with every step marked not executed. Start the fixture again, reload the review UI, and confirm that previous results are absent from Discovery and Run Tests history.

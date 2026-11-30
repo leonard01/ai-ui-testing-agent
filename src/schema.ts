@@ -199,6 +199,22 @@ const continuationDefinitionSchema = testDefinitionBaseSchema.superRefine((defin
 export function parseTestDefinition(input: unknown) {
   return testDefinitionSchema.parse(input);
 }
+
+const discoveryRunDefinitionSchema = testDefinitionBaseSchema.superRefine((definition, ctx) => {
+  validateDefinition(definition, ctx, false);
+  if (definition.steps.length < 2) ctx.addIssue({ code: "custom", path: ["steps"], message: "A flow requires an interaction" });
+  for (const [index, { action }] of definition.steps.entries()) {
+    if (!index) continue;
+    if (!(action.kind === "click" || action.kind === "fill" || action.kind === "check" || action.kind === "uncheck") ||
+        action.target.by !== "css") {
+      ctx.addIssue({ code: "custom", path: ["steps", index], message: "Flow verification requires a supported action and a saved CSS target" });
+    }
+  }
+});
+
+export function parseDiscoveryRunDefinition(input: unknown) {
+  return discoveryRunDefinitionSchema.parse(input);
+}
 export function parseContinuationDefinition(input: unknown) {
   return continuationDefinitionSchema.parse(input);
 }

@@ -6,10 +6,11 @@ import {
   chromium,
   type Browser,
   type BrowserContext,
+  type ElementHandle,
   type Page,
   type Locator,
 } from "playwright";
-import { parseTestDefinition } from "./schema.js";
+import { parseDiscoveryRunDefinition, parseTestDefinition } from "./schema.js";
 import { requiresExactText } from "./assertion-repair-policy.js";
 import { assertCredentialsReviewed } from "./credential-guard.js";
 import { coverageWarnings } from "./requirement-preservation.js";
@@ -20,6 +21,8 @@ import type { RunReport, TestAction, StepResult } from "./domain.js";
 import { makeControlObservation, resolvedIntentLocator, type ControlObservation } from "./control-memory.js";
 import { captureExecutionDiscovery, type ApplicationDiscovery } from "./application-discovery.js";
 import { makeExecutionTransition, type ExecutionTransition } from "./execution-transition-memory.js";
+import { DiscoveryRunFailure, flowRunMessage, pinFlowTarget, restrictFlowPage } from "./discovery-flow-run-policy.js";
+import type { SavedDiscoveryElement } from "./discovery-element-store.js";
 
 export interface RunOptions {
   baseURL: string;
@@ -75,6 +78,27 @@ export async function runTest(
   options: RunOptions,
   suppliedBrowser?: Browser,
 ): Promise<RunReport> {
+  return executeTest(input, options, suppliedBrowser);
+}
+
+type FlowTargets = ReadonlyMap<string, SavedDiscoveryElement["type"]>;
+
+/** Restricted, in-memory entry point for saved Discovery flows. */
+export async function runDiscoveryFlow(
+  input: unknown,
+  baseURL: string,
+  discoveryTargets: FlowTargets,
+  suppliedBrowser?: Browser,
+): Promise<RunReport> {
+  return executeTest(input, { baseURL }, suppliedBrowser, discoveryTargets);
+}
+
+async function executeTest(
+  input: unknown,
+  options: Omit<RunOptions, "outputDir"> & { outputDir?: string },
+  suppliedBrowser?: Browser,
+  discovery?: FlowTargets,
+): Promise<RunReport> {
   const started = performance.now();
   const report: RunReport = {
     schemaVersion: 1,
@@ -87,15 +111,17 @@ export async function runTest(
     artifacts: {},
     evidenceErrors: [],
   };
-  const outputDir = resolve(options.outputDir);
+  const outputDir = options.outputDir === undefined ? undefined : resolve(options.outputDir);
+  let flowPage: Awaited<ReturnType<typeof restrictFlowPage>> | undefined;
   let browser: Browser | undefined,
     context: BrowserContext | undefined,
     page: Page | undefined;
   let tracing = false;
   try {
-    const definition = parseTestDefinition(input);
-    // Fail before opening a browser if a draft placeholder reached the runner.
-    assertCredentialsReviewed(definition);
+    const definition = discovery ? parseDiscoveryRunDefinition(input) : parseTestDefinition(input);
+    // Ordinary tests can include reviewed credentials. Discovery accepts
+    // literal fixture values and checks public-control eligibility separately.
+    if (!discovery) assertCredentialsReviewed(definition);
     report.testId = definition.id;
     report.title = definition.title;
     const unresolvedCoverage = coverageWarnings(definition);
@@ -110,24 +136,25 @@ export async function runTest(
       base.password
     )
       throw new Error("baseURL must be an HTTP(S) URL without credentials");
-    for (const step of definition.steps) {
+    for (const [index, step] of definition.steps.entries()) {
       if (step.action.kind === "navigate") navigationURL(step.action.url, base);
       if (step.action.kind === "assert-url") navigationURL(step.action.expected, base);
+      if (discovery && (index ? !discovery.has(step.id) : step.action.kind !== "navigate" || step.action.url !== base.href))
+        throw new DiscoveryRunFailure("setup");
     }
-    await mkdir(outputDir, { recursive: true });
+    if (outputDir) await mkdir(outputDir, { recursive: true });
     browser =
       suppliedBrowser ?? (await chromium.launch({ headless: !options.headed }));
-    context = await browser.newContext({ serviceWorkers: "block" });
+    context = await browser.newContext({ serviceWorkers: "block", ...(discovery && { acceptDownloads: false }) });
     context.setDefaultTimeout(timeout);
     context.setDefaultNavigationTimeout(timeout);
     await installBrowserRequestPolicy(context, base.origin);
-    await context.tracing.start({
-      screenshots: true,
-      snapshots: true,
-      sources: true,
-    });
-    tracing = true;
+    if (outputDir) {
+      await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+      tracing = true;
+    }
     page = await context.newPage();
+    if (discovery) flowPage = await restrictFlowPage(context, page, base.href, timeout);
     report.status = "passed";
     // Capture at most four eligible clicks per run. Only a matching main
     // document response supplies the status; missing status is partial evidence.
@@ -163,6 +190,7 @@ export async function runTest(
       if (report.status !== "passed") continue;
       const stepStarted = performance.now();
       let checkingAssertion = false;
+      let pinned: ElementHandle | undefined;
       try {
         const action = step.action;
         if (action.kind === "assert-text") {
@@ -172,9 +200,13 @@ export async function runTest(
           result.textMatch = action.match ?? "exact";
         }
         if (action.kind === "navigate") {
-          await page.goto(navigationURL(action.url, base), {
+          const response = await page.goto(navigationURL(action.url, base), {
             waitUntil: "domcontentloaded",
           });
+          if (flowPage) {
+            await flowPage.check();
+            if (!response?.ok()) throw new DiscoveryRunFailure("setup");
+          }
         } else if (action.kind === "assert-url") {
           checkingAssertion = true;
           result.expected = navigationURL(action.expected, base);
@@ -253,6 +285,11 @@ export async function runTest(
             target = locate(page, action.target);
 
           }
+          if (flowPage) {
+            await flowPage.check();
+            pinned = await pinFlowTarget(target, discovery!.get(step.id)!, base.href);
+            await flowPage.check();
+          }
           let controlObservation: ControlObservation | null = null;
           let controlLabel:string|undefined;
           if (options.onVerifiedControl) {
@@ -294,7 +331,7 @@ export async function runTest(
                 }
               }catch{/* Optional observation never changes the action. */}
             }
-            await target.click();
+            await (pinned ?? target).click();
             if(before?.status==="observed"&&observedName){
               try{
                 const after=await captureExecutionDiscovery(page,base.origin,observedDocumentStatus(page.url()));
@@ -304,9 +341,9 @@ export async function runTest(
             }
           }
           else if (action.kind === "hover") await target.hover();
-          else if (action.kind === "fill") await target.fill(action.value);
-          else if (action.kind === "check") await target.check();
-          else if (action.kind === "uncheck") await target.uncheck();
+          else if (action.kind === "fill") await (pinned ?? target).fill(action.value);
+          else if (action.kind === "check") await (pinned ?? target).check();
+          else if (action.kind === "uncheck") await (pinned ?? target).uncheck();
           else if (action.kind === "select-option") await target.selectOption(action.value);
           else if (action.kind === "press") await target.press(action.key);
           else if (action.kind === "assert-count") {
@@ -398,8 +435,15 @@ export async function runTest(
             catch { /* Learning must never change execution. */ }
           }
         }
+        if (flowPage && action.kind !== "navigate") await flowPage.check();
         result.status = "passed";
       } catch (error) {
+        if (discovery) {
+          result.status = report.status = "execution-error";
+          result.error = flowPage?.blocked() ? flowRunMessage.navigation : error instanceof DiscoveryRunFailure ? error.message
+            : step.action.kind === "navigate" ? flowRunMessage.setup : flowRunMessage.action;
+          continue;
+        }
         result.status = checkingAssertion
           ? "assertion-failed"
           : "execution-error";
@@ -516,14 +560,15 @@ export async function runTest(
         result.error = message(error);
         report.status = result.status;
       } finally {
+        if (pinned) await pinned.dispose().catch(() => {});
         result.durationMs = Math.round(performance.now() - stepStarted);
       }
     }
   } catch (error) {
     report.status = "execution-error";
-    report.error = message(error);
+    report.error = discovery ? flowRunMessage.setup : message(error);
   } finally {
-    if (report.status !== "passed" && page) {
+    if (outputDir && report.status !== "passed" && page) {
       try {
         await page.screenshot({
           path: join(outputDir, "failure.png"),
@@ -535,7 +580,7 @@ export async function runTest(
         report.evidenceErrors.push(`Screenshot: ${message(error)}`);
       }
     }
-    if (context && tracing) {
+    if (outputDir && context && tracing) {
       try {
         await context.tracing.stop(
           report.status === "passed"
@@ -560,11 +605,10 @@ export async function runTest(
       }
     }
     report.durationMs = Math.round(performance.now() - started);
-    await mkdir(outputDir, { recursive: true });
-    await writeFile(
-      join(outputDir, "report.json"),
-      JSON.stringify(report, null, 2) + "\n",
-    );
+    if (outputDir) {
+      await mkdir(outputDir, { recursive: true });
+      await writeFile(join(outputDir, "report.json"), JSON.stringify(report, null, 2) + "\n");
+    }
   }
   return report;
 }
