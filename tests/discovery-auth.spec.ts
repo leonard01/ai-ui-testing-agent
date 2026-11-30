@@ -185,7 +185,7 @@ test("public or transient outcomes and chained cross-origin credential redirects
   } finally { await f.close(); }
 });
 
-test("the Discovery editor separates reviewing, running and retaining verification @sanity", async ({ request, browser, page }) => {
+test("the editor separates reviewing, running and retaining verification and shows the prerequisite in the draft @sanity", async ({ request, browser, page }) => {
   test.setTimeout(60_000);
   const f = await setup(request, browser);
   try {
@@ -206,5 +206,18 @@ test("the Discovery editor separates reviewing, running and retaining verificati
     await page.getByRole("button", { name: "Approve and retain verification" }).click();
     await expect(page.locator("#flow-auth-records")).toContainText("Primary sign-in · Standard · current");
     expect(await f.memory()).toHaveLength(1);
+
+    await page.reload();
+    await page.getByRole("textbox", { name: "Test name (required)", exact: true }).fill("Synthetic authentication review");
+    await page.getByLabel("Application URL").fill(f.scope.origin + "/login");
+    await page.locator("#requirements").fill("Sign in as Standard\nVerify that Dashboard is visible");
+    await page.locator("#provider").selectOption("fixture");
+    await page.getByRole("button", { name: "Generate draft" }).click();
+    const prerequisite = page.getByText("Review verified sign-in prerequisite", { exact: true });
+    await expect(prerequisite).toBeVisible({ timeout: 20_000 });
+    await prerequisite.click();
+    await expect(page.locator("#draft-auth-prerequisite-content")).toContainText("Primary sign-in · revision 1 · Standard (Member)");
+    await expect(page.locator("#draft-auth-prerequisite-content")).toContainText("fill credential · label · Password · password reference");
+    expect(f.submissions()).toBe(1);
   } finally { await f.close(); }
 });
