@@ -32,7 +32,7 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 ## Open maintainer feedback — next correction batch
 
-The maintainer confirms flow execution works but reports newly saved elements unavailable after rediscovery on a page with an existing flow. See [DISC-R01](docs/engineering-reviews.md#disc-r01--newly-saved-controls-reported-unavailable-after-rediscovery). Reproduce the full sequence before a fix; distinguish unsupported types from supported controls incorrectly blocked. Preserve existing guards and improve unavailable reasons. Exact affected types remain to be confirmed. No code changes or verified fix yet.
+The maintainer confirms flow execution works but reports newly saved elements unavailable after rediscovery on a page with an existing flow. See [DISC-R01](docs/engineering-reviews.md#disc-r01--newly-saved-controls-reported-unavailable-after-rediscovery). Reproduce the full sequence before a fix; distinguish unsupported types from supported controls incorrectly blocked. Preserve existing guards and improve unavailable reasons. Reloading saved flows did not help; three textboxes and one checkbox work manually on the website but are unavailable in Flows. Prioritise scanner/persisted eligibility evidence, including disabled/readOnly/flowTextEntry and actual native/custom control semantics, over a refresh-only fix. Reproduce before correction. No code changes or verified fix yet.
 
 ## Historical Codex handover — increment 4: verify with test run
 
