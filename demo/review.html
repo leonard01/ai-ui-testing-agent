@@ -428,7 +428,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       <div class="actions"><button type="button" id="flow-load" class="secondary">Open application</button></div>
       <p id="flow-workspace-status" role="status" class="muted">Open an application to edit its discovery drafts.</p>
       <fieldset id="flow-workspace-editor" hidden style="border:0;padding:0;margin:0;min-width:0">
-        <div class="note">Account metadata only. Secure credential resolution and execution are not available yet. Do not enter passwords, usernames or other private data in names or locator labels.</div>
+        <div class="note">Use synthetic test accounts. Enter usernames and passwords only in the credential fields.</div>
         <h3>Application accounts</h3>
         <label for="flow-account-select">Saved or draft account</label>
         <select id="flow-account-select"></select>
@@ -436,6 +436,12 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <div id="flow-account-fields" hidden>
           <label for="flow-account-name">Account name</label><input id="flow-account-name" type="text" maxlength="120" autocomplete="off">
           <label for="flow-account-role">Account role</label><input id="flow-account-role" type="text" maxlength="120" autocomplete="off">
+          <p id="flow-credential-status" role="status" class="muted"></p>
+          <div id="flow-credential-editor" hidden>
+            <label for="flow-credential-username">Stored credential username</label><input id="flow-credential-username" type="password" maxlength="2048" autocomplete="off" spellcheck="false">
+            <label for="flow-credential-password">Stored credential password</label><input id="flow-credential-password" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false">
+            <div class="actions"><button id="flow-credential-save" type="button" class="secondary">Save credentials</button><button id="flow-credential-remove" type="button" class="danger">Remove credentials</button></div>
+          </div>
         </div>
         <hr style="border:0;border-top:1px solid #dce3ed;margin:24px 0">
         <h3>Reusable flows</h3>
@@ -445,6 +451,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <label for="flow-name">Flow name</label><input id="flow-name" type="text" maxlength="120" autocomplete="off">
           <label for="flow-kind">Flow type</label><select id="flow-kind"><option value="authentication">Authentication</option><option value="logout">Logout</option></select>
           <label for="flow-entry-path">Entry path</label><input id="flow-entry-path" type="text" maxlength="1024" autocomplete="off">
+          <button id="flow-suggest" class="secondary" type="button">Suggest sign-in steps from entry page</button>
           <label for="flow-default-account">Default account</label><select id="flow-default-account"></select>
           <p class="muted" id="flow-revision"></p>
           <h3>Flow steps</h3>
@@ -465,7 +472,23 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             <div id="flow-step-key-fields"><label for="flow-step-key">Key</label><select id="flow-step-key"><option>Enter</option><option>Tab</option></select></div>
             <div class="actions"><button type="button" id="flow-step-up" class="secondary">Move up</button><button type="button" id="flow-step-down" class="secondary">Move down</button><button type="button" id="flow-step-delete" class="danger">Remove step</button></div>
           </div>
+          <h3>Verify a saved flow</h3>
+          <label for="flow-run-account">Account for verification</label><select id="flow-run-account"></select>
+          <div id="flow-observation-fields">
+            <label for="flow-observation-paths">Additional protected pages (optional)</label>
+            <textarea id="flow-observation-paths" rows="2" maxlength="4100" placeholder="/account" aria-describedby="flow-observation-help"></textarea>
+            <p class="muted" id="flow-observation-help">Up to four same-origin paths, one per line. They open after sign-in is verified.</p>
+          </div>
+          <div class="actions"><button id="flow-prepare" class="secondary" type="button">Review verification run</button></div>
+          <div id="flow-auth-preview" class="note" hidden>
+            <p id="flow-auth-summary"></p>
+            <ol id="flow-auth-plan"></ol>
+            <button id="flow-run" type="button">Approve and run verification</button>
+          </div>
+          <p id="flow-auth-result" role="status"></p>
+          <button id="flow-retain" type="button" class="secondary" hidden>Approve and retain verification</button>
         </div>
+        <details id="flow-auth-memory"><summary>Retained authentication evidence</summary><div id="flow-auth-records"></div></details>
         <hr style="border:0;border-top:1px solid #dce3ed;margin:24px 0">
         <p id="flow-dirty-status" role="status" class="muted"></p>
         <button type="button" id="flow-save">Save discovery drafts</button>
@@ -4956,11 +4979,24 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         $("draft-hint").textContent = data.message + (definition.instructionCoverage?.proceedAccepted ? " WARNING: You chose to proceed despite unresolved functionality. Critical test failures may occur; review every step." : "");
         renderGenerationDiagnostics(data);
         const memoryHints = $("use-application-memory").checked ? data.memorySuggestions ?? [] : [];
-        $("application-memory-status").textContent = memoryHints.length
+        const authPrerequisite=$("use-application-memory").checked?data.authenticationPrerequisite:null;
+        $("application-memory-status").textContent = authPrerequisite?"Discovery has a retained verification for the requested sign-in.":memoryHints.length
           ? memoryHints.map(item => item.text).join(" ")
           : "No relevant verified prerequisite memory was used for this generation.";
         if(data.discoveryMemoryHintCount>0) $("application-memory-status").textContent+=" "+data.discoveryMemoryHintCount+" historical discovery hints supplied (advisory only).";
         if(data.controlMemoryHintCount>0)$("application-memory-status").textContent+=" "+data.controlMemoryHintCount+" historical control hints supplied.";
+        if(authPrerequisite){
+          const details=make("details");
+          details.append(make("summary","Review verified sign-in prerequisite"));
+          details.append(make("p",authPrerequisite.flowName+" · revision "+authPrerequisite.flowRevision+" · "+authPrerequisite.accountName+" ("+authPrerequisite.accountRole+") · entry "+authPrerequisite.entryPath));
+          details.append(make("p","Verified "+new Date(authPrerequisite.verifiedAt).toLocaleString()+" · "+authPrerequisite.stateCount+" observed states. Review or rerun this prerequisite in Discovery; it is separate from the generated test.","muted"));
+          const steps=make("ol");
+          for(const step of authPrerequisite.steps){
+            const target=step.target?[step.target.strategy,step.target.role,step.target.name].filter(Boolean).join(" · "):step.path;
+            steps.append(make("li",[step.kind.replaceAll("-"," "),target,step.field?step.field+" reference":step.key].filter(Boolean).join(" · ")));
+          }
+          details.append(steps);$("application-memory-status").append(details);
+        }
         if(data.memoryProvenance){
           const trace=data.memoryProvenance;
           const details=make("details");
@@ -5121,19 +5157,57 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     (() => {
       const defaultEnvironment="00000000-0000-4000-8000-000000000001";
       let workspace=null,accountId="",flowId="",stepId="",dirty=false,busy=false;
+      let credential=null,credentialStatus="",credentialLookup=0;
+      let preview=null,runResult=null,runAccountId="",memoryLookup=0;
       const account=()=>workspace?.accounts.find(a=>a.id===accountId);
       const flow=()=>workspace?.flows.find(f=>f.id===flowId);
       const step=()=>flow()?.steps.find(s=>s.id===stepId);
       const error=message=>{$("flow-error").textContent=message||"";};
       const post=(action,data)=>requestJSON("/api/discovery-flows/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+      const credentialPost=(action,data)=>requestJSON("/api/discovery-credentials/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+      const authPost=(action,data)=>requestJSON("/api/discovery-auth/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+      const scope=()=>({origin:workspace.origin,environmentId:workspace.environmentId});
+      const credentialIdentity=()=>({...scope(),accountId});
+      function clearCredentialFields(){
+        $("flow-credential-username").value="";
+        $("flow-credential-password").value="";
+      }
+      function renderCredential(){
+        $("flow-credential-status").textContent=credentialStatus;
+        $("flow-credential-editor").hidden=dirty||!credential;
+        $("flow-credential-save").textContent=credential?.configured?"Replace credentials":"Save credentials";
+        $("flow-credential-remove").hidden=!credential?.configured;
+      }
+      async function refreshCredential(){
+        const lookup=++credentialLookup;
+        clearCredentialFields();credential=null;
+        credentialStatus=dirty?"Save discovery drafts before managing credentials.":account()?"Checking credential status…":"";
+        renderCredential();
+        if(dirty||!account())return;
+        try{
+          const value=await credentialPost("status",credentialIdentity());
+          if(lookup!==credentialLookup)return;
+          credential=value;
+          credentialStatus=value.configured?"Credentials are configured. Enter both fields to replace them.":"Credentials are missing for this account.";
+        }catch(e){
+          if(lookup!==credentialLookup)return;
+          credentialStatus=e.message||"Credential status unavailable.";
+        }
+        renderCredential();
+      }
       function state(){
         $("flow-workspace-editor").disabled=busy;
         $("flow-site-url").disabled=busy;
         $("flow-load").disabled=busy;
         $("flow-save").disabled=busy||!dirty||!workspace;
+        $("flow-prepare").disabled=busy||dirty||!flow()||!runAccountId;
         $("flow-dirty-status").textContent=dirty?"Unsaved discovery changes":workspace?"Saved workspace · version "+workspace.version:"";
       }
-      function changed(){dirty=true;state();error("");}
+      function changed(){
+        if(!dirty){dirty=true;void refreshCredential();}
+        clearAuthReview();
+        state();error("");
+      }
       function options(id,items,selection,empty){
         const select=$(id);select.replaceChildren();
         if(empty!==undefined){const opt=make("option",empty);opt.value="";select.append(opt);}
@@ -5143,6 +5217,55 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       function uniqueName(items,prefix){
         let n=1;while(items.some(x=>x.name.toLowerCase()===(prefix+" "+n).toLowerCase()))n++;
         return prefix+" "+n;
+      }
+      function clearAuthReview(){
+        preview=null;runResult=null;
+        $("flow-auth-preview").hidden=true;
+        $("flow-retain").hidden=true;
+        $("flow-auth-result").textContent="";
+      }
+      function showPlan(plan){
+        $("flow-auth-preview").hidden=false;
+        $("flow-auth-summary").textContent=plan.account.name+" ("+plan.account.role+") · "+plan.flow.origin+" · credential version "+plan.credentialVersion;
+        const list=$("flow-auth-plan");list.replaceChildren();
+        for(const item of [...plan.prerequisites,plan.flow]){
+          list.append(make("li",item.name+", revision "+item.revision+", entry "+item.entryPath));
+          const steps=make("ol");
+          for(const step of item.steps){
+            const target=step.target?[step.target.strategy,step.target.role,step.target.name].filter(Boolean).join(" · "):step.path;
+            steps.append(make("li",[step.kind,target,step.field?step.field+" reference":step.key].filter(Boolean).join(" · ")));
+          }
+          list.lastElementChild.append(steps);
+        }
+        for(const path of plan.paths)list.append(make("li","Observe after verification · "+path));
+      }
+      async function loadAuthMemory(){
+        if(!workspace)return;
+        const lookup=++memoryLookup,output=$("flow-auth-records");
+        output.replaceChildren(make("p","Loading retained evidence…","muted"));
+        try{
+          const records=await authPost("list",scope());
+          if(lookup!==memoryLookup)return;
+          output.replaceChildren();
+          if(!records.length)output.append(make("p","No retained authentication evidence.","muted"));
+          for(const item of records){
+            const row=make("div");
+            row.append(make("p",[item.flow||"Removed flow",item.account||"Removed account",item.status,new Date(item.verifiedAt).toLocaleString()].join(" · ")));
+            for(const observation of item.states)row.append(make("p","State "+observation.fingerprint.slice(0,12)+" · "+observation.controls+" visible controls","muted"));
+            if(item.status!=="quarantined"){
+              const button=make("button","Quarantine verification","secondary");button.type="button";
+              button.onclick=async()=>{
+                if(busy||!window.confirm("Quarantine this retained verification?"))return;
+                busy=true;state();
+                try{await authPost("quarantine",{...scope(),memoryId:item.id,confirmQuarantine:true});clearAuthReview();await loadAuthMemory();}
+                catch(e){error(e.message);}
+                finally{busy=false;state();}
+              };
+              row.append(button);
+            }
+            output.append(row);
+          }
+        }catch(e){if(lookup===memoryLookup)output.replaceChildren(make("p",e.message||"Retained evidence unavailable.","error"));}
       }
       function stepList(){
         const list=$("flow-step-list");list.replaceChildren();
@@ -5185,6 +5308,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if(f){
           $("flow-name").value=f.name;$("flow-kind").value=f.kind;$("flow-entry-path").value=f.entryPath;
           options("flow-default-account",workspace.accounts,f.defaultAccountId,"Choose at execution");
+          if(!workspace.accounts.some(item=>item.id===runAccountId))runAccountId=f.defaultAccountId||"";
+          options("flow-run-account",workspace.accounts,runAccountId,"Select a verification account");
+          $("flow-observation-fields").hidden=f.kind!=="authentication";
           $("flow-revision").textContent="Draft revision "+f.revision+" · not verified";
           if(!step())stepId=f.steps[0]?.id||"";
           $("flow-step-add").disabled=f.steps.length>=50;renderStep();
@@ -5192,19 +5318,23 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         $("flow-account-add").disabled=workspace.accounts.length>=100;
         $("flow-add").disabled=workspace.flows.length>=100;
         state();
+        renderCredential();
       }
       async function load(){
         if(busy)return;
         const url=validRecentUrl($("flow-site-url").value.trim());
         if(!url){error("Enter a valid HTTP(S) application URL.");return;}
         if(dirty&&!window.confirm("Discard unsaved discovery changes?"))return;
-        busy=true;state();error("");
+        busy=true;state();error("");clearCredentialFields();
         try{
           const result=await post("read",{origin:new URL(url).origin,environmentId:defaultEnvironment});
           workspace=result;dirty=false;accountId=flowId=stepId="";
+          runAccountId="";$("flow-observation-paths").value="";clearAuthReview();
           $("flow-site-url").value=result.origin;
           $("flow-workspace-status").textContent="Editing "+result.origin+" · default environment";
           render();
+          void refreshCredential();
+          if($("flow-auth-memory").open)void loadAuthMemory();
         }catch(e){error(e.message||"Unable to open discovery workspace.");}
         finally{busy=false;state();}
       }
@@ -5213,19 +5343,95 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if(!workspace&&!dirty)$("flow-site-url").value=$("base-url").value;
         showWorkspace("discovery");
       };
-      $("flow-account-select").onchange=()=>{accountId=$("flow-account-select").value;render();};
-      $("flow-select").onchange=()=>{flowId=$("flow-select").value;stepId="";render();};
+      $("flow-account-select").onchange=()=>{accountId=$("flow-account-select").value;render();void refreshCredential();};
+      $("flow-select").onchange=()=>{flowId=$("flow-select").value;stepId="";runAccountId="";clearAuthReview();render();};
+      $("flow-run-account").onchange=()=>{runAccountId=$("flow-run-account").value;clearAuthReview();state();};
+      $("flow-observation-paths").oninput=clearAuthReview;
+      $("flow-auth-memory").ontoggle=()=>{if($("flow-auth-memory").open)void loadAuthMemory();};
       $("flow-account-add").onclick=()=>{
         const a={schemaVersion:1,id:crypto.randomUUID(),origin:workspace.origin,environmentId:workspace.environmentId,name:uniqueName(workspace.accounts,"Account"),role:"Standard user",credentialRevision:1};
         workspace.accounts.push(a);accountId=a.id;changed();render();
       };
       $("flow-account-delete").onclick=()=>{
         if(!account())return;
+        if(credential?.configured){error("Remove this account’s stored credentials before removing the account.");return;}
         if(!window.confirm("Remove this account metadata and clear its default assignments?"))return;
         workspace.accounts=workspace.accounts.filter(a=>a.id!==accountId);
         for(const f of workspace.flows)if(f.defaultAccountId===accountId)delete f.defaultAccountId;
         accountId="";changed();render();
       };
+      async function updateCredential(action){
+        if(busy||dirty||!credential||!account())return;
+        const data={...credentialIdentity(),expectedVersion:credential.version};
+        if(action==="remove"){
+          if(!credential.configured||!window.confirm("Remove the stored credentials for "+account().name+"?"))return;
+        }else{
+          data.credentials={username:$("flow-credential-username").value,password:$("flow-credential-password").value};
+          if(!data.credentials.username||!data.credentials.password){error("Enter both credential fields.");return;}
+        }
+        clearCredentialFields();busy=true;state();error("");
+        try{await credentialPost(action,data);clearAuthReview();if($("flow-auth-memory").open)void loadAuthMemory();}
+        catch(e){error(e.message||"Credential update failed.");}
+        finally{await refreshCredential();busy=false;state();}
+      }
+      $("flow-credential-save").onclick=()=>void updateCredential("save");
+      $("flow-credential-remove").onclick=()=>void updateCredential("remove");
+      $("flow-suggest").onclick=async()=>{
+        if(busy||!flow())return;
+        if(workspace.flows.length>=100){error("Remove an unused draft before adding another flow.");return;}
+        busy=true;state();error("");
+        try{
+          const suggestion=await authPost("suggest",{...scope(),entryPath:flow().entryPath});
+          if(suggestion.flow){
+            const candidate=suggestion.flow;candidate.name=uniqueName(workspace.flows,"Suggested sign-in");
+            workspace.flows.push(candidate);flowId=candidate.id;stepId=runAccountId="";changed();render();
+          }
+          $("flow-auth-result").textContent=suggestion.message;
+        }catch(e){error(e.message);}
+        finally{busy=false;state();}
+      };
+      $("flow-prepare").onclick=async()=>{
+        if(busy||dirty||!flow()||!runAccountId)return;
+        clearAuthReview();error("");busy=true;state();
+        try{
+          const paths=flow().kind==="authentication"?$("flow-observation-paths").value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean):[];
+          preview=await authPost("prepare",{...scope(),workspaceVersion:workspace.version,flowId,accountId:runAccountId,paths});
+          showPlan(preview);
+        }catch(e){error(e.message);}
+        finally{busy=false;state();}
+      };
+      $("flow-run").onclick=async()=>{
+        if(busy||dirty||!preview)return;
+        const approvalId=preview.approvalId;
+        clearAuthReview();error("");busy=true;state();
+        $("flow-auth-result").textContent="Running the approved flow in an isolated browser…";
+        const reason={"origin-blocked":"A request or page left the approved browser scope.","action-failed":"An action could not be completed. Check the entry page and exact targets.","outcome-unverified":"The independent outcome could not be verified. Check the assertion and the protected page.","browser-unavailable":"The isolated Chromium browser is unavailable. Check the install and disable Playwright debugging.","timed-out":"The approved run exceeded its time limit."};
+        try{
+          const result=await authPost("run",{approvalId,approveExecution:true});
+          $("flow-auth-result").textContent=result.status==="verified"
+            ?"Verified · "+result.stepsPassed+" steps passed · "+result.states.length+" observed authenticated states. Review before retaining."
+            :"Verification failed · "+result.stepsPassed+" steps passed. "+(reason[result.reason]||"Review the saved flow.");
+          if(result.status==="verified"){
+            for(const observation of result.states)$("flow-auth-result").append(document.createElement("br"),document.createTextNode("State "+observation.fingerprint.slice(0,12)+" · "+observation.controls+" visible controls"));
+            runResult=result;$("flow-retain").hidden=false;
+          }
+        }catch(e){$("flow-auth-result").textContent="";error(e.message);}
+        finally{busy=false;state();}
+      };
+      $("flow-retain").onclick=async()=>{
+        if(busy||dirty||!runResult)return;
+        error("");busy=true;state();
+        try{
+          await authPost("retain",{runId:runResult.runId,approveRetention:true});
+          clearAuthReview();$("flow-auth-result").textContent="Verification retained for this flow revision and account.";
+          $("flow-auth-memory").open=true;
+          await loadAuthMemory();
+        }catch(e){error(e.message);}
+        finally{busy=false;state();}
+      };
+      for(const button of document.querySelectorAll("nav [data-view]")){
+        if(button.dataset.view!=="discovery")button.addEventListener("click",clearCredentialFields);
+      }
       $("flow-add").onclick=()=>{
         const f={schemaVersion:1,id:crypto.randomUUID(),origin:workspace.origin,environmentId:workspace.environmentId,name:uniqueName(workspace.flows,"Authentication"),kind:"authentication",revision:1,entryPath:"/",steps:[]};
         workspace.flows.push(f);flowId=f.id;stepId="";changed();render();
@@ -5240,7 +5446,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       bind("flow-account-name",account,"name",()=>{options("flow-account-select",workspace.accounts,accountId,"No account selected");if(flow())options("flow-default-account",workspace.accounts,flow().defaultAccountId,"Choose at execution");});
       bind("flow-account-role",account,"role");
       bind("flow-name",flow,"name",()=>options("flow-select",workspace.flows,flowId,"No flow selected"));
-      bind("flow-kind",flow,"kind");bind("flow-entry-path",flow,"entryPath");
+      bind("flow-kind",flow,"kind",()=>{$("flow-observation-fields").hidden=flow().kind!=="authentication";});bind("flow-entry-path",flow,"entryPath");
       $("flow-default-account").onchange=()=>{if(!flow())return;const value=$("flow-default-account").value;if(value)flow().defaultAccountId=value;else delete flow().defaultAccountId;changed();};
       function newStep(kind,id=crypto.randomUUID()){
         if(["navigate","assert-path"].includes(kind))return {id,kind,path:"/"};
@@ -5261,7 +5467,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("flow-save").onclick=async()=>{
         if(!workspace||busy||!dirty)return;
         busy=true;state();error("");
-        try{workspace=await post("save",{expectedVersion:workspace.version,workspace});dirty=false;render();}
+        try{workspace=await post("save",{expectedVersion:workspace.version,workspace});dirty=false;render();void refreshCredential();}
         catch(e){error(e.message||"Unable to save discovery drafts.");}
         finally{busy=false;state();}
       };

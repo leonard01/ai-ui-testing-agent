@@ -17,13 +17,21 @@ const target = z.object({
 }).strict().refine(t => t.strategy === "role" ? !!t.role : !t.role, "Role required only for role locator");
 const path = z.string().min(1).max(1024).refine(value => {
   if (!value.startsWith("/") || value.startsWith("//") || /[\\\\?#\u0000-\u0020]/u.test(value)) return false;
-  try { return new URL(value, "https://example.invalid").origin === "https://example.invalid"; }
+  try {
+    const url = new URL(value, "https://example.invalid");
+    return url.origin === "https://example.invalid";
+  }
   catch { return false; }
 }, "Same-origin path without query or fragment required");
+export const discoveryPathSchema = path.refine(value => {
+  try { return new URL(value, "https://example.invalid").pathname === value; }
+  catch { return false; }
+}, "Use a canonical path for execution or observation");
 
 export const discoveryAccountSchema = z.object({
   schemaVersion: z.literal(1), id, ...scope, name: label, role: label,
   credentialRevision: z.number().int().positive(),
+  profileRevision: z.number().int().positive().safe().optional(),
 }).strict();
 export type DiscoveryAccount = z.infer<typeof discoveryAccountSchema>;
 
@@ -46,6 +54,7 @@ export const discoveryFlowDraftSchema = z.object({
     ctx.addIssue({code: z.ZodIssueCode.custom, path: ["steps"], message: "Duplicate step IDs"});
 });
 export type DiscoveryFlowDraft = z.infer<typeof discoveryFlowDraftSchema>;
+export type DiscoveryFlowStep = z.infer<typeof discoveryFlowStepSchema>;
 
 /** Editor can save incomplete drafts. This gate is necessary, not sufficient,
  * for future execution approval; it does not establish authenticated state. */

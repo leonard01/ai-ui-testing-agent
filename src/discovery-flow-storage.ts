@@ -87,6 +87,10 @@ export async function saveDiscoveryFlowWorkspace(root:string,input:unknown){
       const old=oldAccounts.get(a.id);
       if(a.credentialRevision!==(old?.credentialRevision??1))
         throw new DiscoveryFlowStorageError(409,"Credential revision cannot be changed by draft editing");
+      if (a.profileRevision !== old?.profileRevision)
+        throw new DiscoveryFlowStorageError(409, "Account profile changed; reload before saving");
+      if (old && (a.name !== old.name || a.role !== old.role))
+        return { ...a, profileRevision: (old.profileRevision ?? 1) + 1 };
       return a;
     });
     const flows=proposed.flows.map(f=>{

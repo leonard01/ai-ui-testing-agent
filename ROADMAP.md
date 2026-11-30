@@ -43,6 +43,8 @@ Development order:
 
 The existing development branch's deterministic checkpoint is commit `78a7ea8` ([full CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46265081163)). The narrow control-memory implementation and its passing lifecycle tests are a starting point, not the final application knowledge architecture.
 
+The authentication feature branch implements named-account discovery, isolated sign-in and logout verification, and separate retention of scoped evidence. Verified sign-in prerequisites can be offered during generation when the account is explicitly requested. See the [authentication acceptance checklist](docs/authentication-discovery.md). Credential overrides for ordinary test generation and execution, external SSO, and MFA remain later work.
+
 A persistent requirements repository with stable IDs, test links, coverage gaps and change impact remains planned. Prioritize discovery and memory contracts before this work, broader provider integration and speculative prompt tuning. Preserve the longer-term unified platform vision.
 
 Acceptance for this milestone requires demonstrable independent discovery, isolated and reviewable evidence, conservative state/transition learning, generation consuming relevant evidence without overriding tester intent, and measured comparisons against the existing baseline. Exact release scope remains subject to evidence and acceptance.

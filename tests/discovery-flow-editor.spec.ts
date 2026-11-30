@@ -2,6 +2,7 @@ import {test,expect} from "@playwright/test";
 import {mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {randomBytes} from "node:crypto";
 import type {AddressInfo} from "node:net";
 import {createReviewServer} from "../src/review-server.js";
 
@@ -61,4 +62,53 @@ test("edit reusable authentication flow and multiple accounts through independen
  }finally{
   server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));await rm(root,{recursive:true,force:true});
  }
+});
+
+test("manage separate write-only credentials for saved Discovery accounts @sanity", async ({page, browser}) => {
+  const root = await mkdtemp(join(tmpdir(), "discovery-credential-ui-"));
+  const server = await createReviewServer(root, browser, undefined, randomBytes(32).toString("base64"));
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    await page.goto("http://127.0.0.1:" + (server.address() as AddressInfo).port);
+    await page.getByRole("button", { name: "Discovery", exact: true }).click();
+    await page.getByLabel("Discovery site URL").fill("https://fixture.example.test");
+    await page.getByRole("button", { name: "Open application" }).click();
+    const name = page.getByLabel("Account name", { exact: true });
+    for (const profile of ["Standard", "Admin"]) {
+      await page.getByRole("button", { name: "Add account" }).click();
+      await name.fill(profile);
+    }
+    const username = page.getByLabel("Stored credential username");
+    const password = page.getByLabel("Stored credential password");
+    await expect(username).toBeHidden();
+    await page.getByRole("button", { name: "Save discovery drafts" }).click();
+    await expect(username).toBeVisible();
+    await expect(username).toHaveAttribute("type", "password");
+    await expect(password).toHaveAttribute("type", "password");
+    const profiles = page.getByLabel("Saved or draft account");
+    for (const profile of ["Admin", "Standard"]) {
+      await profiles.selectOption({ label: profile });
+      await expect(username).toHaveValue("");
+      await username.fill(profile + "-synthetic");
+      await password.fill("synthetic-credential");
+      await page.getByRole("button", { name: "Save credentials" }).click();
+      await expect(page.getByRole("button", { name: "Replace credentials" })).toBeVisible();
+      await expect(username).toHaveValue("");
+      await expect(password).toHaveValue("");
+    }
+    await username.fill("unsubmitted-fixture");
+    await profiles.selectOption({ label: "Admin" });
+    await expect(username).toHaveValue("");
+    await page.getByRole("button", { name: "Remove account", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Remove this account’s stored credentials" })).toBeVisible();
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "Remove credentials" }).click();
+    await expect(page.getByRole("button", { name: "Save credentials" })).toBeVisible();
+    await profiles.selectOption({ label: "Standard" });
+    await expect(page.getByRole("button", { name: "Replace credentials" })).toBeVisible();
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
 });
