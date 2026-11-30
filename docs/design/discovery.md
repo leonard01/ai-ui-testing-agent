@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** In design · Objective and initial scanning scope agreed  
+**Status:** Increment 1 scoped · ready for bounded implementation  
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
 
@@ -129,4 +129,4 @@ Authentication, semantic matching, flow composition and advanced discovery are o
 | DISC-D05 | Use deterministic scanning and type-based sequential element names, with manual renaming. Defer suggested semantic names. | Isolate basic identification from AI interpretation and naming complexity. | Agreed direction |
 | DISC-Q02 | Exact element approval and persistence contract. | Keep the next checkpoint small and avoid premature schema design. | Open |
 
-Next: agree the minimal scan result screen and implement only increment 1. No broader architecture, storage schema or flow implementation is approved by this entry.
+Next: implement only increment 1 using a minimal page URL, Scan page button and result list with editable sequential names, types and potential actions. Keep locator candidates attached to scan-local identities; no durable approval or persistence in this increment. Use a controlled fixture, automated tests and manual acceptance instructions. Stop for review before increment 2.
