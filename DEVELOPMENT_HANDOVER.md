@@ -30,6 +30,10 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 **Next step.** Independent review and maintainer acceptance of increment 5. Use the checklist to verify the fixed copy after changing the source flow, and use the missing-button fixture to verify failure and not-executed counts.
 
+## Open maintainer feedback — next correction batch
+
+The maintainer confirms flow execution works but reports newly saved elements unavailable after rediscovery on a page with an existing flow. See [DISC-R01](docs/engineering-reviews.md#disc-r01--newly-saved-controls-reported-unavailable-after-rediscovery). Reproduce the full sequence before a fix; distinguish unsupported types from supported controls incorrectly blocked. Preserve existing guards and improve unavailable reasons. Exact affected types remain to be confirmed. No code changes or verified fix yet.
+
 ## Historical Codex handover — increment 4: verify with test run
 
 **Approved scope:** maintainer requests execution next, with **Verify with test run** beside **Save flow** in Discovery → Flows, and lightweight inline results. Read [section 15 of the Discovery design](docs/design/discovery.md#15-increment-4--verify-a-saved-flow-with-a-test-run). Increments 2a and 3 are implemented; maintainer authorises progression, not a claim that each manual case was independently verified.
