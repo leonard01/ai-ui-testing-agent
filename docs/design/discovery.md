@@ -37,7 +37,7 @@ The exact data contract remains open.
 
 ### Element inventory — first increment
 
-Scan one rendered page without clicking controls. Present only candidate interactive elements, their recognisable names, types and potential actions. Do not attempt to infer the effect of an interaction. The first checkpoint is scanning and presenting results; approval/persistence is the next small checkpoint before flow reuse.
+Scan one rendered page without clicking controls. Present only candidate interactive elements, their sequential editable names, types and potential actions. Do not attempt to infer the effect of an interaction. The first checkpoint is scanning and presenting results; approval/persistence is the next small checkpoint before flow reuse.
 
 | Element type | Candidate actions |
 | --- | --- |
@@ -52,6 +52,15 @@ Scan one rendered page without clicking controls. Present only candidate interac
 Exclude passive headings, paragraphs, status messages and other assertion-only targets from the initial inventory. Include a normally passive element only when interactive semantics support it. Distinguish disabled/hidden/read-only candidates from currently usable controls; do not claim actionability or a response from markup alone. Defer custom-widget coverage, dynamic states, frames, shadow DOM and assertions. Report incomplete scan coverage rather than claim completeness.
 
 Existing `src/application-discovery.ts` and `src/inspect.ts` already inventory controls, roles/types, names and state; assess reuse before adding another scanner. Existing approved-name storage is a starting point, not proof of complete reusable element identity.
+
+### Initial element naming
+
+- Assign sequential names by type in scan order: `button1`, `button2`, `dropdown1`, `textbox1`.
+- Allow the user to rename elements. Keep the display name independent of the internal identity and locator.
+- Do not use the sequential name or DOM position alone as a persistent element identity. Do not silently reassign a previously approved name to a different element on rescan.
+- Content-derived name suggestions are deferred.
+
+Initial standard-control scanning, classification, supported-action mapping and naming are deterministic; no AI calls. Custom widgets and interpretation of interaction effects are deferred. Locator reliability still requires validation.
 
 ## 3. User workflow
 
@@ -102,7 +111,7 @@ The selection UI, interaction choices, validation mechanism and exact implementa
 
 | Increment | Deliverable | Acceptance |
 | --- | --- | --- |
-| 1 | Single-page interactive-element scan and list | On a controlled page, identify supported interactive controls, exclude passive content, display understandable names/types and potential actions; no AI calls or intentional interactions. Report unsupported or incomplete coverage. |
+| 1 | Single-page interactive-element scan and list | On a controlled page, identify supported interactive controls, exclude passive content, display sequential editable names, types and potential actions; no AI calls or intentional interactions. Report unsupported or incomplete coverage. |
 | 2 | Approve and save discovered elements | Proposed next checkpoint; agree identity and persistence before implementation. |
 | 3 | Basic single-page flows | Deferred until the element foundation works. |
 
@@ -117,6 +126,7 @@ Authentication, semantic matching, flow composition and advanced discovery are o
 | DISC-D03 | Users should identify the required element and interaction without needing HTML or locator expertise. | Application knowledge, not automation expertise, should be sufficient. | Agreed direction |
 | DISC-Q01 | How should users select elements and interactions? | Compare visual selection, search and natural language; agree the minimal first slice. | Open |
 | DISC-D04 | Start with a single-page DOM scan of interactive controls only. | Isolate basic element discovery before flows; passive assertion targets and interaction effects can wait. | Agreed scope |
+| DISC-D05 | Use deterministic scanning and type-based sequential element names, with manual renaming. Defer suggested semantic names. | Isolate basic identification from AI interpretation and naming complexity. | Agreed direction |
 | DISC-Q02 | Exact element approval and persistence contract. | Keep the next checkpoint small and avoid premature schema design. | Open |
 
 Next: agree the minimal scan result screen and implement only increment 1. No broader architecture, storage schema or flow implementation is approved by this entry.
