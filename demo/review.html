@@ -5771,7 +5771,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       function render() {
         const hasSupportedElements = loaded.elements.some(element => element.actions.length);
         $("manual-flow-element-help").textContent = hasSupportedElements
-          ? "The editor offers Click, Enter text, Clear text, Check and Uncheck where supported."
+          ? "The editor offers Click, Enter text, Clear text, Check and Uncheck where supported. Controls disabled, hidden or read-only when scanned must become usable before their step executes."
           : "Save supported controls in Elements to add steps for this page.";
         steps.replaceChildren(...draft.steps.map((step, index) => {
           const number = index + 1;
@@ -5785,7 +5785,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           const available = findElement(step.elementId);
           element.append(new Option(step.elementId && !available ? "Saved element unavailable" : "Choose a saved element", ""));
           for (const item of loaded.elements) {
-            const option = new Option(item.actions.length ? item.name : item.name + " (unavailable)", item.id);
+            const note = item.availabilityNote;
+            const option = new Option(item.actions.length
+              ? item.name + (note ? " (" + note + ")" : "")
+              : item.name + " (unavailable: " + (note || "Interaction not supported yet") + ")", item.id);
             option.disabled = !item.actions.length;
             element.append(option);
           }

@@ -40,11 +40,23 @@ const checkbox: ActionOption[] = [
 ];
 
 function actionsFor(element: SavedDiscoveryElement): ActionOption[] {
-  if (element.disabled) return [];
+  // Scan-time state is historical. An earlier authored step can enable or
+  // unlock a control. The restricted runner still checks live eligibility
+  // immediately before each action; never bypass the text-entry type guard.
   if (element.type === "button" || element.type === "link") return click;
   if (element.type === "checkbox") return checkbox;
-  if (element.type === "textbox" && element.flowTextEntry && !element.readOnly) return textEntry;
+  if (element.type === "textbox" && element.flowTextEntry) return textEntry;
   return [];
+}
+
+function availabilityNote(element: SavedDiscoveryElement) {
+  if (!actionsFor(element).length) return element.type === "textbox"
+    ? "Supported non-sensitive text entry not established"
+    : "Interaction not supported yet";
+  if (element.disabled) return "Disabled when scanned; must be enabled during execution";
+  if (element.readOnly && element.type === "textbox") return "Read-only when scanned; must be editable during execution";
+  if (!element.visible) return "Hidden when scanned; must be visible during execution";
+  return undefined;
 }
 
 export const resolvedManualFlowSchema = z.object({
@@ -120,6 +132,7 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
         const [saved, available] = await Promise.all([read(url), elements.recall({ url })]);
         return { ...saved, elementRevision: available.revision, elements: available.elements.map(element => ({
           id: element.id, name: element.name, type: element.type, actions: actionsFor(element),
+          availabilityNote: availabilityNote(element),
         })) };
       });
     },

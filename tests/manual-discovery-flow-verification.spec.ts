@@ -19,7 +19,7 @@ async function close(server: Server) {
   await new Promise<void>(resolve => server.close(() => resolve()));
 }
 
-type Variant = "original" | "missing" | "disabled" | "password" | "credential-form" | "navigation" | "history" | "popup" | "redirect" | "external" | "unavailable";
+type Variant = "original" | "missing" | "disabled" | "password" | "credential-form" | "navigation" | "history" | "popup" | "redirect" | "external" | "unavailable" | "deferred";
 
 async function fixture(browser: Browser, request: APIRequestContext) {
   const root = await mkdtemp(join(tmpdir(), "manual-flow-verification-"));
@@ -60,7 +60,9 @@ async function fixture(browser: Browser, request: APIRequestContext) {
     if (variant === "unavailable") { res.writeHead(503).end("diagnostic-content-must-not-escape"); return; }
     const action = variant === "navigation" ? "location.assign('/outside')" :
       variant === "history" ? "history.pushState({}, '', '#away')" :
-      variant === "popup" ? "window.open('/outside')" : "record('middle:' + document.getElementById('field').value)";
+      variant === "popup" ? "window.open('/outside')" :
+      variant === "deferred" ? "document.querySelectorAll('[data-deferred]').forEach(e => { e.disabled = false; e.readOnly = false; }); record('enabled')" :
+      "record('middle:' + document.getElementById('field').value)";
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.end(`<!doctype html><main>
       <form onsubmit="return false"><input id="field" type="${variant === "password" ? "password" : "text"}"
@@ -70,6 +72,12 @@ async function fixture(browser: Browser, request: APIRequestContext) {
       <section>${variant === "missing" ? "<p>Removed</p>" : `<button ${variant === "disabled" ? "disabled" : ""} onclick="${action}">Middle</button>`}</section>
       <input type="checkbox" onchange="record('check:' + this.checked)">
       <aside><button onclick="record('alternative:' + document.getElementById('field').value)">Alternative</button></aside>
+      ${variant === "deferred" ? `<div>
+        <input data-deferred disabled oninput="record('new1:' + this.value)">
+        <input data-deferred readonly oninput="record('new2:' + this.value)">
+        <textarea data-deferred disabled oninput="record('new3:' + this.value)"></textarea>
+        <input data-deferred type="checkbox" disabled onchange="record('newcheck:' + this.checked)">
+      </div>` : ""}
       </main><script>
         function record(event) {
           const request = new XMLHttpRequest();
@@ -469,6 +477,63 @@ test("saved-flow approval rejects stale, forged and unapproved tests and retains
       expect(f.events).toEqual(variant === "password" || setup ? [] : ["input:Synthetic input"]);
     }
     expect(await readFile(file, "utf8")).toBe(bytes);
+    expect(f.counts()).toEqual({ providerCalls: 0, redirectedRequests: 0 });
+  } finally { await f.close(); }
+});
+
+test("rediscover three initially unavailable textboxes and a checkbox after saving a flow @sanity", async ({ page, browser, request }) => {
+  test.setTimeout(75_000);
+  const f = await fixture(browser, request);
+  try {
+    const first = await f.save([f.step("button1", "click")]);
+    const flow = first.flows[0];
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.goto(f.reviewURL);
+    await button("Discovery").click();
+    await button("Flows").click();
+    await page.getByLabel("Flow page URL").fill(f.url);
+    await button("Load saved flows").click();
+    await page.getByLabel("Saved flow", { exact: true }).selectOption(flow.id);
+    f.variant("deferred");
+    await button("Elements").click();
+    const response = await f.post("discovery-elements/scan", { url: f.url });
+    expect(response.ok()).toBe(true);
+    const scan = await response.json();
+    const names = ["textbox2", "textbox3", "textbox4", "checkbox2"];
+    const additions = names.map(name => scan.elements.find((item: { name: string }) => item.name === name));
+    expect(additions.map(item => [item.type, item.disabled, item.readOnly])).toEqual([
+      ["textbox", true, false], ["textbox", false, true], ["textbox", true, false], ["checkbox", true, false],
+    ]);
+    const saved = await f.post("discovery-elements/save", { url: f.url, scanId: scan.scanId, expectedRevision: 1,
+      confirmNew: true, selected: additions.map(({ id, name }) => ({ id, name })) });
+    expect(saved.ok()).toBe(true);
+    await button("Flows").click();
+    await expect(page.getByLabel("Step 1 element", { exact: true }).locator("option").filter({ hasText: "textbox2 (Disabled when scanned" })).toBeEnabled();
+    for (let index = 0; index < additions.length; index++) {
+      await button("Add step").click();
+      const number = index + 2;
+      const choice = page.getByLabel(`Step ${number} element`, { exact: true });
+      await expect(choice.locator(`option[value="${additions[index].id}"]`)).toBeEnabled();
+      await choice.selectOption(additions[index].id);
+      await page.getByLabel(`Step ${number} interaction`, { exact: true }).selectOption(index === 3 ? "check" : "fill");
+      if (index !== 3) await page.getByLabel(`Step ${number} value`, { exact: true }).fill("Sample " + (index + 1));
+    }
+    await button("Save flow").click();
+    await expect(button("Verify with test run")).toBeEnabled();
+    await button("Verify with test run").click();
+    await expect(page.locator("#manual-flow-run-counts")).toContainText("5 passed · 0 failed · 0 not executed");
+    expect(f.events).toEqual(["enabled", "new1:Sample 1", "new2:Sample 2", "new3:Sample 3", "newcheck:true"]);
+    // Without the enabling step, the unchanged live guard must fail safely.
+    const current = await (await f.post("manual-discovery-flows/recall", { url: f.url })).json();
+    const edited = await f.save(current.flows[0].steps.slice(1), { id: flow.id, expectedRevision: current.revision });
+    f.variant("deferred");
+    const failed = await f.post("manual-discovery-flows/verify", { url: f.url, id: flow.id, expectedRevision: edited.revision, expectedElementRevision: 2 });
+    expect(failed.ok()).toBe(true);
+    expect(await failed.json()).toMatchObject({ status: "failed", passed: 0, failed: 1, notExecuted: 3 });
+    expect(f.events).toEqual([]);
+    await f.restart();
+    const recalled = await (await f.post("manual-discovery-flows/recall", { url: f.url })).json();
+    for (const item of additions) expect(recalled.elements.find((element: { id: string }) => element.id === item.id).actions.length).toBeGreaterThan(0);
     expect(f.counts()).toEqual({ providerCalls: 0, redirectedRequests: 0 });
   } finally { await f.close(); }
 });

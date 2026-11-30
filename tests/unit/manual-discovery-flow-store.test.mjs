@@ -81,8 +81,8 @@ test("flow saves validate names, revisions, eligible elements, and action-specif
     { steps: [step(text, "fill", "a".repeat(501))] },
     { steps: [step(text, "clear", "value")] }, { steps: [step(button, "press")] },
     { steps: [{ ...fill, selector: "body" }] }, { steps: [step(button, "fill", "Sample")] },
-    { steps: [step(unverified, "fill", "Sample")] }, { steps: [step(readOnly, "clear")] },
-    { steps: [step(dropdown, "click")] }, { steps: [step(disabled, "click")] },
+    { steps: [step(unverified, "fill", "Sample")] },
+    { steps: [step(dropdown, "click")] },
     { url: url + "?ignored=true" },
   ]) await assert.rejects(save(payload), { status: 400 }, JSON.stringify(payload));
   await assert.rejects(save({ steps: [step(otherButton, "click")] }), { status: 409 });
@@ -130,4 +130,41 @@ test("corrupt flow storage cannot be overwritten or allow a referenced element t
   await writeFile(join(root, "discovery-flows", "paused.json"), "historical fixture");
   await flows.save({ ...request, url: other, steps: [step((await elements.recall({ url: other })).elements[0], "click")] });
   assert.equal(await readFile(join(root, "discovery-flows", "paused.json"), "utf8"), "historical fixture");
+});
+
+test("rediscovered supported controls retain authoring actions regardless of historical state", async t => {
+  const { flows, elements, button, disabled, readOnly, unverified, dropdown } = await fixture(t);
+  const original = await flows.save({ url, name: "Existing flow", expectedRevision: 0, steps: [step(button, "click")] });
+  const additions = [
+    observation(8, "textbox", { flowTextEntry: true, disabled: true }),
+    observation(9, "textbox", { flowTextEntry: true, readOnly: true }),
+    observation(10, "textbox", { flowTextEntry: true, disabled: true }),
+    observation(11, "checkbox", { disabled: true }),
+  ];
+  const scan = elements.registerScan(url, {
+    status: "observed", requestedPageMatched: true, observedAt: "2026-11-30T12:01:00.000Z", elements: additions,
+  });
+  const appended = await elements.save({ ...scan, expectedRevision: 1, confirmNew: true,
+    selected: additions.map(({ id, name }) => ({ id, name })) });
+  const recalled = await flows.recall({ url });
+  assert.equal(recalled.elementRevision, appended.revision);
+  assert.deepEqual(recalled.flows, original.flows);
+  for (const element of additions) {
+    const candidate = recalled.elements.find(item => item.id === element.id);
+    assert.deepEqual(candidate.actions.map(action => action.id), element.type === "checkbox" ? ["check", "uncheck"] : ["fill", "clear"]);
+    assert.match(candidate.availabilityNote, /when scanned/);
+  }
+  assert.equal(recalled.elements.find(item => item.id === disabled.id).actions[0].id, "click");
+  assert.equal(recalled.elements.find(item => item.id === readOnly.id).actions[0].id, "fill");
+  for (const element of [unverified, dropdown]) {
+    const candidate = recalled.elements.find(item => item.id === element.id);
+    assert.deepEqual(candidate.actions, []);
+    assert.ok(candidate.availabilityNote);
+  }
+  const updated = await flows.save({ url, id: original.flows[0].id, name: "Existing flow", expectedRevision: 1,
+    steps: [...original.flows[0].steps, ...additions.map(element =>
+      element.type === "checkbox" ? step(element, "check") : step(element, "fill", "Synthetic value"))] });
+  const prepared = await flows.prepareVerification({ url, id: updated.flows[0].id, expectedRevision: 2, expectedElementRevision: 2 });
+  assert.equal(prepared.steps.length, 5);
+  assert.deepEqual(prepared.steps.slice(1).map(item => item.element.id), additions.map(element => element.id));
 });
