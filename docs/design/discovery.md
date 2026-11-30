@@ -1,6 +1,6 @@
 # Feature design — Discovery
 
-**Status:** Increment 1 accepted by maintainer (scanning works) · Increment 2 scoped
+**Status:** Increment 1 accepted by maintainer (scanning works) · Increment 2 approved for implementation
 
 **Owner:** Maintainer  
 **Updated:** 30 November 2026
@@ -146,7 +146,7 @@ Authentication, semantic matching, flow composition and advanced discovery are o
 | DISC-D04 | Start with a single-page DOM scan of interactive controls only. | Isolate basic element discovery before flows; passive assertion targets and interaction effects can wait. | Agreed scope |
 | DISC-D05 | Use deterministic scanning and type-based sequential element names, with manual renaming. Defer suggested semantic names. | Isolate basic identification from AI interpretation and naming complexity. | Agreed direction |
 | DISC-D06 | Paginate found elements by 10; persist and recall saved elements per URL; rediscover to add elements. | Separate stored knowledge from live discovery and make long inventories manageable. | Agreed direction |
-| DISC-P01 | Local JSON, 10 per page in saved view too, explicit selected save, conservative duplicate review and simple URL scope. | Minimal implementation choices for increment 2; no automatic reconciliation or database. | Proposed implementation defaults |
+| DISC-D07 | Local JSON, 10 per page in saved view too, explicit selected save, conservative duplicate review and simple URL scope. | Minimal implementation choices for increment 2; no automatic reconciliation or database. | Agreed 30 November 2026 |
 
 ## 10. Increment 1 implementation and manual acceptance
 

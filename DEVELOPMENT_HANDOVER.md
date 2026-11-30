@@ -4,11 +4,27 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) remains paused.
 
+## Active Codex handover — Discovery increment 2
+
+**Approved by maintainer:** 30 November 2026. Increment 1 is accepted for progression; user reports scanning works. Implement only pagination, persistence and recall. The [design](docs/design/discovery.md#11-increment-2-acceptance) is authoritative.
+
+### Work in order
+
+1. Inspect current scanner, UI, regression tests and branch CI. Preserve the working scan and all paused functionality.
+2. Add 10-item pagination to found and saved views. Preserve names and selections across pages; test 23 controls (10/10/3).
+3. Add validated, versioned, atomic local JSON storage per canonical page URL, using explicit selected-element save as approval. Store stable IDs, user names, types, locator candidates, supported actions and observed state/time. No raw DOM, form values or secrets. No automatic saving on scan.
+4. Add recall by URL with zero requests to the target site or AI provider. Verify after server restart and for distinct paths. Distinguish empty state from error.
+5. Require rediscovery to add elements. Preserve saved identities/names and records absent from a later scan. No silent duplicate insertion, remapping, overwrite or deletion. A positional CSS match is not proof of identity; flag uncertainty for review and do not pretend full reconciliation is implemented. Use simple conservative handling.
+6. Test all acceptance cases in the design, including edits/selections across pages, explicit save spanning pages, failed scans/writes and invalid files, unchanged and changed rediscovery, zero AI and unchanged ordinary test creation/execution. Keep previous deterministic regression coverage; update intentional UI expectations without weakening the original scanner checks.
+7. Run typecheck, build, targeted tests and appropriate CI. Diagnose failures before fixing; report actual results, commits and manual acceptance instructions. Update this handover and design implementation status. Stop for independent review and manual acceptance.
+
+**Boundaries:** No flows, semantic retrieval, AI, authentication, interaction execution, automatic naming, advanced discovery or complex reconciliation. No live Groq calls, main merge or release. No vault key needed. Initial saved URL scope excludes query/fragment/userinfo; do not silently strip them. Existing prototype data must remain untouched.
+
 ## Current design checkpoint
 
 Discovery increment 1 implements a single **Page URL**, **Scan page**, and a list of standard controls. It reuses the Playwright inventory, applies interactive-type filtering before the inventory limit, and keeps each editable sequential name separate from the scan-local ID and uniquely observed structural CSS locator. Potential actions are static by type. Every scan starts fresh. The UI reports incomplete or failed scans. Page labels, field values, provider calls and persistent evidence are outside the scan path.
 
-Default server instances pause the earlier advanced routes and guided Discovery hints. The existing authentication gate remains default off. Coverage for those implementations uses explicit test or benchmark opt-ins. Ordinary test generation, execution and execution-derived learning still use their existing paths. Prior Discovery and vault data are preserved. Maintainer reports scanning works. Discovery increment 2 only: paginate found and saved elements (10 per page), explicitly save selected elements to local URL-scoped JSON, recall all saved elements for a URL without scanning, and rediscover to add. Keep stable saved IDs/names, avoid silent duplicates or remapping, preserve existing data on failure. Read docs/design/discovery.md for acceptance and proposed implementation defaults; no AI, flows, authentication or advanced memory integration. Stop after validation and handover. Current pagination and storage are not yet implemented. Increment 1 validation remains historical evidence, not increment 2 acceptance.
+Default server instances pause the earlier advanced routes and guided Discovery hints. The existing authentication gate remains default off. Coverage for those implementations uses explicit test or benchmark opt-ins. Ordinary test generation, execution and execution-derived learning still use their existing paths. Prior Discovery and vault data are preserved. Maintainer reports scanning works. Discovery increment 2 only: paginate found and saved elements (10 per page), explicitly save selected elements to local URL-scoped JSON, recall all saved elements for a URL without scanning, and rediscover to add. Keep stable saved IDs/names, avoid silent duplicates or remapping, preserve existing data on failure. Read docs/design/discovery.md for acceptance and approved implementation defaults; no AI, flows, authentication or advanced memory integration. Stop after validation and handover. Current pagination and storage are not yet implemented. Increment 1 validation remains historical evidence, not increment 2 acceptance.
 
 ## Historical scope — single-page flows after element scanning
 
@@ -29,7 +45,7 @@ Authentication remains behind its existing development opt-in `ENABLE_AUTH_DISCO
 
 - Started from `1c51913`. The new Chromium test initially reproduced the missing scan endpoint (`404`). After implementation, local typecheck, build and the scan regression passed. The synthetic page checks interactive-only DOM order, duplicate labels, render-time controls, observed states, unique structural locators, transient renames, scan errors, paused routes and zero provider calls or saved results.
 - Locally, 406 unit tests and seven focused Chromium checks passed, including ordinary test creation and execution, default-off authentication and guided Discovery retrieval, and opt-in coverage for the preserved prototypes.
-- The [full deterministic GitHub gate for `50ff6a5`](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46414192951) passed typecheck, build, 406 unit tests, 368 browser tests and 12 smoke tests. The live Groq job was skipped. Stop here for maintainer review and [manual acceptance](docs/design/discovery.md#10-increment-1-implementation-and-manual-acceptance).
+- The [full deterministic GitHub gate for `50ff6a5`](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46414192951) passed typecheck, build, 406 unit tests, 368 browser tests and 12 smoke tests. The live Groq job was skipped. The maintainer subsequently reported scanning works and approved increment 2. The [increment 1 manual checklist](docs/design/discovery.md#10-increment-1-implementation-and-manual-acceptance) remains historical; not every individual manual case was independently reported.
 
 ## Historical authentication validation
 
@@ -45,11 +61,11 @@ Authentication remains behind its existing development opt-in `ENABLE_AUTH_DISCO
 
 ## Independent review checkpoint
 
-The maintainer has agreed to use Codex for implementation and the ChatGPT project for independent technical review and architectural guidance. The first review is recorded in [docs/engineering-reviews.md](docs/engineering-reviews.md), including what to preserve, six source-review observations, priorities, rationale and proposed acceptance. Read it before subsequent work. These findings are not an instruction to begin implementing immediately: manual acceptance is still the next step, then agree a prioritised correction batch. Keep this record current with causes, reasons, commits and verified regression evidence so either agent can take over without conversation access.
+The maintainer has agreed to use Codex for implementation and the ChatGPT project for independent technical review and architectural guidance. The first review is recorded in [docs/engineering-reviews.md](docs/engineering-reviews.md), including what to preserve, six source-review observations, priorities, rationale and proposed acceptance. Read it before subsequent work. Those authentication findings remain deferred. They do not expand the current increment 2 scope. Keep this record current with causes, reasons, commits and verified regression evidence so either agent can take over without conversation access.
 
 ## Manual acceptance and boundaries
 
-Follow the [Discovery increment 1 checklist](docs/design/discovery.md#10-increment-1-implementation-and-manual-acceptance) using the bundled task-list demo. The [authentication checklist](docs/authentication-discovery.md#manual-acceptance-checklist) remains available for the paused prototype.
+After increment 2 implementation, follow the [increment 2 acceptance criteria](docs/design/discovery.md#11-increment-2-acceptance) and supply a manual checklist against a suitable controlled fixture. The [authentication checklist](docs/authentication-discovery.md#manual-acceptance-checklist) remains available for the paused prototype.
 
 The paused authentication vault assumes a single process and a separately provisioned key. Preserve the key for any existing vault. External assets, WebSockets, service workers, popups, SSO and MFA are unsupported in the isolated authentication context. Account overrides in Test Instructions, the test editor and ordinary execution remain deferred, alongside network/API testing and autonomous exploration.
 
