@@ -1,0 +1,44 @@
+# Agent engineering instructions
+
+These are maintainer-approved working conventions for the AI UI Testing Agent. Read this file and DEVELOPMENT_HANDOVER.md before making changes. README.md, ROADMAP.md, docs/ and relevant GitHub issues provide project context. Verify actual branch HEAD, code and CI results; handover notes may become stale.
+
+## Product and architecture
+
+- Portfolio-quality AI-native QA/SDET project first; commercialisation is optional. Prefer reliable, demonstrable functionality over speculative scope.
+- TypeScript, Playwright, Node 22, deterministic runner and human-reviewed structured test definitions. AI interprets intent and proposes actions; deterministic code validates, executes, manages credentials and reports results. Do not turn the runner into an arbitrary code execution engine.
+- Discovery first: understand the application before generating tests. Guided discovery is preferred for establishing knowledge; execution-derived learning is supplementary.
+- A successful browser interaction is not proof of correct test intent or an authenticated state. Preserve explicit user instructions, negative constraints, assertion values and requirement traceability. Never silently add actions or change expectations.
+- Persistent generation-relevant knowledge requires explicit human approval. Distinguish observations, inferred relationships and verified requirements. Passed steps from a failed run can be candidates, but not automatically retained; later observations may depend on an incorrect earlier step. Do not silently overwrite conflicting evidence. Respect scope, freshness, provenance, quarantine and version.
+- Approved memory is advisory and may be stale. Current observed evidence takes precedence. A failed lookup or uncertain state should produce meaningful recovery guidance; aim for intuitive two-click recovery where possible.
+- Authentication flows are reusable and independent of accounts; support multiple named accounts per application/environment and default selection. Verify the outcome separately from the login click, pin exact flow/account/credential revisions, and require separate retention approval. Credential switching is deterministic, not an AI call.
+
+## Working practice
+
+- Work autonomously through implementation, test execution, diagnosis and correction once the scope is agreed. Avoid repeatedly requesting routine decisions. Pause only for material scope, security, irreversible action or unresolved product decisions.
+- Reproduce reported defects with existing evidence or a targeted test before changing production code. Identify the failure mechanism; add regression coverage. Do not merely intuit a bug from source, relax assertions, disable tests, increase timeouts or add retries to make CI green.
+- Make focused, reviewable commits on the active feature branch. Inspect git status and actual changes before editing; preserve other work. Do not merge into main, publish a release, create a tag, force-push, or deploy without explicit maintainer approval.
+- Keep README/roadmap accurate, make upcoming functionality prominent, and update relevant issues/handover notes at milestones. Distinguish implemented, tested, verified and planned work. Do not claim tests ran when they did not.
+- Give the maintainer milestone summaries, actual test results, blockers, commit/branch information and precise manual acceptance steps. Where tooling supports it, continue through tests and CI without waiting for a user to relay pipeline results. Do not promise unattended work outside the available session.
+
+## Test and release strategy
+
+- Setup: Node 22; npm ci; npx playwright install chromium (with dependencies in CI). Local application: npm start; see console URL. Local fixture mode and injected providers are preferred for deterministic tests.
+- Run npm run typecheck, npm run build, npm run test:unit and targeted Playwright specs for changes. Use npm run test:sanity for development. Full acceptance: npm run test:smoke and npm test. Inspect package.json and workflow files for actual flags and environment.
+- CI supports commit markers [test:generation], [test:ui], [test:locators], [test:compile] and other configured scopes; [full-regression] requests complete deterministic coverage. Verify the selected scope and job conclusions. Maintain full-suite checks twice daily on the active release feature branch, daily on main and before release; inspect existing scheduling before altering it.
+- Tests must distinguish generation fidelity, schema validity, requirements preservation and execution outcome. A schema-valid draft or passing execution alone is not evidence of a correct generated test. Independently score expected actions/locators/assertions against frozen oracles.
+- Release targets: >=95% first-model-pass fidelity on representative supported scenarios, >=98% final fidelity after bounded automatic recovery, >=99% final schema acceptance; not yet demonstrated. Report clean first-pass separately and distinguish incomplete/provider-blocked runs. Compare off/empty/populated memory conditions. Do not retune on held-out acceptance data.
+- Hosted Groq quota is limited. Do NOT make live model calls, use a live CI marker/profile, or consume provider credentials unless the maintainer explicitly authorises that experiment. Mock/inject the model for deterministic tests. A successful auth check is not evidence of inference availability.
+- Current controlled-memory release blocker #159 is separate from authentication discovery. Do not treat a green deterministic suite as closing an outstanding live/safety gate.
+
+## Credentials and safety
+
+- Work only with authorised synthetic test environments/accounts. No arbitrary external sign-in, destructive exploration, real credentials in tests or cross-origin credential transfer.
+- Never place actual credentials or encryption keys in tracked files, draft/test JSON, memory, model prompts, logs, export, telemetry, screenshots or traces. Use synthetic values in regression fixtures. No plaintext fallback. Secret resolution is local and scoped; fail closed on missing, stale, ambiguous or wrong-scope credentials.
+- Avoid leaking secrets through DOM inspection, error text, URLs, request logs or diagnostic artifacts. Disable sensitive evidence where safe redaction cannot be guaranteed; document residual limits. Encryption at rest is not proof of complete runtime security.
+- The initial encrypted vault requires externally supplied DISCOVERY_VAULT_KEY. Do not generate or persist an automatic fallback key. No HTTP route should return actual stored credentials. Validate account existence, scope, deletion and rotation before integration. Never log environment secret values.
+
+## Scope boundaries
+
+- Current next milestone: finish authentication discovery on feat/discovery-authentication, with secure multi-account management, deterministic verification and explicit memory retention. Read docs/authentication-discovery.md and issue #160.
+- Account overrides in Test Instructions, post-generation editor and per-execution selection are explicitly deferred until discovery is complete, with a zero-AI-call design. Preserve intentional invalid credentials in negative tests.
+- SSO/MFA and bounded autonomous exploration are later phases. API testing is later; current focus is discovery and memory effectiveness.
