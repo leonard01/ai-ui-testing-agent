@@ -34,7 +34,9 @@ Follow [section 14 of the design](docs/design/discovery.md#14-increment-3--manua
 
 **Implementation checkpoint.** The default workspace now has Elements and Flows. The editor uses current saved element names and server-derived action options. Drafts survive switching sections, and switching the loaded page or flow asks before discarding edits. The loopback authoring API and versioned JSON under `generated/discovery-manual-flows` are independent of the paused authentication workspace. Writes use the same per-page lock as element deletion. New scans record positive text-entry type evidence, so legacy textboxes remain saved with their IDs and locators but are unavailable for Enter text or Clear text. See [implementation details and recovery](docs/design/discovery.md#increment-3-implementation) and the [manual flow checklist](docs/design/discovery.md#increment-3-manual-acceptance).
 
-**Local validation.** Typecheck and build passed. All 10 focused Discovery storage tests passed, including stale and competing writes, both deletion orders, and corrupt data. The 5 existing element browser tests and the new full flow authoring browser test passed. The first flow test run exposed an ambiguous text-field locator caused by the paused editor's hidden “Flow name” field. The test now selects the visible textbox by role, preserving the paused editor. The application fixture checks observed target requests and an injected model stub checks provider calls during authoring and recall.
+**Local validation.** Typecheck and build passed. All 10 focused Discovery storage tests passed, including stale and competing writes, both deletion orders, and corrupt data. The 5 existing element browser tests and the new full flow authoring browser test passed. The first flow test run exposed an ambiguous text-field locator caused by the paused editor's hidden “Flow name” field. The test now selects the visible textbox by role, preserving the paused editor. The application fixture checks observed target requests and an injected model stub checks provider calls during authoring and recall. All 416 unit tests passed on the serial rerun with local loopback access. The default Windows sandbox had denied connections in two existing credential API tests. The rebuilt fixture served `/`, `/flow` and `/other` on a spare port while port 3201 was occupied.
+
+**GitHub validation.** Checkpoint `f5c6fb3` passed the [full deterministic gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46427546126): typecheck, build, 416 unit tests, 12 independent smoke tests, and 373 browser and structured-runner tests. The capability fixture and production inspection checks passed. The live Groq job was skipped.
 
 **Next step.** Independent review and maintainer acceptance of both increments. Further implementation needs a separate approved scope.
 
@@ -82,7 +84,7 @@ Default server instances pause the earlier advanced routes and guided Discovery 
 
 ## Historical scope — single-page flows after element scanning
 
-Authentication remains behind its existing development opt-in `ENABLE_AUTH_DISCOVERY=1`. The acceptance pack for that prototype is suspended and prior findings AUTH-R01–R09 remain open. Flow authoring, execution and retrieval are deferred.
+Authentication remains behind its existing development opt-in `ENABLE_AUTH_DISCOVERY=1`. The acceptance pack for that prototype is suspended and prior findings AUTH-R01–R09 remain open. Increment 3 implements manual authoring in the default Discovery workspace. Execution and retrieval remain deferred.
 
 ## Checkpoints and implementation
 
