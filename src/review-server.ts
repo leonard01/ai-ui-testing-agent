@@ -25,6 +25,7 @@ import { ensureAllowedNavigation } from "./inspect.js";
 import {filterInitialMemoryHints} from "./initial-memory-validation.js";
 import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages } from "./application-discovery.js";
 import { createGuidedDiscovery } from "./guided-discovery.js";
+import { readDiscoveryFlowWorkspace, saveDiscoveryFlowWorkspace, DiscoveryFlowStorageError } from "./discovery-flow-storage.js";
 import { readDiscoveryKnowledge, updateDiscoveryName, updateDiscoveryNames } from "./discovery-knowledge.js";
 import { getReconciledDiscoveryHints } from "./discovery-generation.js";
 import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
@@ -887,7 +888,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
-      if (req.method !== "POST" || !["/api/discovery-knowledge", "/api/discovery-knowledge/name", "/api/discovery-knowledge/names", "/api/discover-application", "/api/discover-pages", "/api/guided-discovery/start", "/api/guided-discovery/capture", "/api/guided-discovery/attest", "/api/guided-discovery/close", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path)) {
+      if (req.method !== "POST" || !["/api/discovery-flows/read", "/api/discovery-flows/save", "/api/discovery-knowledge", "/api/discovery-knowledge/name", "/api/discovery-knowledge/names", "/api/discover-application", "/api/discover-pages", "/api/guided-discovery/start", "/api/guided-discovery/capture", "/api/guided-discovery/attest", "/api/guided-discovery/close", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path)) {
         json(res, 404, { error: "Not found" });
         return;
       }
@@ -900,6 +901,19 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         body = await readJSON(req);
       } catch (error) {
         json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+        return;
+      }
+      if (path === "/api/discovery-flows/read" || path === "/api/discovery-flows/save") {
+        try {
+          const result = path.endsWith("/read")
+            ? await readDiscoveryFlowWorkspace(savedDir, body)
+            : await saveDiscoveryFlowWorkspace(savedDir, body);
+          json(res, 200, result);
+        } catch (error) {
+          if (error instanceof DiscoveryFlowStorageError)
+            json(res, error.status, {error: error.message});
+          else json(res, 500, {error: "Discovery flow storage unavailable"});
+        }
         return;
       }
       if(path==="/api/learning/quarantine"){
