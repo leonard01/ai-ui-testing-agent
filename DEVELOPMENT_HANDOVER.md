@@ -27,6 +27,10 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 - Next step is maintainer manual acceptance of the feature branch using the synthetic fixture. Record any discrepancies against the checklist and reproduce them before changing production code. The full deterministic green result applies to the code at `83f2aae`.
 - Use `npm run typecheck`, `npm run build`, `npm run test:unit`, `npx playwright test tests/discovery-auth.spec.ts tests/discovery-flow-editor.spec.ts`, `npm run test:sanity`, `npm run test:smoke`, and `npm test`. Browser and HTTP regression tests need loopback access. The isolated runner is separate from the Playwright test page and supports the normal `PLAYWRIGHT_BROWSERS_PATH` configuration.
 
+## Independent review checkpoint
+
+The maintainer has agreed to use Codex for implementation and the ChatGPT project for independent technical review and architectural guidance. The first review is recorded in [docs/engineering-reviews.md](docs/engineering-reviews.md), including what to preserve, six source-review observations, priorities, rationale and proposed acceptance. Read it before subsequent work. These findings are not an instruction to begin implementing immediately: manual acceptance is still the next step, then agree a prioritised correction batch. Keep this record current with causes, reasons, commits and verified regression evidence so either agent can take over without conversation access.
+
 ## Manual acceptance and boundaries
 
 Follow the [manual checklist](docs/authentication-discovery.md#manual-acceptance-checklist) using the bundled synthetic fixture. The fixture covers two roles, multi-page sign-in, logout, invalid credentials, a public false-success outcome, and generation with Site Memory enabled or disabled. Use **Prewritten demonstration · no AI**. Running a verification and retaining it are separate user decisions.

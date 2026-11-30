@@ -20,6 +20,15 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 - Keep README/roadmap accurate, make upcoming functionality prominent, and update relevant issues/handover notes at milestones. Distinguish implemented, tested, verified and planned work. Do not claim tests ran when they did not.
 - Give the maintainer milestone summaries, actual test results, blockers, commit/branch information and precise manual acceptance steps. Where tooling supports it, continue through tests and CI without waiting for a user to relay pipeline results. Do not promise unattended work outside the available session.
 
+## Independent review and engineering feedback
+
+- The maintainer and ChatGPT project define product scope, architecture and acceptance; Codex primarily implements and validates. Either agent may continue from committed checkpoints.
+- Significant milestones require an independent review of the actual diff, tests, architectural compliance, security, requirement preservation, false-positive risks, usability, recovery, maintainability and unnecessary complexity. Green CI is necessary but does not establish functional completeness.
+- Read [docs/engineering-reviews.md](docs/engineering-reviews.md) before starting subsequent work. It records observations, requested changes, reasons, priorities, evidence and acceptance conditions. Apply accepted principles to future work, not just to the original defect. Distinguish a source-review hypothesis from a reproduced defect, a proposed improvement from approved scope, and a closed finding from an open one.
+- When implementing a review correction, record the cause, why the change was selected, alternatives or tradeoffs where material, test evidence and commit reference in the review record and handover. If a proposed fix is inappropriate, explain with evidence rather than blindly applying it. Do not silently close findings or broaden scope.
+- Retain the good parts of a reviewed implementation; prefer narrowly justified corrections to wholesale rewrites. Keep user-visible functionality and deterministic evidence at the centre of acceptance.
+- Manual acceptance and independent review are separate from implementation. Do not merge or release until the maintainer approves; findings marked proposed or deferred are not permission to implement them immediately.
+
 ## Test and release strategy
 
 - Setup: Node 22; npm ci; npx playwright install chromium (with dependencies in CI). Local application: npm start; see console URL. Local fixture mode and injected providers are preferred for deterministic tests.
