@@ -22,6 +22,7 @@ type ElementObservation = {
   disabled: boolean;
   readOnly: boolean;
   flowTextEntry?: true;
+  flowNativeFormControl?: boolean;
   flowFieldEvidence?: "text" | "username" | "password" | "blocked";
   flowUsernameInput?: true;
   flowFieldFingerprint?: string;
@@ -251,6 +252,8 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
                         disabled: node.matches(":disabled") || !!node.closest('[aria-disabled="true"],[inert]'),
                         readOnly: node.matches('[aria-readonly="true"],input[readonly],textarea[readonly]'),
                       };
+                      if (type === "dropdown") observation.flowNativeFormControl = node instanceof HTMLSelectElement && !node.multiple && node.size <= 1;
+                      if (type === "radio" || type === "number") observation.flowNativeFormControl = node instanceof HTMLInputElement && node.type === type;
                       elementResults.push(observation);
                       if (purpose && purpose !== "blocked" && node instanceof HTMLInputElement) {
                         const { form, name, id, type } = node;

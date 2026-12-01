@@ -30,7 +30,7 @@ Our upcoming architecture is **discovery → persistent application knowledge �
 
 **Current Discovery checkpoint (30 November 2026).** **Elements** includes page-local bulk selection, persisted scan history, saved name edits and confirmed removal. **Flows** lets you author, reorder and save single-page drafts using saved controls. Both increments are ready for independent review and manual acceptance. [Element management checklist](docs/design/discovery.md#increment-2a-manual-acceptance) · [Flow authoring checklist](docs/design/discovery.md#increment-3-manual-acceptance).
 
-**Latest Discovery checkpoint.** **Discovery → Credentials** manages scoped test accounts without key setup. By default, usernames and passwords last until the review server restarts. Account aliases and flows stay saved. A manual flow can bind one account and verify a reviewed native sign-in outcome. [Credential-backed flow acceptance](docs/design/discovery.md#credential-backed-manual-acceptance).
+**Latest Discovery checkpoint.** Ordinary Discovery flows and approved saved-flow tests can select an option in a native dropdown, select a native radio button, and enter a number in a native input. Authentication and credential-backed authoring are paused in the normal UI. [Manual acceptance](docs/design/discovery.md#native-form-controls-manual-acceptance) · [Interaction checklist](docs/design/discovery-interaction-checklist.md).
 
 **Use saved flow.** New Test creates an interaction-only draft from one ordinary saved flow. Review and approve its fixed snapshot, save it to the website catalog, then execute it from Run Tests and inspect its History entry. [Increment 5 manual acceptance](docs/design/discovery.md#increment-5-manual-acceptance).
 
@@ -38,7 +38,7 @@ Our upcoming architecture is **discovery → persistent application knowledge �
 
 **Earlier prototypes (paused):** The authentication editor, vault, runner, retention and advanced discovery implementation remain in the repository with their regression coverage and stored data. Ordinary test generation and execution remain available.
 
-**Paused authentication discovery (feature branch; opt-in development only):** the dedicated Discovery editor supports named accounts, write-only encrypted credentials, editable sign-in suggestions, isolated verification, and separate retention approval. Retained sign-in evidence can be reviewed as a prerequisite when generation instructions request the exact account. See the [synthetic fixture and manual acceptance checklist](docs/authentication-discovery.md).
+**Paused authentication discovery:** the implementation and saved data are retained for later work. The previous workflows are documented in the [historical authentication acceptance pack](docs/authentication-discovery.md).
 
 [Full deterministic regression checkpoint](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46271714200/attempts/2) passed after one intermittent connection reset on the first attempt. Subsequent targeted regression passed for [automatic candidate review](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46273176905), [click recording](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46273758597), and [multi-state retrieval](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46274177249).
 

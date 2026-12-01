@@ -6,6 +6,24 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
   return createServer((request, response) => {
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     if (request.url === "/other") return response.end("<!doctype html><button>Other page</button>");
+    if (request.url === "/controls") return response.end(`<!doctype html><h1>Native form controls</h1>
+      <label>Delivery <select id="delivery"><option value="later">Standard</option><option value="today">Express</option><option disabled>Unavailable</option></select></label>
+      <fieldset><legend>Packaging</legend>
+        <label><input type="radio" name="packing" value="box" checked> Box</label>
+        <label><input type="radio" name="packing" value="bag"> Bag</label>
+      </fieldset>
+      <label>Quantity <input id="quantity" type="number" min="1" max="10" step="1" value="1"></label>
+      <button type="button" id="summary">Show order</button>
+      <output aria-label="Order summary"></output>
+      <script>
+        document.getElementById('summary').onclick = () => {
+          document.querySelector('output').textContent = [
+            document.getElementById('delivery').selectedOptions[0].label,
+            document.querySelector('input[name=packing]:checked').value,
+            document.getElementById('quantity').value,
+          ].join(' / ');
+        };
+      </script>`);
     if (request.url === "/flow") return response.end(`<!doctype html><h1>Flow authoring fixture</h1>
       <label>Task <input id="task" type="text"></label>
       ${omitFlowButton ? "" : '<button type="button" onclick="document.getElementById(\'task-result\').textContent = document.getElementById(\'task\').value">Add task</button>'}
@@ -32,5 +50,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   createDiscoveryElementsFixture(() => variant, process.argv.includes("--flow-missing"), () => process.argv.includes("--flow-expanded")).listen(3201, "127.0.0.1", () => {
     console.log("Discovery fixture at http://127.0.0.1:3201/");
     console.log("Manual flow fixture at http://127.0.0.1:3201/flow");
+    console.log("Native form controls at http://127.0.0.1:3201/controls");
   });
 }

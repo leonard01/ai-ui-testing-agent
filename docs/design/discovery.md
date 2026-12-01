@@ -365,6 +365,27 @@ Preserve the existing element/flow IDs, exact URL scope, explicit approval, dete
 
 Proposed engineering principle: never require AI to repeat functionality already reliably established by the application. Measure the benefit later against matched memory-off/empty/populated scenarios.
 
+### Increment 6a — native dropdowns, radios and number inputs
+
+The maintainer approved this batch on 1 December 2026. Reuse the existing scan, element records, ordinary flow editor and saved-flow test lifecycle. Credential and sign-in work is paused. [Element and interaction checklist](discovery-interaction-checklist.md).
+
+| Native control | Approved interaction | Authored value |
+| --- | --- | --- |
+| Single-select dropdown | Select option | Exact visible option label |
+| Radio button | Select radio button | The saved radio itself |
+| Number input | Enter number | A finite numeric literal |
+
+Verify each action on the saved single page, then review, approve, save and run the same flow from **New Test → Use saved flow**. Test the actual state change. Missing, ambiguous, disabled or incompatible targets stop the run with a reason. Reject missing, duplicate or disabled dropdown labels and numbers failing the live control's limits. Later steps are skipped after a failure. Existing ordinary and credential-backed flows retain their current behaviour. Custom widgets, multi-selects, additional interactions and credential changes remain separate batches.
+
+New scans distinguish qualifying native controls from custom variants and multi-select lists. Older saved elements keep their IDs and are checked against the live control. The existing runner’s ordinary select-by-value contract remains intact. Discovery uses an exact label and checks that it resolves uniquely to an enabled option. Number entry checks the input's native constraints before changing it. The normal UI exposes only ordinary flows and preserves existing credential-backed records and element dependencies.
+
+#### Native form controls manual acceptance
+
+1. Run `npm run start:demo`. In the review app, open **Discovery → Elements**. Scan `http://127.0.0.1:3201/controls` and save `dropdown1`, `radio2` (Bag), `number1`, and `button1` (Show order). Confirm the Discovery tabs are **Elements** and **Flows**.
+2. Open **Flows** at the same URL. Add steps for `dropdown1` → **Select option** with `Express`, `radio2` → **Select radio button**, `number1` → **Enter number** with `3`, and `button1` → **Click**. Save and choose **Verify with test run**. Expect four passes.
+3. In **New Test**, enter the same URL and a test name, choose **Use saved flow**, select the flow and generate a draft. Confirm it shows `Express` and `3`. Approve all steps and save. In **Run Tests**, run the approved test and check for a passing History entry.
+4. Edit the source flow to use `Unavailable` for the first step. Save and verify. Expect one failed step with a disabled-option reason and three steps skipped. Re-run the previously approved copy and confirm it still passes. Check the number bounds by restoring `Express`, using `11`, saving, and verifying. Expect the number step to fail and the button step to be skipped.
+
 ## 17. Increment 5 — use one saved flow in test creation
 
 **Objective:** select one existing flow, review it as a new test, save it and execute it through the ordinary test lifecycle without calling AI or rediscovering its steps.
@@ -426,6 +447,8 @@ Save test → Run Tests → Results / History
 A saved scan records one observation, not permanent action eligibility. Allow supported controls to be selected in authored flows even if they were disabled or read-only when scanned; label that state and require the control to be usable at the moment its step runs. Positive non-sensitive text-entry evidence remains mandatory. Unsupported types still cannot be selected. Do not bypass the restricted runner's live guards. This supports simple same-page enabling interactions without implementing automatic dynamic discovery. See DISC-R01 in the engineering review record. The actual maintainer page has not been reproduced; regression and CI validation are pending.
 
 ## 18. Credential-backed manual flows — approved 1 December 2026
+
+**Historical.** The maintainer paused this work when approving increment 6a. Normal startup hides the credential tab, account binding, sign-in controls and credential-backed flows. Saved records and the isolated regression suite remain available for later work.
 
 **Objective:** allow legitimate username/password interactions in the current Discovery → Elements → Flows → Verify workflow without exposing credential values or requiring users to type variable names. The maintainer approved the account dropdown design and requested a handover. Deliver a usable, bounded first increment before further UX refinements.
 

@@ -34,7 +34,7 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 
 **Current checkpoint (30 November 2026).** Increment 2a adds page-local bulk selection, persisted scan history, name edits and confirmed removal. Increment 3 adds local single-page flow authoring with ordered steps that reference saved elements. Both are implemented on the feature branch for independent review and manual acceptance. [Discovery design and acceptance](docs/design/discovery.md#increment-3-manual-acceptance).
 
-**Latest Discovery checkpoint.** Scoped account management and single-account manual sign-in verification are available without a vault key for local development. Re-enter credentials on the same saved account after a review-server restart. Release storage requirements will be reviewed separately. Ordinary saved-flow tests continue through New Test, Run Tests and History. [Credential-backed flow checklist](docs/design/discovery.md#credential-backed-manual-acceptance).
+**Latest Discovery checkpoint.** Expand ordinary flow support in approved batches. The first batch adds native dropdown selection, radio selection and number entry through verification and the saved-test lifecycle. Authentication and credential-backed authoring are paused for later review. [Discovery interaction checklist](docs/design/discovery-interaction-checklist.md).
 
 **Increment 4 is implemented on the feature branch.** Saved single-page flows can be run in Discovery with lightweight results shown below the editor. Independent review and manual acceptance are pending. [Increment 4 checklist](docs/design/discovery.md#increment-4-manual-acceptance).
 

@@ -426,7 +426,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       <nav id="discovery-sections" class="actions" aria-label="Discovery sections">
         <button type="button" id="show-discovery-elements" class="secondary" aria-controls="element-discovery" aria-current="true">Elements</button>
         <button type="button" id="show-manual-flows" class="secondary" aria-controls="manual-flow-editor">Flows</button>
-        <button type="button" id="show-manual-credentials" class="secondary" aria-controls="manual-credentials">Credentials</button>
+        <button type="button" id="show-manual-credentials" class="secondary" aria-controls="manual-credentials" hidden>Credentials</button>
       </nav>
       <div id="element-discovery">
         <form id="element-scan-form">
@@ -523,12 +523,14 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <select id="manual-flow-selection"></select>
           <label for="manual-flow-name">Flow name</label>
           <input id="manual-flow-name" type="text" maxlength="120" autocomplete="off">
+          <div id="manual-flow-account-controls" hidden>
           <label for="manual-flow-environment">Flow environment</label>
           <select id="manual-flow-environment"></select>
           <label for="manual-flow-account">Default account</label>
           <select id="manual-flow-account"></select>
           <button type="button" id="manual-flow-add-account" class="secondary">Add account</button>
           <p id="manual-flow-account-status" class="muted" role="status"></p>
+          </div>
           <div id="manual-flow-login" hidden>
             <label><input type="checkbox" id="manual-flow-submit"> Verify sign-in outcome</label>
             <div id="manual-flow-login-fields" hidden>
@@ -562,7 +564,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <h3 id="manual-flow-verdict" role="status"></h3>
           <p id="manual-flow-run-counts"></p>
           <p id="manual-flow-setup-error"></p>
-          <p id="manual-flow-authentication-result"></p>
+          <p id="manual-flow-authentication-result" hidden></p>
           <ol id="manual-flow-run-steps"></ol>
         </section>
       </div>
@@ -1080,6 +1082,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
   </div>
   <script>
     "use strict";
+    const manualCredentialDiscoveryEnabled = false;
     const $ = (id) => document.getElementById(id);
     const WELCOME_KEY = "ai-ui-testing-execution-explainer-v1";
     try { $("welcome-note").hidden = localStorage.getItem(WELCOME_KEY) === "seen"; }
@@ -2156,8 +2159,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           const source = flowTestReview.source.steps.find(item => item.id === step.id);
           card.append(make("strong", source ? `Step ${index} · ${source.action} — ${source.element}` : "Setup · Open saved page"));
           if (step.action.kind === "navigate") card.append(make("p", step.action.url));
-          if (source && step.action.kind === "fill" && source.action === "Enter text")
+          if (source && step.action.kind === "fill" && source.action !== "Clear text")
             card.append(make("p", "Value " + JSON.stringify(step.action.value)));
+          if (source && step.action.kind === "select-option")
+            card.append(make("p", "Option label " + JSON.stringify(step.action.value)));
           if (source) {
             const details = make("details", null, "step-details");
             details.append(make("summary", "Saved target"), make("code", step.action.target.value));
@@ -2843,7 +2848,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           for (const flow of result.flows) select.append(new Option(flow.name, flow.id));
           select.disabled = !result.flows.length;
           if (result.flows.some(flow => flow.id === previous)) select.value = previous;
-          status.textContent = result.credentialFlowsExcluded
+          status.textContent = manualCredentialDiscoveryEnabled && result.credentialFlowsExcluded
             ? "Credential-backed flows are available only in Discovery → Flows."
             : result.flows.length ? "" : "No saved flows for this exact URL. Create one in Discovery → Flows.";
         } catch (error) {
@@ -5520,6 +5525,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     $("authentication-discovery-editor").hidden = !authenticationDiscoveryEnabled;
     $("open-flow-discovery").hidden = !authenticationDiscoveryEnabled;
     $("authentication-discovery-link-note").hidden = !authenticationDiscoveryEnabled;
+    $("show-manual-credentials").hidden = !manualCredentialDiscoveryEnabled;
+    $("manual-flow-account-controls").hidden = !manualCredentialDiscoveryEnabled;
+    $("manual-flow-authentication-result").hidden = !manualCredentialDiscoveryEnabled;
     const defaultManualEnvironment = "00000000-0000-4000-8000-000000000001";
     const postManualAccount = (action, body) => requestJSON("/api/manual-discovery-accounts/" + action, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -5528,7 +5536,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("manual-account-username").value = $("manual-account-password").value = "";
     }
     (() => {
-      if (authenticationDiscoveryEnabled) return;
+      if (authenticationDiscoveryEnabled || !manualCredentialDiscoveryEnabled) return;
       const address = $("manual-account-origin"), environment = $("manual-account-environment");
       const editor = $("manual-account-editor"), select = $("manual-account-selection");
       const alias = $("manual-account-alias"), status = $("manual-account-status");
@@ -5653,10 +5661,12 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if (element.readOnly) observed.push("Read-only");
         const interaction = make("td", element.actions.join(", "));
         const purpose = element.credentialField ?? element.flowFieldEvidence;
-        if (purpose === "username" || purpose === "password") {
+        if (manualCredentialDiscoveryEnabled && (purpose === "username" || purpose === "password")) {
           interaction.textContent = purpose === "username" ? "Username · use a configured account" : "Password · use a configured account";
         } else if (element.type === "textbox" && !element.flowTextEntry) interaction.append(make("p", "Not available in flows: sensitive or unverified text entry.", "muted"));
-        else if (!["button", "link", "textbox", "checkbox"].includes(element.type)) interaction.append(make("p", "Not supported in flows yet.", "muted"));
+        else if (element.flowNativeFormControl === false) interaction.append(make("p", "Requires a supported native form control.", "muted"));
+        else if (!["button", "link", "textbox", "checkbox", "dropdown", "radio", "number"].includes(element.type))
+          interaction.append(make("p", "Not supported in flows yet.", "muted"));
         return [make("td", types[element.type]), make("td", observed.join(", ")), interaction];
       }
       const canSave = () => readable && scan && saved?.url === scan.url;
@@ -5693,7 +5703,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         });
         nameCell.append(name);
         if (existing) nameCell.append(make("p", existing.id === element.id ? `Saved as ${existing.name}` : `Review: overlaps saved position for ${existing.name}`, "muted"));
-        if (existing && !existing.flowFieldEvidence && element.flowFieldEvidence && canSave()) {
+        if (manualCredentialDiscoveryEnabled && existing && !existing.flowFieldEvidence && element.flowFieldEvidence && canSave()) {
           const review = make("button", "Review input evidence", "secondary");
           review.type = "button";
           review.onclick = () => {
@@ -5736,7 +5746,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             if (window.confirm(`Delete saved element “${element.name}”?`)) void changeSaved("remove", element, { confirmed: true });
           };
           controls.append(edit, remove);
-          if (element.flowUsernameInput) {
+          if (manualCredentialDiscoveryEnabled && element.flowUsernameInput) {
             const classify = make("button", element.credentialField ? "Classify as Standard text" : "Classify as Username", "secondary");
             classify.type = "button";
             classify.setAttribute("aria-label", classify.textContent + " · " + element.name);
@@ -5925,6 +5935,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         : element.actions;
       const actionFor = step => choicesFor(findElement(step.elementId)).find(action => action.id === step.action);
       async function loadFlowAccounts() {
+        if (!manualCredentialDiscoveryEnabled) { render(); return; }
         const origin = new URL(loaded.url).origin;
         const selectedEnv = draft.account?.environmentId || environment.value || defaultManualEnvironment;
         accounts = [];
@@ -6023,7 +6034,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         for (const [key, input] of Object.entries(loginFields)) input.value = draft.login?.[key] ?? (key === "role" ? "heading" : "");
         const hasSupportedElements = loaded.elements.some(element => choicesFor(element).length);
         $("manual-flow-element-help").textContent = hasSupportedElements
-          ? "The editor offers Click, Enter text, Clear text, Check and Uncheck where supported. Controls disabled, hidden or read-only when scanned must become usable before their step executes."
+          ? "Choose a saved control and one of its available interactions. Controls disabled, hidden or read-only when scanned must become usable before their step executes."
           : "Save supported controls in Elements to add steps for this page.";
         steps.replaceChildren(...draft.steps.map((step, index) => {
           const number = index + 1;
@@ -6073,6 +6084,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             value.maxLength = 500;
             value.autocomplete = "off";
             value.value = step.value ?? "";
+            if (step.action === "select-option") value.placeholder = "Exact option label";
+            if (step.action === "enter-number") { value.inputMode = "decimal"; value.placeholder = "Number"; }
             value.setAttribute("aria-label", `Step ${number} value`);
             value.setAttribute("aria-describedby", "manual-flow-help");
             value.oninput = () => { step.value = value.value; clearVerification(); updateControls(); };
@@ -6214,7 +6227,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           const action = actionFor(step);
           return !action || action.needsValue && !step.value?.trim();
         })) {
-          status.textContent = "Give the flow a name and at least one complete step. Enter text requires a value.";
+          status.textContent = "Give the flow a name and at least one complete step. Enter text requires a value. Select option requires its exact label. Enter number requires a number.";
           return;
         }
         void change(async () => {

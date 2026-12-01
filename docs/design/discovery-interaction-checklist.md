@@ -1,0 +1,46 @@
+# Discovery element and interaction checklist
+
+Track each control and interaction separately. The rows below distinguish existing ordinary-flow support, the approved native form batch, and candidates for later approval. Add site-specific widgets as they are encountered. Mark coverage complete only for the listed variant and execution paths, and link the evidence.
+
+## Completion checks for every approved pair
+
+- [ ] Discover the supported variant, save it with a stable ID and recall it without scanning again.
+- [ ] Author and save the interaction with its exact reviewed input. Make unsupported variants and required values clear.
+- [ ] Verify the saved flow and independently observe the expected application effect.
+- [ ] Generate a draft through **New Test → Use saved flow**, review the actual parameter, approve, save and run it. Confirm the same application effect and check History.
+- [ ] Check missing, changed, ambiguous, disabled and incompatible controls where applicable. Verify a failed step reports why and skips the rest.
+- [ ] Check variant-specific boundaries, older saved records, deterministic execution and the existing navigation and sensitive-control guards.
+- [ ] Run automated regressions, record the CI result and provide manual acceptance steps.
+
+## Current Discovery categories
+
+| Category | Existing or approved | Later candidates to evaluate |
+| --- | --- | --- |
+| Button | Existing: Click in the saved page | Distinguish submit and reset; toggle buttons; keyboard activation; navigation or dialogs as separately scoped capabilities |
+| Link | Existing: Click with saved-page boundaries | Reviewed same-site navigation, explicit new tab or download handling, keyboard activation |
+| Textbox | Existing: Enter text, Clear text on eligible ordinary inputs | Cover text, search, email, telephone, URL, textarea and contenteditable variants; type incrementally, press keys, commit, clear, autocomplete and validation cases |
+| Checkbox | Existing: Check, Uncheck | Tri-state and custom variants; keyboard activation |
+| Radio | Approved 6a: select one native radio | Group keyboard navigation; custom radio groups; required group behaviour |
+| Dropdown | Approved 6a: choose one exact option label on a native single-select dropdown | Select by value, single-select list sizes, multi-select, add/remove selections, custom listbox, editable combobox and suggestions |
+| Number | Approved 6a: enter a number in a native input | Clear, step up/down, optional blank, localized display, custom spinbutton |
+| Slider | Scanned | Set range value; keyboard adjustment; multi-thumb controls |
+| Date | Scanned | Set date, month, week and local date-time correctly; clear; test native and custom pickers |
+| Time | Scanned | Set time; clear; seconds and step constraints; custom time picker |
+| Color | Scanned | Set a reviewed color; native variations and custom picker |
+| Disclosure | Scanned | Expand and collapse `<details>` or a supported disclosure; check resulting state |
+| Switch | Scanned | Set on/off; distinguish state-aware set from toggle; keyboard operation |
+| File | Scanned | Explicit fixture-file selection, replace, clear, multiple files, permitted file types and directory variants |
+
+Native controls and compound form elements are catalogued in the HTML standard. [Input states](https://html.spec.whatwg.org/multipage/input.html) · [Form elements](https://html.spec.whatwg.org/multipage/form-elements.html)
+
+## Later coverage candidates
+
+- [ ] Selection and navigation widgets. Combobox and listbox, tabs, menus and menu buttons, accordion, tree and treegrid, interactive grid, breadcrumbs, pagination, carousel, and toolbar.
+- [ ] Overlays and dialogs. Open, close, accept, dismiss, move focus into the dialog, and return focus. Treat browser prompts, popovers and tooltips as distinct cases.
+- [ ] Rich interactions. Focus and blur, keyboard shortcuts, pointer hover, context menu, double-click, scroll, drag and drop, resize, and touch or gesture variants where required.
+- [ ] Editing and media. Rich-text editor and formatting commands, canvas controls, audio/video play, pause, seek and volume, and custom component controls.
+- [ ] Dynamic states and contexts. Controls revealed later, repeated rows and virtualized lists, overlays, frames, shadow DOM, browser tabs and popups, downloads, and navigation beyond the saved page.
+- [ ] Assertion targets. Visible text, headings, alerts, status, tables, progress, meters and validated control state are candidates for separate outcome/assertion work. Hidden inputs and decorative content do not require actions.
+- [ ] Credential and sign-in workflows last. Define separate requirements for sensitive inputs, approved account binding, login and logout, independent outcome checks, MFA and SSO.
+
+Use the accessibility patterns as a catalogue for custom widget roles, states and keyboard behaviour. [W3C ARIA Authoring Practices patterns](https://www.w3.org/WAI/ARIA/apg/patterns/)

@@ -9,9 +9,15 @@ const navigationId = "initial-navigation";
 export function mapManualFlow({ steps, url }: ResolvedManualFlow, identity: Pick<TestDefinition, "id" | "title" | "version">) {
   const actions: TestStep[] = steps.map(({ step, element, actionLabel }) => {
     const target = { by: "css" as const, value: element.locator.selector };
-    const action: TestAction = step.action === "fill" || step.action === "clear"
-      ? { kind: "fill", target, value: step.action === "fill" ? step.value : "" }
-      : { kind: step.action, target };
+    let action: TestAction;
+    switch (step.action) {
+      case "fill":
+      case "enter-number": action = { kind: "fill", target, value: step.value }; break;
+      case "clear": action = { kind: "fill", target, value: "" }; break;
+      case "select-option": action = { kind: "select-option", target, value: step.value }; break;
+      case "select-radio": action = { kind: "check", target }; break;
+      default: action = { kind: step.action, target };
+    }
     return { id: step.id, description: actionLabel, action };
   });
   const targetTypes = new Map(steps.map(({ step, element }) => [step.id, element.type]));

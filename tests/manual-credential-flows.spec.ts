@@ -24,7 +24,7 @@ async function close(server: Server) {
 
 test("the default Discovery workspace manages write-only test accounts without a vault key @sanity", async ({ browser, page }) => {
   const root = await mkdtemp(join(tmpdir(), "manual-credentials-ui-"));
-  const server = await createReviewServer(root, browser, undefined, "", false);
+  const server = await createReviewServer(root, browser, undefined, "", false, { manualCredentialDiscovery: true });
   let siteRequests = 0;
   const site = createServer((_request, response) => { siteRequests++; response.writeHead(404).end(); });
   const origin = await listen(site);
@@ -77,7 +77,7 @@ test("session credentials verify a protected outcome and can be restored to the 
   const external = createServer((_req, res) => { externalRequests++; res.end("Unexpected request"); });
   const app = createDiscoveryAuthFixture(await listen(external));
   const origin = await listen(app.server);
-  const makeReview = () => createReviewServer(root, browser, async () => { providerCalls++; throw Error("Unexpected provider"); }, "", false);
+  const makeReview = () => createReviewServer(root, browser, async () => { providerCalls++; throw Error("Unexpected provider"); }, "", false, { manualCredentialDiscovery: true });
   let review = await makeReview();
   let reviewURL = await listen(review);
   const post = async (route: string, data: object) => request.post(reviewURL + "/api/" + route, { data });
@@ -232,6 +232,27 @@ test("session credentials verify a protected outcome and can be restored to the 
       const bytes = await readFile(join(root, file), "utf8");
       expect(canaries.some(value => bytes.includes(value))).toBe(false);
     }
+    const [flowFile] = files.filter(path => path.startsWith("discovery-manual-flows") && path.endsWith(".json"));
+    const onDisk = await readFile(join(root, flowFile), "utf8");
+    await close(review);
+    review = await createReviewServer(root, browser);
+    reviewURL = await listen(review);
+    const paused = await (await post("manual-discovery-flows/recall", { url: entry })).json();
+    expect(paused).toMatchObject({ flows: [], revision: local.revision });
+    expect(paused.elements.every((element: { credentialActions: unknown[] }) => element.credentialActions.length === 0)).toBe(true);
+    expect(await (await post("saved-flow-tests/choices", { url: entry })).json()).toMatchObject({ flows: [] });
+    expect((await post("manual-discovery-accounts/list", accountScope)).status()).toBe(404);
+    expect((await post("manual-discovery-flows/verify", { ...adminSelection, expectedRevision: local.revision })).status()).toBe(409);
+    expect((await post("manual-discovery-flows/remove", { url: entry, id: saved.id, expectedRevision: local.revision, confirmed: true })).status()).toBe(409);
+    expect((await post("manual-discovery-flows/save", { url: entry, id: saved.id, expectedRevision: local.revision, name: "Ordinary replacement",
+      steps: [{ id: randomUUID(), elementId: submit.id, action: "click" }] })).status()).toBe(409);
+    expect(await readFile(join(root, flowFile), "utf8")).toBe(onDisk);
+    await page.goto(reviewURL);
+    await button("Discovery").click();
+    await expect(button("Credentials")).toHaveCount(0);
+    await page.getByLabel("Page URL", { exact: true }).fill(entry);
+    await button("Recall saved elements").click();
+    await expect(page.getByRole("button", { name: /Classify as/ })).toHaveCount(0);
     expect(providerCalls).toBe(0);
     expect(externalRequests).toBe(0);
   } finally {
@@ -271,7 +292,7 @@ test("credential verification fails closed on changed identity, outbound request
     }
   });
   const origin = await listen(synthetic), url = origin + "/login";
-  const review = await createReviewServer(root, browser, undefined, vaultKey, false);
+  const review = await createReviewServer(root, browser, undefined, vaultKey, false, { manualCredentialDiscovery: true });
   const reviewURL = await listen(review);
   const post = async (route: string, data: object) => request.post(reviewURL + "/api/" + route, { data });
   try {

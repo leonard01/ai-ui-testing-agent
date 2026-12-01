@@ -156,11 +156,10 @@ test("rediscovered supported controls retain authoring actions regardless of his
   }
   assert.equal(recalled.elements.find(item => item.id === disabled.id).actions[0].id, "click");
   assert.equal(recalled.elements.find(item => item.id === readOnly.id).actions[0].id, "fill");
-  for (const element of [unverified, dropdown]) {
-    const candidate = recalled.elements.find(item => item.id === element.id);
-    assert.deepEqual(candidate.actions, []);
-    assert.ok(candidate.availabilityNote);
-  }
+  const unverifiedText = recalled.elements.find(item => item.id === unverified.id);
+  assert.deepEqual(unverifiedText.actions, []);
+  assert.ok(unverifiedText.availabilityNote);
+  assert.equal(recalled.elements.find(item => item.id === dropdown.id).actions[0].id, "select-option");
   const updated = await flows.save({ url, id: original.flows[0].id, name: "Existing flow", expectedRevision: 1,
     steps: [...original.flows[0].steps, ...additions.map(element =>
       element.type === "checkbox" ? step(element, "check") : step(element, "fill", "Synthetic value"))] });

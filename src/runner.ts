@@ -21,7 +21,7 @@ import type { RunReport, TestAction, StepResult } from "./domain.js";
 import { makeControlObservation, resolvedIntentLocator, type ControlObservation } from "./control-memory.js";
 import { captureExecutionDiscovery, type ApplicationDiscovery } from "./application-discovery.js";
 import { makeExecutionTransition, type ExecutionTransition } from "./execution-transition-memory.js";
-import { DiscoveryRunFailure, flowRunMessage, pinFlowTarget, restrictFlowPage } from "./discovery-flow-run-policy.js";
+import { DiscoveryRunFailure, flowRunMessage, pinFlowTarget, restrictFlowPage, selectFlowOption, validateFlowNumber } from "./discovery-flow-run-policy.js";
 import type { SavedDiscoveryElement } from "./discovery-element-store.js";
 
 export interface RunOptions {
@@ -288,7 +288,7 @@ async function executeTest(
           }
           if (flowPage) {
             await flowPage.check();
-            pinned = await pinFlowTarget(target, discovery!.get(step.id)!, base.href);
+            pinned = await pinFlowTarget(target, discovery!.get(step.id)!, action.kind, base.href);
             await flowPage.check();
           }
           let controlObservation: ControlObservation | null = null;
@@ -342,10 +342,16 @@ async function executeTest(
             }
           }
           else if (action.kind === "hover") await target.hover();
-          else if (action.kind === "fill") await (pinned ?? target).fill(action.value);
+          else if (action.kind === "fill") {
+            if (pinned && discovery?.get(step.id) === "number") await validateFlowNumber(pinned, action.value);
+            await (pinned ?? target).fill(action.value);
+          }
           else if (action.kind === "check") await (pinned ?? target).check();
           else if (action.kind === "uncheck") await (pinned ?? target).uncheck();
-          else if (action.kind === "select-option") await target.selectOption(action.value);
+          else if (action.kind === "select-option") {
+            if (pinned) await selectFlowOption(pinned, action.value);
+            else await target.selectOption(action.value);
+          }
           else if (action.kind === "press") await target.press(action.key);
           else if (action.kind === "assert-count") {
             // Zero elements is a valid expectation; do not require an attached target.

@@ -17,6 +17,7 @@ const types = Object.keys(discoveryElementActions) as [keyof typeof discoveryEle
 const savedElement = z.object({
   id: uuid, name, type: z.enum(types), visible: z.boolean(), disabled: z.boolean(), readOnly: z.boolean(),
   flowTextEntry: z.literal(true).optional(),
+  flowNativeFormControl: z.boolean().optional(),
   flowFieldEvidence: z.enum(["text", "username", "password", "blocked"]).optional(),
   flowUsernameInput: z.literal(true).optional(),
   flowFieldFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
@@ -27,6 +28,7 @@ const savedElement = z.object({
 }).strict().refine(element => {
   const actions = discoveryElementActions[element.type];
   return (!(element.flowTextEntry || element.flowFieldEvidence) || element.type === "textbox") &&
+    (element.flowNativeFormControl === undefined || ["dropdown", "radio", "number"].includes(element.type)) &&
     (!element.flowFieldEvidence || !!element.flowTextEntry === (element.flowFieldEvidence === "text")) &&
     (!element.flowFieldFingerprint || ["text", "username", "password"].includes(element.flowFieldEvidence ?? "")) &&
     (!element.flowUsernameInput || (element.flowFieldFingerprint && element.flowFieldEvidence === "text")) &&

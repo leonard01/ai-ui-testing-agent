@@ -223,18 +223,19 @@ export function diagnoseRun(report: RunReport): { kind: string; explanation: str
  * there is deliberately no public-network listener or user authentication.
  */
 export async function createReviewServer(outputDir = "generated", suppliedBrowser?: Browser, groqOverride?: ModelProvider, discoveryVaultKey?: string,
-  authenticationDiscoveryEnabled = process.env.ENABLE_AUTH_DISCOVERY === "1", { advancedDiscovery = false } = {}) {
+  authenticationDiscoveryEnabled = false, { advancedDiscovery = false, manualCredentialDiscovery = false } = {}) {
   // Temporary release gate: production reinterpretation is disabled; injected mock providers retain regression coverage.
   const incrementalReinterpretationEnabled = groqOverride !== undefined;
   const html = (await readFile(new URL("../demo/review.html", import.meta.url), "utf8")).replace(
     "const incrementalReinterpretationEnabled = false;",
     "const incrementalReinterpretationEnabled = " + incrementalReinterpretationEnabled + ";",
   ).replace("const authenticationDiscoveryEnabled = false;", "const authenticationDiscoveryEnabled = " + authenticationDiscoveryEnabled + ";")
-    .replace("const advancedDiscoveryEnabled = false;", "const advancedDiscoveryEnabled = " + advancedDiscovery + ";");
+    .replace("const advancedDiscoveryEnabled = false;", "const advancedDiscoveryEnabled = " + advancedDiscovery + ";")
+    .replace("const manualCredentialDiscoveryEnabled = false;", "const manualCredentialDiscoveryEnabled = " + manualCredentialDiscovery + ";");
   const savedDir = resolve(outputDir);
   const discoveryElements = createDiscoveryElementStore(savedDir);
   const manualCredentials = createManualDiscoveryCredentialStore(savedDir, discoveryVaultKey);
-  const manualFlows = createManualDiscoveryFlowStore(savedDir, discoveryElements, manualCredentials);
+  const manualFlows = createManualDiscoveryFlowStore(savedDir, discoveryElements, manualCredentials, manualCredentialDiscovery);
   const savedFlowTests = createSavedFlowTests(savedDir, manualFlows);
   let flowVerificationRunning = false;
   const discoveryScanHistory = createDiscoveryScanHistory(savedDir);
@@ -961,6 +962,10 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       }
       if (!localOrigin(req)) {
         json(res, 403, { error: "Requests must originate from this local review interface" });
+        return;
+      }
+      if (!manualCredentialDiscovery && (accountAction || elementAction === "classify" || elementAction === "reviewEvidence")) {
+        json(res, 404, { error: "Not found" });
         return;
       }
       let body: unknown;

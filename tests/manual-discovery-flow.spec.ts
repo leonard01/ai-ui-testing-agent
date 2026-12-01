@@ -92,7 +92,7 @@ test("author and recall ordered single-page flow drafts and protect their saved 
     await expect(stepElement(1).getByRole("option", { name: "textbox2 (unavailable: Supported non-sensitive text entry not established)" })).toBeDisabled();
     await expect(stepElement(1).getByRole("option", { name: "textbox3 (unavailable: Supported non-sensitive text entry not established)" })).toBeDisabled();
     await expect(stepElement(1).getByRole("option", { name: "textbox4 (unavailable: Supported non-sensitive text entry not established)" })).toBeDisabled();
-    await expect(stepElement(1).getByRole("option", { name: "dropdown1 (unavailable: Interaction not supported yet)" })).toBeDisabled();
+    await expect(stepElement(1).getByRole("option", { name: "dropdown1", exact: true })).toBeEnabled();
     await stepElement(1).selectOption(elementId("textbox1"));
     await expect(stepAction(1).locator("option")).toHaveText(["Choose an interaction", "Enter text", "Clear text"]);
     await stepAction(1).selectOption("fill");

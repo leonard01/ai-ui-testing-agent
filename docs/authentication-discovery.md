@@ -4,7 +4,7 @@
 
 The Discovery workspace lets a tester edit reusable sign-in and sign-out flows, verify them against named accounts, and separately approve their verification for site memory. A flow belongs to an application origin and environment. The editor exposes the default environment for each origin. The same sign-in flow can be checked against several roles.
 
-**Paused on 30 November 2026.** Normal startup disables this experimental subsystem. The maintainer has paused this acceptance pack in favour of single-page reusable flows. To resume isolated authentication testing later, explicitly opt in with `export ENABLE_AUTH_DISCOVERY=1` (Git Bash) or `$env:ENABLE_AUTH_DISCOVERY='1'` (PowerShell) before starting the server. Keep the original vault key and stored data. Do not treat paused tests as passed.
+**Paused.** Normal startup keeps the authentication workspace and credential-backed manual flows out of the UI. The sign-in fixture remains available for development. Automated tests can instantiate an isolated review server with explicit authentication options. The steps below are historical, and the saved data and vault still use their original format.
 
 ## Local acceptance fixture
 

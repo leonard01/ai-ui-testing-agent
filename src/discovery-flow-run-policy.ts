@@ -1,6 +1,7 @@
-import type { BrowserContext, Locator, Page } from "playwright";
+import type { BrowserContext, ElementHandle, Locator, Page } from "playwright";
 import { flowTextInputTypes, sensitiveFlowAutocomplete } from "./discovery-flow-control-policy.js";
 import type { SavedDiscoveryElement } from "./discovery-element-store.js";
+import type { TestAction } from "./domain.js";
 
 export const flowRunMessage = {
   setup: "Could not open the saved page. Check that it is available.",
@@ -8,6 +9,10 @@ export const flowRunMessage = {
   missing: "The saved target was not found. Check it in Elements.",
   ambiguous: "The saved target matched more than one element.",
   changed: "The target has changed or cannot be used for this interaction.",
+  missingOption: "No option matches the saved label.",
+  ambiguousOption: "More than one option matches the saved label.",
+  unavailableOption: "The option matching the saved label is disabled or hidden.",
+  invalidNumber: "The number is invalid for this input. Check its minimum, maximum and step.",
   action: "The interaction could not complete. Check that the target is available and unobstructed.",
 } as const;
 
@@ -63,7 +68,7 @@ export async function restrictFlowPage(context: BrowserContext, page: Page, url:
 }
 
 /** Resolve once so an action cannot switch to a replacement while waiting. */
-export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElement["type"], url: string) {
+export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElement["type"], kind: TestAction["kind"], url: string) {
   const handles = await locator.elementHandles();
   if (!handles.length) throw new DiscoveryRunFailure("missing");
   if (handles.length > 1) {
@@ -72,17 +77,24 @@ export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElemen
   }
   const [handle] = handles;
   try {
-    const eligible = await handle.evaluate((node, { type, url, flowTextInputTypes, sensitiveFlowAutocomplete }) => {
+    const eligible = await handle.evaluate((node, { type, kind, url, flowTextInputTypes, sensitiveFlowAutocomplete }) => {
       if (!(node instanceof HTMLElement) || !node.isConnected || node.ownerDocument !== document ||
           node.matches(":disabled") || node.closest('[aria-disabled="true"],[inert]')) return false;
       const sensitive = new RegExp(sensitiveFlowAutocomplete);
       const sensitiveAutocomplete = (element: Element) =>
         (element.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/).some(token => sensitive.test(token));
-      const control = node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement || node instanceof HTMLButtonElement;
+      const control = node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement ||
+        node instanceof HTMLButtonElement || node instanceof HTMLSelectElement;
       const form = control ? node.form ?? node.closest("form") : node.closest("form");
       if (form && Array.from(form.elements).some(element =>
         (element instanceof HTMLInputElement && element.type === "password") || sensitiveAutocomplete(element))) return false;
       const role = (node.getAttribute("role") ?? "").split(/\s+/)[0];
+      if (type === "dropdown") return kind === "select-option" && node instanceof HTMLSelectElement &&
+        !node.multiple && node.size <= 1 && !sensitiveAutocomplete(node);
+      if (type === "radio") return kind === "check" && node instanceof HTMLInputElement &&
+        node.type === "radio" && !sensitiveAutocomplete(node);
+      if (type === "number") return kind === "fill" && node instanceof HTMLInputElement && node.type === "number" &&
+        !node.readOnly && node.getAttribute("aria-readonly") !== "true" && !sensitiveAutocomplete(node);
       if (type === "textbox") {
         if (sensitiveAutocomplete(node) ||
             node.matches('[aria-readonly="true"],input[readonly],textarea[readonly]')) return false;
@@ -102,11 +114,42 @@ export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElemen
       }
       return (type === "button" && role === "button") ||
         (type === "link" && role === "link") || (type === "checkbox" && role === "checkbox");
-    }, { type, url, flowTextInputTypes, sensitiveFlowAutocomplete });
+    }, { type, kind, url, flowTextInputTypes, sensitiveFlowAutocomplete });
     if (!eligible || !await handle.isVisible() || !await handle.isEnabled()) throw new DiscoveryRunFailure("changed");
     return handle;
   } catch (error) {
     await handle.dispose();
     throw error;
   }
+}
+
+export async function selectFlowOption(target: ElementHandle, label: string) {
+  const match = await target.evaluateHandle((node, label) => {
+    if (!(node instanceof HTMLSelectElement)) return "changed" as const;
+    const options = Array.from(node.options).filter(option => option.label === label);
+    if (!options.length) return "missingOption" as const;
+    if (options.length > 1) return "ambiguousOption" as const;
+    const [option] = options;
+    if (option.matches(":disabled") || option.closest("[hidden]")) return "unavailableOption" as const;
+    return option;
+  }, label);
+  try {
+    const option = match.asElement();
+    if (!option) {
+      const reason = await match.jsonValue();
+      throw new DiscoveryRunFailure(typeof reason === "string" ? reason : "changed");
+    }
+    await target.selectOption(option);
+  } finally { await match.dispose(); }
+}
+
+export async function validateFlowNumber(target: ElementHandle, value: string) {
+  const valid = await target.evaluate((node, value) => {
+    if (!(node instanceof HTMLInputElement) || node.type !== "number") return false;
+    // Test the live native constraints without changing the real control or firing events.
+    const probe = node.cloneNode() as HTMLInputElement;
+    probe.value = value;
+    return probe.value !== "" && probe.validity.valid;
+  }, value);
+  if (!valid) throw new DiscoveryRunFailure("invalidNumber");
 }

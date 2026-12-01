@@ -16,9 +16,13 @@ const uuid = z.string().uuid();
 const name = z.string().min(1).max(120).refine(value => value === value.trim() && !/[\u0000-\u001f\u007f]/u.test(value));
 const revision = z.number().int().nonnegative().safe();
 const stepIdentity = z.object({ id: uuid, elementId: uuid });
+const interactionValue = z.string().max(500).refine(value => !!value.trim());
+const numberValue = z.string().max(500).regex(/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/)
+  .refine(value => Number.isFinite(Number(value)));
 const step = z.discriminatedUnion("action", [
-  stepIdentity.extend({ action: z.literal("fill"), value: z.string().max(500).refine(value => !!value.trim()) }).strict(),
-  stepIdentity.extend({ action: z.enum(["click", "clear", "check", "uncheck"]) }).strict(),
+  stepIdentity.extend({ action: z.enum(["fill", "select-option"]), value: interactionValue }).strict(),
+  stepIdentity.extend({ action: z.literal("enter-number"), value: numberValue }).strict(),
+  stepIdentity.extend({ action: z.enum(["click", "clear", "check", "uncheck", "select-radio"]) }).strict(),
 ]);
 const steps = z.array(step).min(1).max(maxSteps).refine(items => new Set(items.map(item => item.id)).size === items.length);
 const account = z.object({ environmentId: uuid, accountId: uuid }).strict();
@@ -57,6 +61,11 @@ const textEntry: ActionOption[] = [
 const checkbox: ActionOption[] = [
   { id: "check", label: "Check", needsValue: false }, { id: "uncheck", label: "Uncheck", needsValue: false },
 ];
+const nativeFormActions: Partial<Record<SavedDiscoveryElement["type"], ActionOption[]>> = {
+  dropdown: [{ id: "select-option", label: "Select option", needsValue: true }],
+  radio: [{ id: "select-radio", label: "Select radio button", needsValue: false }],
+  number: [{ id: "enter-number", label: "Enter number", needsValue: true }],
+};
 
 function actionsFor(element: SavedDiscoveryElement): ActionOption[] {
   // Scan-time state is historical. An earlier authored step can enable or
@@ -65,7 +74,7 @@ function actionsFor(element: SavedDiscoveryElement): ActionOption[] {
   if (element.type === "button" || element.type === "link") return click;
   if (element.type === "checkbox") return checkbox;
   if (element.type === "textbox" && element.flowTextEntry && !element.credentialField) return textEntry;
-  return [];
+  return element.flowNativeFormControl !== false ? nativeFormActions[element.type] ?? [] : [];
 }
 
 function fieldPurpose(element: SavedDiscoveryElement) {
@@ -81,11 +90,12 @@ function credentialActionsFor(element: SavedDiscoveryElement): ActionOption[] {
 }
 
 function availabilityNote(element: SavedDiscoveryElement) {
+  if (element.flowNativeFormControl === false) return "Requires a supported native form control";
   if (!actionsFor(element).length) return element.type === "textbox"
     ? "Supported non-sensitive text entry not established"
     : "Interaction not supported yet";
   if (element.disabled) return "Disabled when scanned; must be enabled during execution";
-  if (element.readOnly && element.type === "textbox") return "Read-only when scanned; must be editable during execution";
+  if (element.readOnly && (element.type === "textbox" || element.type === "number")) return "Read-only when scanned; must be editable during execution";
   if (!element.visible) return "Hidden when scanned; must be visible during execution";
   return undefined;
 }
@@ -119,9 +129,11 @@ function pageURL(address: string): string {
 }
 
 export function createManualDiscoveryFlowStore(root: string, elements: ReturnType<typeof createDiscoveryElementStore>,
-  credentials = createManualDiscoveryCredentialStore(root)) {
+  credentials = createManualDiscoveryCredentialStore(root), credentialsEnabled = true) {
   const directory = join(resolve(root), "discovery-manual-flows");
   const fileFor = (url: string) => join(directory, createHash("sha256").update(url).digest("hex") + ".json");
+  const visibleFlow = (flow: Flow) => credentialsEnabled || !("account" in flow);
+  const visibleCollection = (collection: Collection) => ({ ...collection, flows: collection.flows.filter(visibleFlow) });
 
   async function read(url: string): Promise<Collection> {
     const file = fileFor(url);
@@ -150,7 +162,7 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
         const json = JSON.stringify(next, null, 2) + "\n";
         if (Buffer.byteLength(json) > maxStoreBytes) throw new DiscoveryElementStoreError(409, "This page has reached the saved flow storage limit.");
         await replaceDiscoveryJSON(fileFor(url), json);
-        return next;
+        return visibleCollection(next);
       } catch (error) {
         if (error instanceof DiscoveryElementStoreError) throw error;
         throw new DiscoveryElementStoreError(500, "Could not save changes to the flows. Load saved flows before trying again.");
@@ -171,7 +183,7 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
     const [saved, available] = await Promise.all([read(url), elements.recall({ url })]);
     if (saved.revision !== expectedRevision || available.revision !== expectedElementRevision)
       throw new DiscoveryElementStoreError(409, "Saved flows or elements changed. Load saved flows before verifying again.");
-    const flow = saved.flows.find(item => item.id === id);
+    const flow = saved.flows.find(item => item.id === id && visibleFlow(item));
     if (!flow) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
     const snapshot = { url, flowId: id, title: flow.name, flowRevision: saved.revision, elementRevision: available.revision };
     return "account" in flow
@@ -185,9 +197,9 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
       const url = pageURL(address);
       return elements.withPageWrite(url, async () => {
         const [saved, available] = await Promise.all([read(url), elements.recall({ url })]);
-        return { ...saved, elementRevision: available.revision, elements: available.elements.map(element => ({
+        return { ...visibleCollection(saved), elementRevision: available.revision, elements: available.elements.map(element => ({
           id: element.id, name: element.name, type: element.type, actions: actionsFor(element),
-          credentialActions: credentialActionsFor(element),
+          credentialActions: credentialsEnabled ? credentialActionsFor(element) : [],
           availabilityNote: availabilityNote(element),
         })) };
       });
@@ -196,6 +208,7 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
     async save(input: unknown) {
       const credential = saveCredentialInput.safeParse(input);
       if (credential.success) {
+        if (!credentialsEnabled) throw new DiscoveryElementStoreError(409, "This flow type is unavailable.");
         const { url: address, expectedRevision, id, name, account, login, steps } = credential.data;
         const url = pageURL(address);
         const next = credentialFlow.safeParse({ id: id ?? randomUUID(), name, account, login, steps });
@@ -215,11 +228,11 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
       }
       const parsed = saveInput.safeParse(input);
       if (!parsed.success)
-        throw new DiscoveryElementStoreError(400, "Give the flow a name and 1 to 50 complete steps. Enter text requires a nonblank value of up to 500 characters.");
+        throw new DiscoveryElementStoreError(400, "Give the flow a name and 1 to 50 complete steps. Enter text and Select option require a nonblank value up to 500 characters. Enter number requires a finite number.");
       const { url: address, expectedRevision, id, name, steps } = parsed.data;
       const url = pageURL(address);
       return update(url, expectedRevision, async flows => {
-        if (id && !flows.some(item => item.id === id)) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
+        if (id && !flows.some(item => item.id === id && visibleFlow(item))) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
         if (flows.some(item => item.id !== id && item.name.toLowerCase() === name.toLowerCase()))
           throw new DiscoveryElementStoreError(409, "A flow already has that name on this page.");
         const available = await elements.recall({ url });
@@ -260,14 +273,15 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
       const { url: address, id, expectedRevision } = parsed.data;
       const url = pageURL(address);
       return update(url, expectedRevision, async flows => {
-        if (!flows.some(item => item.id === id)) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
+        if (!flows.some(item => item.id === id && visibleFlow(item))) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
         return flows.filter(item => item.id !== id);
       });
     },
 
     async dependents(url: string, elementId: string) {
       const saved = await read(url);
-      return saved.flows.filter(item => item.steps.some(item => item.elementId === elementId)).map(item => item.name);
+      return saved.flows.filter(item => item.steps.some(item => item.elementId === elementId))
+        .map(item => visibleFlow(item) ? item.name : "another saved flow");
     },
   };
 }

@@ -205,7 +205,7 @@ const discoveryRunDefinitionSchema = testDefinitionBaseSchema.superRefine((defin
   if (definition.steps.length < 2) ctx.addIssue({ code: "custom", path: ["steps"], message: "A flow requires an interaction" });
   for (const [index, { action }] of definition.steps.entries()) {
     if (!index) continue;
-    if (!(action.kind === "click" || action.kind === "fill" || action.kind === "check" || action.kind === "uncheck") ||
+    if (!(action.kind === "click" || action.kind === "fill" || action.kind === "check" || action.kind === "uncheck" || action.kind === "select-option") ||
         action.target.by !== "css") {
       ctx.addIssue({ code: "custom", path: ["steps", index], message: "Flow verification requires a supported action and a saved CSS target" });
     }
