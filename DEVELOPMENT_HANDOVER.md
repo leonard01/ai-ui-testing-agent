@@ -10,6 +10,10 @@ The maintainer reported increment 6a tested and approved increment 7a. Save an o
 
 Local typecheck, build, 14 focused unit tests, and both new Chromium cases passed. The Chromium acceptance case checks the added occurrence of existing text, search without rerunning, hidden and editable text exclusions, inline correction, signed saved-test execution and a genuine saved-test assertion failure. The first Windows replay reached the polling deadline while the saved-test browser was still running. The test now waits for the browser context to close before checking the persisted verdict, with the assertions and deadlines intact. The bundled `/flow` demo also passed a separate isolated smoke check. Full GitHub regression is pending.
 
+The follow-up Chromium run confirmed that navigation blocked by the existing flow guard stops the action and returns no captured state. Saved-test results distinguish an actual text-check mismatch from an execution failure during observation.
+
+The [first full GitHub run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46640453578) passed 422 unit tests, 12 smoke tests and 386 browser and runner tests, including both new cases. The unchanged History restart spec reached its 30-second whole-test deadline in that run. It passed unchanged in an isolated local replay. No test deadlines or History production code were changed. Rerun the full gate with the navigation follow-up.
+
 ## Historical Codex handover — Discovery native controls (1 December 2026)
 
 The maintainer asked to agree scope before each increment, put credentials and sign-in last, and approved three native control-interaction pairs for the existing editor. See [increment 6a](docs/design/discovery.md#increment-6a--native-dropdowns-radios-and-number-inputs) and the [element and interaction checklist](docs/design/discovery-interaction-checklist.md). Future checklist items remain proposals.

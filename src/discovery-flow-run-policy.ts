@@ -19,7 +19,7 @@ export const flowRunMessage = {
 } as const;
 
 export class DiscoveryRunFailure extends Error {
-  constructor(reason: keyof typeof flowRunMessage) { super(flowRunMessage[reason]); }
+  constructor(readonly reason: keyof typeof flowRunMessage) { super(flowRunMessage[reason]); }
 }
 
 export async function restrictFlowPage(context: BrowserContext, page: Page, url: string, timeout: number) {

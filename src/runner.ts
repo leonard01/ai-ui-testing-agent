@@ -469,7 +469,8 @@ async function executeTest(
         result.status = "passed";
       } catch (error) {
         if (discovery) {
-          result.status = report.status = checkingAssertion && !flowPage?.blocked() ? "assertion-failed" : "execution-error";
+          const failedTextCheck = error instanceof DiscoveryRunFailure && (error.reason === "newTextMissing" || error.reason === "textCaptureLimit");
+          result.status = report.status = failedTextCheck && !flowPage?.blocked() ? "assertion-failed" : "execution-error";
           result.error = flowPage?.blocked() ? flowRunMessage.navigation : error instanceof DiscoveryRunFailure ? error.message
             : step.action.kind === "navigate" ? flowRunMessage.setup : flowRunMessage.action;
           continue;

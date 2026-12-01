@@ -271,6 +271,15 @@ test("new text assertions exclude editable values and require a valid immediate 
     expect(result).toMatchObject({ failed: 1, passed: 1, textObservation: { afterStepId: fill.id,
       expectation: { text: "Only in the textbox", before: 0, after: 0 } } });
     expect(JSON.stringify(result.textObservation.entries)).not.toContain(fill.value);
+    const click = f.step("button1", "click");
+    const nav = await f.save([click], { name: "Blocked navigation", expectedRevision: saved.revision });
+    f.variant("navigation");
+    const blocked = await f.post("manual-discovery-flows/observe", { ...selection, id: nav.flows[1].id,
+      expectedRevision: nav.revision, afterStepId: click.id });
+    const blockedResult = await blocked.json();
+    expect(blockedResult).toMatchObject({ status: "failed", failed: 1, steps: [{ reason: expect.stringContaining("leave or reload") }] });
+    expect(blockedResult).not.toHaveProperty("textObservation");
+    expect(f.visits).toEqual(["/flow"]);
   } finally { await f.close(); }
 });
 
