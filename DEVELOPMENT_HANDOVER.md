@@ -2,9 +2,23 @@
 
 ## Start here
 
-Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) remains paused.
+Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) is authorised only for the narrow credential-backed manual-flow scope below; broader authentication remains paused.
 
-## Active Codex handover — increment 5: single saved flow reuse in test creation
+## Active Codex handover — credential-backed manual flows (1 December 2026)
+
+**Approved scope:** implement [Discovery design section 18](docs/design/discovery.md#18-credential-backed-manual-flows--approved-1-december-2026), username/password only, using the existing encrypted credential vault and a site/environment-filtered account dropdown. The maintainer approved the proposed UI: select an account once per flow, bind username/password fields to that account automatically, and retain human-readable aliases instead of requiring four-part variable names. Complete functional checkpoints before nonessential UX polish; security and data isolation are mandatory from the beginning.
+
+**Baseline:** feature branch `e60a860` passed [CI 46548047458](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46548047458) (90 sanity and 64 targeted tests, including the expanded fixture test). Maintainer subsequently confirmed the original unavailable elements were the intentionally restricted password/OTP/username fields and unsupported dropdown, rather than an ordinary textbox regression. The expanded fixture test passed in CI; local expanded-fixture acceptance was not reported. Preserve the deletion guard and prior fixes. The current ordinary flow lifecycle is not being replaced.
+
+1. Read AGENTS.md, section 18, current implementation and #160; inspect HEAD/CI. Reuse the existing vault, account storage, scope and credential interfaces. Confirm safe integration into the default workspace without broadly reactivating paused authentication.
+2. Implement application/environment-scoped credential management and account dropdown, stable references, manual field classification and server validation. Preserve ordinary flow compatibility and draft state. Do not allow raw secrets in saved steps or client recall.
+3. Implement secure runtime resolution and explicit bounded same-origin login outcome verification in the agreed staged order. Do not weaken runtime guards globally. If a safe submission path is not ready, stop at the secure field-entry checkpoint and report the blocker.
+4. Use synthetic fixtures to prove correct account selection, secret isolation, failure handling, restart/rotation/deletion behaviour, and ordinary regression. Verify all mandatory security criteria in section 18. Run deterministic tests/CI and diagnose failures before changing code; no live model calls.
+5. Commit focused checkpoints, update handover/design/README and provide exact Git Bash manual acceptance instructions. Continue through routine implementation and testing without maintainer prompts where tooling permits; stop for material decisions or independent review and acceptance. No merge, release or broad authentication reactivation.
+
+No implementation code changed in this handover. Runtime account choice, step overrides, generic variables, OTP/MFA, broader auth memory and credential-bearing ordinary test reuse are deferred.
+
+## Historical Codex handover — increment 5: single saved flow reuse in test creation
 
 **Scope:** The maintainer confirms Discovery verification works and requests the next handover. Implement only the deterministic single-flow reuse increment in [Discovery design section 17](docs/design/discovery.md#17-increment-5--use-one-saved-flow-in-test-creation). No application code changed in this handover. Prior manual acceptance is reported by the maintainer, not independently reproduced here.
 

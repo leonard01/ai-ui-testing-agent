@@ -15,7 +15,7 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 ## Feature design
 
 - Use [the feature design template](docs/design/feature-template.md) for substantial new functionality. Agree the objective first, then work through the remaining design sections with the maintainer. Use concise text, diagrams and mock-ups. Record decisions and reasons as they are agreed; do not treat proposals as approved requirements.
-- The active [Discovery design](docs/design/discovery.md) is the canonical record of the current design discussion. Increment 1 works according to the maintainer. Increment 2 is implemented; the maintainer has requested the handover for element refinements and manual flow authoring. Increment 4 is implemented and the maintainer reports verification works. Increment 5 is the active bounded handover (design section 17). Subsequent expansion in section 16 remains planned only. Previous technical plans are historical context.
+- The active [Discovery design](docs/design/discovery.md) is the canonical record of the current design discussion. Increment 1 works according to the maintainer. Increment 2 is implemented; the maintainer has requested the handover for element refinements and manual flow authoring. Increment 4 is implemented and the maintainer reports verification works. Increment 5 is implemented; the active bounded handover is credential-backed manual flows (design section 18). Other expansion in section 16 remains planned only. Previous technical plans are historical context.
 
 ## Working practice
 
@@ -53,6 +53,6 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 
 ## Scope boundaries
 
-- Current bounded scope: Discovery increment 5 only — select one saved flow in ordinary test creation, construct a deterministic reviewed draft, approve/save and execute with ordinary results/history. Follow DEVELOPMENT_HANDOVER.md and docs/design/discovery.md section 17. Preserve normal assertion validation; flow-derived interaction-only tests require an explicit narrow server-validated path and restricted runtime checks. No AI, multiple flows, new actions, assertions, verification checkbox, authentication or advanced discovery. Stop for independent review; no live provider calls without approval.
+- Current bounded scope: username/password credential-backed manual Discovery flows only, as approved in DEVELOPMENT_HANDOVER.md and docs/design/discovery.md section 18. Reuse existing vault and account contracts, filter by exact origin/environment, bind stable account references, resolve only at execution and preserve ordinary flows and their restricted runner. Narrow explicit login outcome verification is allowed; broader paused authentication, trusted retention, credential-bearing ordinary test reuse, multi-page discovery and AI remain out of scope. No live provider calls, main merge or release. Stop for independent review.
 - Account overrides in Test Instructions, post-generation editor and per-execution selection are explicitly deferred until discovery is complete, with a zero-AI-call design. Preserve intentional invalid credentials in negative tests.
 - SSO/MFA and bounded autonomous exploration are later phases. API testing is later; current focus is discovery and memory effectiveness.
