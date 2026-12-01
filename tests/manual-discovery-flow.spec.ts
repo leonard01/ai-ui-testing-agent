@@ -242,7 +242,7 @@ test("rediscover ordinary controls on the expanded flow fixture while restricted
     const choices = page.getByLabel("Step 1 element", { exact: true });
     for (const element of additions) {
       const option = choices.locator('option[value="' + element.id + '"]');
-      if (["textbox5", "textbox6", "textbox7", "checkbox2"].includes(element.name)) await expect(option).toBeEnabled();
+      if (["dropdown1", "textbox5", "textbox6", "textbox7", "checkbox2"].includes(element.name)) await expect(option).toBeEnabled();
       else await expect(option).toBeDisabled();
     }
     await button("Add step").click();

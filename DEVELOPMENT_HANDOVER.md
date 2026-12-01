@@ -12,6 +12,8 @@ Dropdowns select one exact label, radios select the saved control, and numbers a
 
 The default server hides the credential tab, classification controls, account binding, sign-in prompts and saved credential-backed flows. It refuses access to those flow records through ordinary write and execution endpoints. Existing dependent elements are still protected. Isolated automated tests can explicitly enable each paused implementation. There is no shell opt-in for the normal UI.
 
+Local typecheck, build, 14 focused unit tests and the new Chromium cases passed. Chromium observed all three application effects through both run paths, exercised missing, duplicate and disabled options, changed native control type, a disabled radio and number limits, and verified that pausing Credentials left saved records unmodified. [Initial full CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46625352103) found one rediscovery test still expecting its native dropdown to be disabled. That expectation now reflects increment 6a, and the existing sensitive field checks are retained.
+
 ## Historical Codex handover — credential-backed manual flows (1 December 2026)
 
 **Approved scope:** implement [Discovery design section 18](docs/design/discovery.md#18-credential-backed-manual-flows--approved-1-december-2026), username/password only, with a site/environment-filtered account dropdown. Select one account per flow and bind username/password fields using its alias. The maintainer subsequently removed the vault-key requirement for local manual Discovery and deferred persistent credential storage requirements to release review. Scope, isolation, write-only inputs and independent verification still apply.
