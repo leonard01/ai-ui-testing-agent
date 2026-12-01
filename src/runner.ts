@@ -22,7 +22,7 @@ import { makeControlObservation, resolvedIntentLocator, type ControlObservation 
 import { captureExecutionDiscovery, type ApplicationDiscovery } from "./application-discovery.js";
 import { makeExecutionTransition, type ExecutionTransition } from "./execution-transition-memory.js";
 import { DiscoveryRunFailure, flowRunMessage, pinFlowTarget, restrictFlowPage, selectFlowOption, validateFlowNumber } from "./discovery-flow-run-policy.js";
-import { captureVisibleFlowText, observeNewFlowText, type DiscoveryTextObservation } from "./discovery-visible-text.js";
+import { captureVisibleFlowText, observeFlowText, type DiscoveryTextObservation } from "./discovery-visible-text.js";
 import type { SavedDiscoveryElement } from "./discovery-element-store.js";
 
 export interface RunOptions {
@@ -83,7 +83,12 @@ export async function runTest(
 }
 
 type FlowTargets = ReadonlyMap<string, SavedDiscoveryElement["type"]>;
-type FlowTextCapture = { afterStepId?: string; onResult: (afterStepId: string, observation: DiscoveryTextObservation) => void };
+type FlowTextCapture = {
+  afterStepId?: string;
+  findSteps?: ReadonlySet<string>;
+  inspectStepId?: string;
+  onResult?: (stepId: string, observation: DiscoveryTextObservation) => void;
+};
 
 /** Restricted, in-memory entry point for saved Discovery flows. */
 export async function runDiscoveryFlow(
@@ -141,11 +146,17 @@ async function executeTest(
       base.password
     )
       throw new Error("baseURL must be an HTTP(S) URL without credentials");
+    const inspectIndex = definition.steps.findIndex(step => step.id === textCapture?.inspectStepId);
     for (const [index, step] of definition.steps.entries()) {
       if (step.action.kind === "navigate") navigationURL(step.action.url, base);
       if (step.action.kind === "assert-url") navigationURL(step.action.expected, base);
       if (discovery && (index ? step.action.kind !== "assert-text" && !discovery.has(step.id) : step.action.kind !== "navigate" || step.action.url !== base.href))
         throw new DiscoveryRunFailure("setup");
+      if (discovery && step.action.kind === "assert-text") {
+        const independent = textCapture?.findSteps?.has(step.id);
+        if ((!step.action.expected.trim() && !(independent && inspectIndex > 0 && index >= inspectIndex && textCapture?.onResult)) ||
+            (!independent && (index <= 1 || !discovery.has(definition.steps[index - 1].id)))) throw new DiscoveryRunFailure("setup");
+      }
     }
     if (outputDir) await mkdir(outputDir, { recursive: true });
     browser =
@@ -179,6 +190,8 @@ async function executeTest(
       }catch{return null;}
     };
     let visibleTextBeforeAction: Awaited<ReturnType<typeof captureVisibleFlowText>> | undefined;
+    let visibleTextAtStart: typeof visibleTextBeforeAction;
+    let observationComplete = false;
     for (const [index, step] of definition.steps.entries()) {
       const result: StepResult = {
         id: step.id,
@@ -193,7 +206,7 @@ async function executeTest(
         durationMs: 0,
       };
       report.steps.push(result);
-      if (report.status !== "passed") continue;
+      if (report.status !== "passed" || observationComplete) continue;
       const stepStarted = performance.now();
       let checkingAssertion = false;
       let pinned: ElementHandle | undefined;
@@ -212,16 +225,22 @@ async function executeTest(
           if (flowPage) {
             await flowPage.check();
             if (!response?.ok()) throw new DiscoveryRunFailure("setup");
+            if (textCapture?.findSteps?.size && textCapture.onResult) visibleTextAtStart = await captureVisibleFlowText(page);
           }
         } else if (flowPage && action.kind === "assert-text") {
           checkingAssertion = true;
-          if (!visibleTextBeforeAction) throw new DiscoveryRunFailure("action");
+          const independent = textCapture?.findSteps?.has(step.id);
+          const before = independent ? visibleTextAtStart : visibleTextBeforeAction;
+          if (!independent && !before) throw new DiscoveryRunFailure("action");
           await flowPage.check();
-          const { observation, matched } = await observeNewFlowText(page, visibleTextBeforeAction, timeout, action.expected);
+          const { observation, matched } = await observeFlowText(page, before, timeout, action.expected || undefined, independent ? "visible" : "new");
           await flowPage.check();
-          if (!matched) {
-            textCapture?.onResult(definition.steps[index - 1].id, observation);
-            throw new DiscoveryRunFailure(observation.truncated ? "textCaptureLimit" : "newTextMissing");
+          if (textCapture?.inspectStepId === step.id) {
+            textCapture.onResult?.(step.id, observation);
+            observationComplete = true;
+          } else if (!matched) {
+            textCapture?.onResult?.(independent ? step.id : definition.steps[index - 1].id, observation);
+            throw new DiscoveryRunFailure(observation.truncated ? "textCaptureLimit" : independent ? "visibleTextMissing" : "newTextMissing");
           }
         } else if (action.kind === "assert-url") {
           checkingAssertion = true;
@@ -305,7 +324,8 @@ async function executeTest(
             await flowPage.check();
             pinned = await pinFlowTarget(target, discovery!.get(step.id)!, action.kind, base.href);
             await flowPage.check();
-            if (textCapture?.afterStepId === step.id || definition.steps[index + 1]?.action.kind === "assert-text") {
+            const next = definition.steps[index + 1];
+            if (textCapture?.afterStepId === step.id || next?.action.kind === "assert-text" && !textCapture?.findSteps?.has(next.id)) {
               visibleTextBeforeAction = await captureVisibleFlowText(page);
             }
           }
@@ -462,14 +482,15 @@ async function executeTest(
         }
         if (flowPage && action.kind !== "navigate") await flowPage.check();
         if (flowPage && textCapture?.afterStepId === step.id && visibleTextBeforeAction) {
-          const { observation } = await observeNewFlowText(page, visibleTextBeforeAction, timeout);
+          const { observation } = await observeFlowText(page, visibleTextBeforeAction, timeout);
           await flowPage.check();
-          textCapture.onResult(step.id, observation);
+          textCapture.onResult?.(step.id, observation);
         }
         result.status = "passed";
       } catch (error) {
         if (discovery) {
-          const failedTextCheck = error instanceof DiscoveryRunFailure && (error.reason === "newTextMissing" || error.reason === "textCaptureLimit");
+          const failedTextCheck = error instanceof DiscoveryRunFailure &&
+            (error.reason === "newTextMissing" || error.reason === "visibleTextMissing" || error.reason === "textCaptureLimit");
           result.status = report.status = failedTextCheck && !flowPage?.blocked() ? "assertion-failed" : "execution-error";
           result.error = flowPage?.blocked() ? flowRunMessage.navigation : error instanceof DiscoveryRunFailure ? error.message
             : step.action.kind === "navigate" ? flowRunMessage.setup : flowRunMessage.action;

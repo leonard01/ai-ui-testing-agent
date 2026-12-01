@@ -6,7 +6,7 @@ type Capture = { lines: string[]; truncated: boolean };
 export type DiscoveryTextObservation = {
   entries: { text: string; count: number; newCount: number }[];
   truncated: boolean;
-  expectation?: { text: string; before: number; after: number };
+  expectation?: { text: string; before: number; after: number; mode?: "visible" };
 };
 
 export async function captureVisibleFlowText(page: Page): Promise<Capture> {
@@ -73,8 +73,8 @@ function occurrences(lines: string[]) {
   return counts;
 }
 
-export async function observeNewFlowText(page: Page, before: Capture, timeout: number, expected?: string) {
-  const baseline = occurrences(before.lines);
+export async function observeFlowText(page: Page, before: Capture | undefined, timeout: number, expected?: string, mode: "new" | "visible" = "new") {
+  const baseline = occurrences(before?.lines ?? []);
   const text = expected?.replace(/\s+/g, " ").trim();
   const initialCount = text === undefined ? 0 : baseline.get(text) ?? 0;
   // Observation has its own bounded window inside the run's existing timeout.
@@ -87,14 +87,15 @@ export async function observeNewFlowText(page: Page, before: Capture, timeout: n
     capture = await captureVisibleFlowText(page);
     observed = occurrences(capture.lines);
     actualCount = text === undefined ? 0 : observed.get(text) ?? 0;
-    matched = !before.truncated && !capture.truncated && actualCount > initialCount;
-    if (before.truncated || matched || performance.now() >= deadline) break;
+    matched = !capture.truncated && (mode === "visible" ? actualCount > 0 : !before?.truncated && actualCount > initialCount);
+    if ((mode === "new" && before?.truncated) || matched || performance.now() >= deadline) break;
     await delay(Math.min(100, Math.max(0, deadline - performance.now())));
   } while (true);
   const observation: DiscoveryTextObservation = {
     entries: Array.from(observed, ([text, count]) => ({ text, count, newCount: Math.max(0, count - (baseline.get(text) ?? 0)) })),
-    truncated: before.truncated || capture.truncated,
-    ...(text !== undefined && { expectation: { text: expected!, before: initialCount, after: actualCount } }),
+    truncated: !!before?.truncated || capture.truncated,
+    ...(text !== undefined && { expectation: { text: expected!, before: initialCount, after: actualCount,
+      ...(mode === "visible" && { mode }) } }),
   };
   return { observation, matched };
 }

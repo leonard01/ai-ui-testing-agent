@@ -4,7 +4,7 @@ Track each control and interaction separately. The rows below distinguish existi
 
 Batch 6a passed local Chromium coverage and full deterministic CI. Manual acceptance and independent review are pending. [Manual steps](discovery.md#native-form-controls-manual-acceptance) · [GitHub CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46626853915).
 
-The maintainer subsequently tested the three native controls. Batch 7a passed automated text observation, correction and saved-test coverage. Its manual acceptance remains pending. [Manual steps](discovery.md#new-visible-text-manual-acceptance) · [GitHub CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46641994514).
+The maintainer subsequently tested the three native controls. Batch 7a passed automated text observation, correction and saved-test coverage. Maintainer feedback led to the standalone Find text correction. [Current manual steps](discovery.md#find-text-manual-acceptance) · [7a GitHub CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46641994514).
 
 ## Completion checks for every approved pair
 
@@ -44,7 +44,7 @@ Native controls and compound form elements are catalogued in the HTML standard. 
 - [ ] Rich interactions. Focus and blur, keyboard shortcuts, pointer hover, context menu, double-click, scroll, drag and drop, resize, and touch or gesture variants where required.
 - [ ] Editing and media. Rich-text editor and formatting commands, canvas controls, audio/video play, pause, seek and volume, and custom component controls.
 - [ ] Dynamic states and contexts. Controls revealed later, repeated rows and virtualized lists, overlays, frames, shadow DOM, browser tabs and popups, downloads, and navigation beyond the saved page.
-- [ ] Assertion targets. Increment 7a adds page-wide new visible text with in-editor observation and correction. Later candidates include region scope, specific headings and statuses, tables, progress, meters and control state. [Manual acceptance for new visible text](discovery.md#new-visible-text-manual-acceptance).
+- [ ] Assertion targets. The current increment supports page-wide Find text with in-editor observation and correction. Later candidates include region scope, specific headings and statuses, tables, progress, meters and control state. [Find text manual acceptance](discovery.md#find-text-manual-acceptance).
 - [ ] Credential and sign-in workflows last. Define separate requirements for sensitive inputs, approved account binding, login and logout, independent outcome checks, MFA and SSO.
 
 Use the accessibility patterns as a catalogue for custom widget roles, states and keyboard behaviour. [W3C ARIA Authoring Practices patterns](https://www.w3.org/WAI/ARIA/apg/patterns/)

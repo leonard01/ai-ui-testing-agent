@@ -26,11 +26,13 @@ const interactionStep = z.discriminatedUnion("action", [
 ]);
 const textCheckLabel = "Verify new visible text";
 const textCheck = z.object({ id: uuid, action: z.literal("assert-new-text"), afterStepId: uuid, value: interactionValue }).strict();
-const step = z.union([interactionStep, textCheck]);
+const findTextLabel = "Find text";
+const findText = z.object({ id: uuid, action: z.literal("find-text"), value: z.string().trim().max(500) }).strict();
+const step = z.union([interactionStep, textCheck, findText]);
 type OrdinaryStep = z.infer<typeof step>;
 function orderedSteps(steps: OrdinaryStep[]) {
   return new Set(steps.map(step => step.id)).size === steps.length && steps.every((step, index) =>
-    step.action !== "assert-new-text" || (steps[index - 1]?.id === step.afterStepId && steps[index - 1].action !== "assert-new-text"));
+    step.action !== "assert-new-text" || (steps[index - 1]?.id === step.afterStepId && "elementId" in steps[index - 1]));
 }
 const steps = z.array(step).min(1).max(maxSteps).refine(orderedSteps);
 const account = z.object({ environmentId: uuid, accountId: uuid }).strict();
@@ -110,14 +112,16 @@ function availabilityNote(element: SavedDiscoveryElement) {
 
 export const resolvedManualFlowSchema = z.object({
   url: z.string().refine(url => canonicalDiscoveryPageURL(url) === url),
-  flowId: uuid, title: name, flowRevision: revision.min(1), elementRevision: revision.min(1),
+  flowId: uuid, title: name, flowRevision: revision.min(1), elementRevision: revision,
   steps: z.array(z.union([z.object({
     step: interactionStep, element: savedDiscoveryElementSchema, actionLabel: z.string(),
   }).strict().refine(({ step, element, actionLabel }) => step.elementId === element.id &&
     actionsFor(element).some(action => action.id === step.action && action.label === actionLabel)),
   z.object({ step: textCheck, actionLabel: z.literal(textCheckLabel) }).strict(),
+  z.object({ step: findText, actionLabel: z.literal(findTextLabel) }).strict(),
   ])).min(1).max(maxSteps),
-}).strict().refine(({ steps: items }) => orderedSteps(items.map(item => item.step)));
+}).strict().refine(({ elementRevision, steps: items }) =>
+  orderedSteps(items.map(item => item.step)) && (elementRevision > 0 || items.every(item => !("element" in item))));
 export type ResolvedManualFlow = z.infer<typeof resolvedManualFlowSchema>;
 
 function resolveSteps<T extends { id: string; elementId: string; action: Action }>(items: T[], elements: SavedDiscoveryElement[],
@@ -133,9 +137,13 @@ function resolveSteps<T extends { id: string; elementId: string; action: Action 
 }
 
 function resolveOrdinarySteps(steps: OrdinaryStep[], elements: SavedDiscoveryElement[]): ResolvedManualFlow["steps"] {
-  const interactions = resolveSteps(steps.filter(step => step.action !== "assert-new-text"), elements);
+  const interactions = resolveSteps(steps.filter(step => "elementId" in step), elements);
   const byId = new Map(interactions.map(item => [item.step.id, item]));
-  return steps.map(step => step.action === "assert-new-text" ? { step, actionLabel: textCheckLabel } : byId.get(step.id)!);
+  return steps.map(step => {
+    if (step.action === "find-text") return { step, actionLabel: findTextLabel };
+    if (step.action === "assert-new-text") return { step, actionLabel: textCheckLabel };
+    return byId.get(step.id)!;
+  });
 }
 
 function pageURL(address: string): string {
@@ -244,7 +252,7 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
       }
       const parsed = saveInput.safeParse(input);
       if (!parsed.success)
-        throw new DiscoveryElementStoreError(400, "Give the flow a name and 1 to 50 complete steps. Enter text and Select option require a nonblank value up to 500 characters. Enter number requires a finite number. Each text check needs an expectation and must immediately follow its action.");
+        throw new DiscoveryElementStoreError(400, "Give the flow a name and 1 to 50 complete steps. Enter text and Select option require a nonblank value up to 500 characters. Enter number requires a finite number. Legacy text checks must immediately follow their saved action.");
       const { url: address, expectedRevision, id, name, steps } = parsed.data;
       const url = pageURL(address);
       return update(url, expectedRevision, async flows => {

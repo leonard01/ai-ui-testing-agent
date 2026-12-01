@@ -386,7 +386,29 @@ New scans distinguish qualifying native controls from custom variants and multi-
 3. In **New Test**, enter the same URL and a test name, choose **Use saved flow**, select the flow and generate a draft. Confirm it shows `Express` and `3`. Approve all steps and save. In **Run Tests**, run the approved test and check for a passing History entry.
 4. Edit the source flow to use `Unavailable` for the first step. Save and verify. Expect one failed step with a disabled-option reason and three steps skipped. Re-run the previously approved copy and confirm it still passes. Check the number bounds by restoring `Express`, using `11`, saving, and verifying. Expect the number step to fail and the button step to be skipped.
 
-### Increment 7a — discover and verify new visible text
+### Find text as an independent flow step
+
+The maintainer requested this correction after testing 7a. Use **Add step**, choose **Visible page text** in the Element column and **Find text** in Interaction. The check runs at that position against exact visible text on the current page. A match that was already present counts. The user can put it after any combination of actions that produces the result. The editor no longer adds checks from another row's buttons.
+
+```text
+Step   Element             Interaction   Value
+1      Task field          Enter text    Review report
+2      Add button          Click
+3      Visible page text   Find text     Review report
+```
+
+Leave the value blank if it is unknown. Verification pauses at the first blank Find text step and opens the searchable capture. It reports an observation and skips later steps. The default list shows new text since page load. Search includes all captured visible text. Choosing a result fills this step's expected value for explicit save and verification. A flow with a blank Find text step requires an expectation before approval as a test. Captures remain temporary.
+
+Existing new-occurrence assertions and signed tests retain their semantics. In an older flow, explicitly switch an existing **Verify new visible text (legacy)** interaction to **Find text** to use the new behavior. The correction adds no new triggering actions.
+
+#### Find text manual acceptance
+
+1. Restart `npm run start:demo`. In **Discovery → Flows**, open `http://127.0.0.1:3201/flow`. Use a saved Task textbox and Add task button to make steps for **Enter text** (`Review report`) and **Click**.
+2. Add a third step. Select **Visible page text** and confirm the interaction shows **Find text**. Leave the value blank, save and verify. Expect **Observation ready**. Search for `Review report` and choose **Use as expected text**.
+3. Save and verify again. All three steps should pass. Try an expectation such as `Missing report` to see the inline mismatch and searchable captured state. Search for `Mark complete` to see existing text, and use it as the expectation to confirm that present text can pass.
+4. For an older flow, move the linked check to the desired position and choose **Find text** from its Interaction menu before saving. Generate and approve a test from the completed flow and check that it runs the same expectation. A blank Find text step should show the requirement to enter an expectation before generating a test.
+
+### Historical increment 7a — discover and verify new visible text
 
 Approved on 1 December 2026. Keep the interaction and feedback in **Discovery → Flows**. Save an ordinary flow, then choose **Find new text** on a specific interaction when the expectation is unknown. Run from the beginning through that interaction and compare rendered text immediately before it with the captured state after it. Additional occurrences of existing exact text count as new occurrences. The default result list shows only changes. Typing in **Search captured text** searches the bounded captured state, including unchanged visible text, without reopening the page. Results distinguish new occurrences from existing ones. Hidden content and editable values are excluded. No credentials or authentication work is part of this increment.
 
@@ -405,7 +427,7 @@ The capture is temporary and replaced on the next run or draft change. Only a us
 
 Acceptance includes discovering without an expectation, searching the captured state, deliberately failing and correcting a check in Flows, and running an explicitly approved copy via **Use saved flow**. Reuse the restricted runner and signed flow snapshot. Preserve existing ordinary assertion and credential boundaries.
 
-#### New visible text manual acceptance
+#### Historical new visible text manual acceptance
 
 1. Restart `npm run start:demo`. In **Discovery → Elements**, scan `http://127.0.0.1:3201/flow` and save `textbox1` (Task) and `button1` (Add task). In **Flows**, load that URL and save a flow with **Enter text** `Review report` and **Click** on `button1`.
 2. Choose **Find new text** on the click step. Expect `Review report` as new text. Search `Mark complete` and confirm it is marked already visible. Clear the search and choose **Use as expected text** on `Review report`. The new check is editable in the draft. Save it before running verification.

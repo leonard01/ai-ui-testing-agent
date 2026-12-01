@@ -206,8 +206,7 @@ const discoveryRunDefinitionSchema = testDefinitionBaseSchema.superRefine((defin
   for (const [index, { action }] of definition.steps.entries()) {
     if (!index) continue;
     if (action.kind === "assert-text" && action.target.by === "css" && action.target.value === "body" &&
-        action.match === "exact" && action.scope === undefined && action.expected.trim() && action.expected.length <= 500 &&
-        index > 1 && definition.steps[index - 1].action.kind !== "assert-text") continue;
+        action.match === "exact" && action.scope === undefined && action.expected.length <= 500) continue;
     if (!(action.kind === "click" || action.kind === "fill" || action.kind === "check" || action.kind === "uncheck" || action.kind === "select-option") ||
         action.target.by !== "css") {
       ctx.addIssue({ code: "custom", path: ["steps", index], message: "Flow verification requires a supported action and a saved CSS target" });

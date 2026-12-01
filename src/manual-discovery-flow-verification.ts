@@ -38,7 +38,8 @@ export function mapManualFlow({ steps, url }: ResolvedManualFlow, identity: Pick
 export async function runMappedManualFlow(flow: ResolvedManualFlow, identity: Pick<TestDefinition, "id" | "title" | "version">,
   browser?: Browser, timeoutMs?: number, capture?: Parameters<typeof runDiscoveryFlow>[5]): Promise<RunReport> {
   const { definition, targetTypes } = mapManualFlow(flow, identity);
-  const report = await runDiscoveryFlow(definition, flow.url, targetTypes, browser, timeoutMs, capture);
+  const findSteps = new Set(flow.steps.filter(({ step }) => step.action === "find-text").map(({ step }) => step.id));
+  const report = await runDiscoveryFlow(definition, flow.url, targetTypes, browser, timeoutMs, { ...capture, findSteps });
   const byId = new Map(report.steps.map(result => [result.id, result]));
   const navigation = byId.get(navigationId);
   const error = navigation?.status === "passed" ? undefined : navigation?.error ?? flowRunMessage.setup;
@@ -61,17 +62,20 @@ export async function runMappedManualFlow(flow: ResolvedManualFlow, identity: Pi
 
 export async function verifyManualDiscoveryFlow(flow: ResolvedManualFlow, browser?: Browser, afterStepId?: string) {
   const { steps, title, ...snapshot } = flow;
+  const inspectStepId = steps.find(({ step }) => step.action === "find-text" && !step.value)?.step.id;
   let textObservation: (DiscoveryTextObservation & { afterStepId: string }) | undefined;
   const report = await runMappedManualFlow(flow, { id: flow.flowId, title, version: flow.flowRevision }, browser, undefined, {
-    afterStepId, onResult: (id, observation) => { textObservation = { ...observation, afterStepId: id }; },
+    afterStepId, inspectStepId, onResult: (id, observation) => { textObservation = { ...observation, afterStepId: id }; },
   });
+  const observed = !!inspectStepId && textObservation?.afterStepId === inspectStepId && report.status === "passed";
   const results = steps.map((item, index) => {
     const { step, actionLabel } = item;
     const { status, error } = report.steps[index];
     return { id: step.id, action: actionLabel, element: "element" in item ? item.element.name : "Visible page text",
-      status: status === "passed" ? "passed" : status === "skipped" ? "not-executed" : "failed", ...(error && { reason: error }) };
+      status: observed && step.id === inspectStepId ? "observed" : status === "passed" ? "passed" : status === "skipped" ? "not-executed" : "failed",
+      ...(error && { reason: error }) };
   });
-  return { ...snapshot, status: report.status === "passed" ? "passed" : "failed", durationMs: report.durationMs, setupError: report.error, steps: results,
+  return { ...snapshot, status: observed ? "observed" : report.status === "passed" ? "passed" : "failed", durationMs: report.durationMs, setupError: report.error, steps: results,
     ...(textObservation && { textObservation }),
     passed: results.filter(step => step.status === "passed").length,
     failed: results.filter(step => step.status === "failed").length,

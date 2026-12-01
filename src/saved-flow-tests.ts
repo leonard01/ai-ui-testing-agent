@@ -9,16 +9,18 @@ import { SAVED_NAME } from "./site-storage.js";
 
 const mode = "saved-flow-test";
 const testName = z.string().trim().min(1).max(200).refine(name => !/[\u0000-\u001f\u007f]/u.test(name));
-const revision = z.number().int().positive().safe();
+const revision = z.number().int().nonnegative().safe();
 const draftInput = z.object({
-  url: z.string(), id: z.string().uuid(), expectedRevision: revision, expectedElementRevision: revision, testName,
+  url: z.string(), id: z.string().uuid(), expectedRevision: revision.min(1), expectedElementRevision: revision, testName,
 }).strict();
 const approveInput = z.object({
   draftId: z.string().uuid(), testName, approvedStepIds: z.array(z.string()).min(2).max(51),
 }).strict();
+const hasUnknownText = (steps: { step: { action: string; value?: string } }[]) =>
+  steps.some(({ step }) => step.action === "find-text" && !step.value);
 const payloadSchema = z.object({
   fileId: z.string().regex(SAVED_NAME), testId: z.string().uuid(), title: testName, flow: resolvedManualFlowSchema,
-}).strict();
+}).strict().refine(({ flow }) => !hasUnknownText(flow.steps));
 const envelope = z.object({
   kind: z.literal(mode), schemaVersion: z.literal(1), payload: z.unknown(),
   signature: z.string().regex(/^[a-f0-9]{64}$/),
@@ -40,7 +42,8 @@ export function savedFlowTestView({ title, testId, flow }: Omit<Payload, "fileId
       id: flow.flowId, name: flow.title, revision: flow.flowRevision, elementRevision: flow.elementRevision,
       steps: flow.steps.map(item => "element" in item
         ? { id: item.step.id, elementId: item.element.id, element: item.element.name, action: item.actionLabel }
-        : { id: item.step.id, element: "Visible page text", action: item.actionLabel, afterStepId: item.step.afterStepId }),
+        : { id: item.step.id, element: "Visible page text", action: item.actionLabel,
+          ...(item.step.action === "assert-new-text" && { afterStepId: item.step.afterStepId }) }),
     },
   };
 }
@@ -88,6 +91,7 @@ export function createSavedFlowTests(root: string, flows: ReturnType<typeof crea
       if (!parsed.success) throw new DiscoveryElementStoreError(400, "Enter a test name and load and select one saved flow for this page.");
       const { testName: title, ...selection } = parsed.data;
       const flow = await flows.prepareVerification(selection);
+      if (hasUnknownText(flow.steps)) throw new DiscoveryElementStoreError(400, "Enter expected text in every Find text step before creating a test.");
       const id = randomUUID();
       const now = Date.now();
       for (const [key, draft] of drafts) if (draft.expires <= now) drafts.delete(key);

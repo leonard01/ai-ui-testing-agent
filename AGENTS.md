@@ -53,6 +53,6 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 
 ## Scope boundaries
 
-- Current approved Discovery batch: observe new visible page text after a saved action, search the temporary state in Flows, and explicitly save an exact new-occurrence assertion. Preserve this check in approved saved-flow tests and keep captures out of persisted history, evidence and learning. Agree later scope before implementation. Authentication and credential-backed manual flows are paused in the normal UI. Preserve their implementation, saved data and safeguards. No live provider calls, main merge or release. Stop for independent review.
+- Current approved Discovery work: standalone Find text steps check exact visible text in flow order. A blank Find text value opens temporary observation and must be filled before a flow-derived test can be approved. Preserve existing linked new-occurrence checks and signed tests, and keep captures out of stored evidence and learning. Agree later scope before implementation. Authentication and credential-backed manual flows remain paused. No live provider calls, main merge or release. Stop for independent review.
 - Account overrides in Test Instructions, post-generation editor and per-execution selection are explicitly deferred until discovery is complete, with a zero-AI-call design. Preserve intentional invalid credentials in negative tests.
 - SSO/MFA and bounded autonomous exploration are later phases. API testing is later; current focus is discovery and memory effectiveness.

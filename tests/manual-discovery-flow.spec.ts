@@ -153,7 +153,8 @@ test("author and recall ordered single-page flow drafts and protect their saved 
     await expect(label("Saved flow").locator("option")).toHaveText(["Create new flow"]);
     await flowName.fill("Edited task flow");
     await button("Add step").click();
-    await expect(stepElement(1).locator("option")).toHaveCount(2);
+    await expect(stepElement(1).locator("option")).toHaveCount(3);
+    await expect(stepElement(1).getByRole("option", { name: "Visible page text" })).toBeEnabled();
     await stepElement(1).selectOption(alternate.elements[0].id);
     await stepAction(1).selectOption("click");
     await saveFlow();

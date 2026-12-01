@@ -4,7 +4,13 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
-## Active Codex handover — Discovery new visible text (1 December 2026)
+## Active Codex handover — Standalone Find text (1 December 2026)
+
+The maintainer reported that entering text typically needs a separate click or another action to render the result. The first implementation tied the check to an earlier action and rejected saving when moved. The correction makes **Find text** an ordinary flow step under **Visible page text**. It runs in order and checks exact visible text at that position. No action-row text buttons are shown. A blank value pauses verification at that step and opens temporary **Search captured text**. A flow-derived test must have a value in every Find text step. Existing linked checks and approved copies retain their new-occurrence rules. The editor exposes an explicit conversion to Find text for older rows. See [Find text manual acceptance](docs/design/discovery.md#find-text-manual-acceptance).
+
+Three targeted Chromium cases passed locally. They cover adding the standalone row after Enter text and Click, inspecting without an expectation, search and correction, approval validation, ordinary saved-test pass and mismatch, legacy failure before conversion, explicit conversion after moving it, and a Find text-only flow with no saved elements. Both existing flow authoring and rediscovery cases passed with the new option.
+
+## Historical Codex handover — Discovery new visible text (1 December 2026)
 
 The maintainer reported increment 6a tested and approved increment 7a. Save an ordinary flow, choose **Find new text** on an action, and review only new occurrences by default. Search also finds text that was already visible. Explicitly choose or type an expectation, save, and verify again in Flows. An exact expected occurrence count must increase after the linked immediate action. A failure shows the counts and allows correction against the temporary captured state. Approved saved-flow tests use the same restricted runner and store the reviewed expectation and verdict without the capture. The UI excludes hidden text and editable values. See the [requirements and manual acceptance](docs/design/discovery.md#increment-7a--discover-and-verify-new-visible-text).
 
