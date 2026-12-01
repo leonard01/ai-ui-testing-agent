@@ -23,6 +23,7 @@ import { captureExecutionDiscovery, type ApplicationDiscovery } from "./applicat
 import { makeExecutionTransition, type ExecutionTransition } from "./execution-transition-memory.js";
 import { DiscoveryRunFailure, flowRunMessage, pinFlowTarget, restrictFlowPage, selectFlowOption, validateFlowNumber } from "./discovery-flow-run-policy.js";
 import { captureVisibleFlowText, observeFlowText, type DiscoveryTextObservation } from "./discovery-visible-text.js";
+import type { TextRegionLocator } from "./discovery-text-region.js";
 import type { SavedDiscoveryElement } from "./discovery-element-store.js";
 
 export interface RunOptions {
@@ -86,6 +87,7 @@ type FlowTargets = ReadonlyMap<string, SavedDiscoveryElement["type"]>;
 type FlowTextCapture = {
   afterStepId?: string;
   findSteps?: ReadonlySet<string>;
+  regions?: ReadonlyMap<string, TextRegionLocator>;
   inspectStepId?: string;
   onResult?: (stepId: string, observation: DiscoveryTextObservation) => void;
 };
@@ -191,6 +193,7 @@ async function executeTest(
     };
     let visibleTextBeforeAction: Awaited<ReturnType<typeof captureVisibleFlowText>> | undefined;
     let visibleTextAtStart: typeof visibleTextBeforeAction;
+    const initialRegionText = new Map<string, Awaited<ReturnType<typeof captureVisibleFlowText>>>();
     let observationComplete = false;
     for (const [index, step] of definition.steps.entries()) {
       const result: StepResult = {
@@ -225,16 +228,25 @@ async function executeTest(
           if (flowPage) {
             await flowPage.check();
             if (!response?.ok()) throw new DiscoveryRunFailure("setup");
-            if (textCapture?.findSteps?.size && textCapture.onResult) visibleTextAtStart = await captureVisibleFlowText(page);
+            if (textCapture?.findSteps?.size && textCapture.onResult) {
+              visibleTextAtStart = await captureVisibleFlowText(page);
+              for (const region of textCapture.regions?.values() ?? []) {
+                const key = JSON.stringify(region);
+                if (!initialRegionText.has(key)) initialRegionText.set(key, await captureVisibleFlowText(page, region));
+              }
+            }
           }
         } else if (flowPage && action.kind === "assert-text") {
           checkingAssertion = true;
           const independent = textCapture?.findSteps?.has(step.id);
-          const before = independent ? visibleTextAtStart : visibleTextBeforeAction;
+          const region = textCapture?.regions?.get(step.id);
+          const before = region ? initialRegionText.get(JSON.stringify(region)) : independent ? visibleTextAtStart : visibleTextBeforeAction;
           if (!independent && !before) throw new DiscoveryRunFailure("action");
           await flowPage.check();
-          const { observation, matched } = await observeFlowText(page, before, timeout, action.expected || undefined, independent ? "visible" : "new");
+          const { observation, matched, areaError } = await observeFlowText(page, before, timeout, action.expected || undefined,
+            independent ? "visible" : "new", region, !!(independent && textCapture?.onResult && !region));
           await flowPage.check();
+          if (areaError) throw new DiscoveryRunFailure(areaError === "ambiguous" ? "textRegionAmbiguous" : "textRegionMissing");
           if (textCapture?.inspectStepId === step.id) {
             textCapture.onResult?.(step.id, observation);
             observationComplete = true;
@@ -490,7 +502,8 @@ async function executeTest(
       } catch (error) {
         if (discovery) {
           const failedTextCheck = error instanceof DiscoveryRunFailure &&
-            (error.reason === "newTextMissing" || error.reason === "visibleTextMissing" || error.reason === "textCaptureLimit");
+            (error.reason === "newTextMissing" || error.reason === "visibleTextMissing" || error.reason === "textCaptureLimit" ||
+             error.reason === "textRegionMissing" || error.reason === "textRegionAmbiguous");
           result.status = report.status = failedTextCheck && !flowPage?.blocked() ? "assertion-failed" : "execution-error";
           result.error = flowPage?.blocked() ? flowRunMessage.navigation : error instanceof DiscoveryRunFailure ? error.message
             : step.action.kind === "navigate" ? flowRunMessage.setup : flowRunMessage.action;

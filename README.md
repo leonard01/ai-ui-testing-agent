@@ -30,7 +30,7 @@ Our upcoming architecture is **discovery → persistent application knowledge �
 
 **Current Discovery checkpoint (30 November 2026).** **Elements** includes page-local bulk selection, persisted scan history, saved name edits and confirmed removal. **Flows** lets you author, reorder and save single-page drafts using saved controls. Both increments are ready for independent review and manual acceptance. [Element management checklist](docs/design/discovery.md#increment-2a-manual-acceptance) · [Flow authoring checklist](docs/design/discovery.md#increment-3-manual-acceptance).
 
-**Latest Discovery checkpoint.** Add **Visible page text → Find text** as a normal flow step. Verify an exact value at that point, or leave it blank to explore a temporary searchable page state. A completed check can be used in an approved test. [Manual acceptance](docs/design/discovery.md#find-text-manual-acceptance) · [Interaction checklist](docs/design/discovery-interaction-checklist.md).
+**Latest Discovery checkpoint.** A blank **Find text** step captures searchable visible text and lists its identifiable areas. Choose an area, give it a name and verify an exact expectation inside that region. The same scope applies in an approved saved-flow test. [Manual acceptance](docs/design/discovery.md#results-area-manual-acceptance) · [Interaction checklist](docs/design/discovery-interaction-checklist.md).
 
 **Use saved flow.** New Test creates an interaction-only draft from one ordinary saved flow. Review and approve its fixed snapshot, save it to the website catalog, then execute it from Run Tests and inspect its History entry. [Increment 5 manual acceptance](docs/design/discovery.md#increment-5-manual-acceptance).
 

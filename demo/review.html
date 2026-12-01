@@ -2179,6 +2179,12 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             card.append(make("p", "Option label " + JSON.stringify(step.action.value)));
           if (source && step.action.kind === "assert-text")
             card.append(make("p", (source.afterStepId ? "Expected new text " : "Expected visible text ") + JSON.stringify(step.action.expected)));
+          if (source?.region) {
+            const details = make("details", null, "step-details");
+            const { by, kind, value } = source.region.locator;
+            details.append(make("summary", "Saved area"), make("code", `${kind} · ${by === "id" ? "ID" : "Label"} ${value}`));
+            card.append(details);
+          }
           if (source?.elementId) {
             const details = make("details", null, "step-details");
             details.append(make("summary", "Saved target"), make("code", step.action.target.value));
@@ -5953,6 +5959,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const isLegacyTextCheck = step => step?.action === "assert-new-text";
       const isTextCheck = step => isLegacyTextCheck(step) || step?.action === "find-text";
       const pageTextElement = "page-text";
+      const scopedTextElement = "scoped-text";
       const actionFor = step => isTextCheck(step) ? { id: step.action, needsValue: true }
         : choicesFor(findElement(step.elementId)).find(action => action.id === step.action);
       async function loadFlowAccounts() {
@@ -6049,7 +6056,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         const index = draft.steps.findIndex(step => step.id === afterStepId);
         const independent = draft.steps[index]?.action === "find-text";
         const check = independent ? draft.steps[index] : draft.steps[index + 1];
-        $("manual-flow-text-heading").textContent = (independent ? "Visible text at step " : "Visible text after step ") + (index + 1);
+        $("manual-flow-text-heading").textContent = (check?.region ? `Visible text in ${check.region.alias} at step ` :
+          independent ? "Visible text at step " : "Visible text after step ") + (index + 1);
         $("manual-flow-text-expectation").textContent = !expectation ? "" : expectation.mode === "visible"
           ? `Expected ${JSON.stringify(expectation.text)} to be visible. Found ${expectation.after} exact matches.`
           : `Expected ${JSON.stringify(expectation.text)} to appear again or for the first time. Before ${expectation.before}, after ${expectation.after}.`;
@@ -6058,7 +6066,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         const message = query ? `${results.length} matching text entries` : results.length ? `${results.length} new text entries` : "No new visible text found";
         $("manual-flow-text-status").textContent = message + (truncated ? ". Capture limit reached. Results are partial." : ".");
         const canEdit = independent || isLegacyTextCheck(check) && check.afterStepId === afterStepId;
-        $("manual-flow-text-results").replaceChildren(...results.map(({ text, count, newCount }) => {
+        $("manual-flow-text-results").replaceChildren(...results.map(({ text, count, newCount, areas = [] }) => {
           const row = make("li");
           row.append(make("span", text), make("span", newCount ? ` · ${newCount} new` : ` · ${count} already visible`, "muted"));
           if (canEdit && (independent || newCount) && !truncated) {
@@ -6066,6 +6074,31 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             use.type = "button";
             use.onclick = () => editTextCheck(check, text);
             row.append(" ", use);
+          }
+          if (independent && !check.region) {
+            const locations = make("ul");
+            for (const { region, count } of areas) {
+              const place = make("li"), label = { list: "List", region: "Region", status: "Status message" }[region.locator.kind];
+              const sameName = areas.filter(area => area.region.alias === region.alias).length > 1;
+              const identity = sameName ? ` · ${label}${region.locator.by === "id" ? " #" + region.locator.value : ""}` : "";
+              place.append(make("span", `${region.alias}${identity || " · " + label}${count > 1 ? ` · ${count} matches` : ""}`));
+              if (!truncated) {
+                const choose = make("button", "Use this area", "secondary");
+                choose.type = "button";
+                choose.setAttribute("aria-label", `Use this area · ${region.alias}${identity}`);
+                choose.onclick = () => {
+                  check.region = structuredClone(region);
+                  clearVerification();
+                  render();
+                  $("manual-flow-area-name-" + check.id).focus();
+                };
+                place.append(" ", choose);
+              }
+              locations.append(place);
+            }
+            const unidentified = count - areas.reduce((sum, area) => sum + area.count, 0);
+            if (unidentified) locations.append(make("li", `${unidentified} ${unidentified === 1 ? "match" : "matches"} without an identifiable area`));
+            row.append(locations);
           }
           return row;
         }));
@@ -6111,6 +6144,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           const available = findElement(step.elementId);
           element.append(new Option(step.elementId && !available ? "Saved element unavailable" : "Choose a saved element", ""));
           if (!draft.account) element.append(new Option("Visible page text", pageTextElement));
+          if (step.region && !draft.account) element.append(new Option(step.region.alias, scopedTextElement));
           for (const item of loaded.elements) {
             const note = item.availabilityNote;
             const option = new Option(choicesFor(item).length
@@ -6119,7 +6153,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             option.disabled = !choicesFor(item).length;
             element.append(option);
           }
-          element.value = textCheck && !draft.account ? pageTextElement : available?.id ?? "";
+          element.value = textCheck && !draft.account ? step.region ? scopedTextElement : pageTextElement : available?.id ?? "";
           if (textCheck) {
             interaction.replaceChildren(new Option("Find text", "find-text"));
             if (isLegacyTextCheck(step)) interaction.append(new Option("Verify new visible text (legacy)", "assert-new-text"));
@@ -6131,7 +6165,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             clearVerification();
             if (element.value === pageTextElement) {
               step.action = "find-text";
-              step.value = "";
+              if (!textCheck) step.value = "";
               delete step.elementId;
             } else {
               step.elementId = element.value;
@@ -6141,6 +6175,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
               delete step.value;
             }
             if (step.action !== "assert-new-text") delete step.afterStepId;
+            if (element.value !== scopedTextElement) delete step.region;
             render();
             $(interaction.id).disabled ? $(element.id).focus() : $(interaction.id).focus();
           };
@@ -6204,6 +6239,24 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             }),
           );
           elementCell.append(element);
+          if (step.region) {
+            const alias = make("input");
+            alias.type = "text";
+            alias.id = "manual-flow-area-name-" + step.id;
+            alias.setAttribute("aria-label", `Step ${number} area name`);
+            alias.maxLength = 120;
+            alias.value = step.region.alias;
+            alias.oninput = () => {
+              step.region.alias = alias.value;
+              element.selectedOptions[0].textContent = alias.value || "Saved text area";
+              clearVerification();
+              updateControls();
+            };
+            const details = make("details");
+            const { by, kind, value } = step.region.locator;
+            details.append(make("summary", "Area details"), make("code", `${kind} · ${by === "id" ? "ID" : "Label"} ${value}`));
+            elementCell.append(alias, details);
+          }
           actionCell.append(interaction);
           if (isLegacyTextCheck(step) && draft.steps[index - 1]?.id !== step.afterStepId)
             actionCell.append(make("p", "Choose Find text to check here, or return this legacy check to its original position.", "muted"));
@@ -6303,6 +6356,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         $("manual-flow-element-" + item.id).focus();
       };
       save.onclick = () => {
+        if (draft.steps.some(step => step.region && !step.region.alias.trim())) {
+          status.textContent = "Give each saved text area a name.";
+          return;
+        }
         if (draft.steps.some((step, index) => isLegacyTextCheck(step) && draft.steps[index - 1]?.id !== step.afterStepId)) {
           status.textContent = "Choose Find text for a standalone check, or return each legacy check to its original position.";
           return;

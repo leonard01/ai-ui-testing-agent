@@ -6,6 +6,23 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
   return createServer((request, response) => {
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     if (request.url === "/other") return response.end("<!doctype html><button>Other page</button>");
+    if (request.url === "/text-areas") return response.end(`<!doctype html><h1>Task results</h1>
+      <label>Task <input id="task"></label>
+      <button type="button" onclick="showTask(true)">Add task</button>
+      <button type="button" onclick="showTask(false)">Notify only</button>
+      <h2 id="tasks-heading">Tasks</h2><ul aria-labelledby="tasks-heading"></ul>
+      <div role="status" aria-label="Notifications"></div>
+      <script>
+        function showTask(add) {
+          const text = document.getElementById('task').value;
+          document.querySelector('[role=status]').textContent = text;
+          if (add) {
+            const item = document.createElement('li');
+            item.textContent = text;
+            document.querySelector('ul').append(item);
+          }
+        }
+      </script>`);
     if (request.url === "/controls") return response.end(`<!doctype html><h1>Native form controls</h1>
       <label>Delivery <select id="delivery"><option value="later">Standard</option><option value="today">Express</option><option disabled>Unavailable</option></select></label>
       <fieldset><legend>Packaging</legend>

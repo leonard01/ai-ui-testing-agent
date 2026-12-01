@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { Browser } from "playwright";
 import { createReviewServer } from "../src/review-server.js";
 import { runDiscoveryFlow } from "../src/runner.js";
+import type { SavedTextRegion } from "../src/discovery-text-region.js";
 
 async function listen(server: Server, port = 0) {
   await new Promise<void>(resolve => server.listen(port, "127.0.0.1", resolve));
@@ -19,12 +20,12 @@ async function close(server: Server) {
   await new Promise<void>(resolve => server.close(() => resolve()));
 }
 
-type Variant = "original" | "missing" | "disabled" | "password" | "credential-form" | "navigation" | "history" | "popup" | "redirect" | "external" | "unavailable" | "deferred";
+type Variant = "original" | "missing" | "disabled" | "password" | "credential-form" | "navigation" | "history" | "popup" | "redirect" | "external" | "unavailable" | "deferred" | "toast-only" | "missing-area" | "duplicate-area";
 
 type NativeVariant = "original" | "duplicate-option" | "multiple-select" | "disabled-radio" | "tight-range";
-type FlowStepInput = { id: string; action: string; elementId?: string; afterStepId?: string; value?: string };
+type FlowStepInput = { id: string; action: string; elementId?: string; afterStepId?: string; value?: string; region?: SavedTextRegion };
 
-async function fixture(browser: Browser, request: APIRequestContext, { nativeControls = false, visibleText = false } = {}) {
+async function fixture(browser: Browser, request: APIRequestContext, { nativeControls = false, visibleText = false, regionalText = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), "manual-flow-verification-"));
   const events: string[] = [], visits: string[] = [];
   let variant: Variant = "original", providerCalls = 0, redirectedRequests = 0;
@@ -66,7 +67,7 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
       variant === "history" ? "history.pushState({}, '', '#away')" :
       variant === "popup" ? "window.open('/outside')" :
       variant === "deferred" ? "document.querySelectorAll('[data-deferred]').forEach(e => { e.disabled = false; e.readOnly = false; }); record('enabled')" :
-      visibleText ? "addVisibleText(document.getElementById('field').value)" : "record('middle:' + document.getElementById('field').value)";
+      visibleText || regionalText ? "addVisibleText(document.getElementById('field').value)" : "record('middle:' + document.getElementById('field').value)";
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.end(`<!doctype html><main>
       <form onsubmit="return false"><input id="field" type="${variant === "password" ? "password" : "text"}"
@@ -94,6 +95,7 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
         <p hidden>Hidden item</p><p style="opacity:0">Transparent item</p>
         <div contenteditable="true">Editable value</div>
         <form><input type="password"><output>Synthetic protected form text</output></form>` : ""}
+      ${regionalText ? '<h2 id="tasks-title">Tasks</h2><div id="task-area"></div><div role="status" id="notification" aria-label="Notifications"></div>' : ""}
       ${variant === "deferred" ? `<div>
         <input data-deferred disabled oninput="record('new1:' + this.value)">
         <input data-deferred readonly oninput="record('new2:' + this.value)">
@@ -105,7 +107,15 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
           setTimeout(() => {
             const item = document.createElement('li');
             item.textContent = text;
-            document.getElementById('tasks').append(item);
+            ${regionalText ? `
+            document.getElementById('notification').textContent = text;
+            if (${variant !== "missing-area"}) {
+              const list = document.createElement('ul');
+              list.setAttribute('aria-labelledby', 'tasks-title');
+              if (${variant !== "toast-only"}) list.append(item);
+              document.getElementById('task-area').append(list);
+              if (${variant === "duplicate-area"}) document.getElementById('task-area').append(list.cloneNode(true));
+            }` : "document.getElementById('tasks').append(item);"}
             record('added:' + text);
           }, 90);
         }
@@ -162,6 +172,84 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
   };
 }
 
+test("choose a dynamically rendered results area and reject the same text in a toast @sanity", async ({ page, browser, request }) => {
+  test.setTimeout(90_000);
+  const f = await fixture(browser, request, { regionalText: true });
+  try {
+    const check = { id: randomUUID(), action: "find-text", value: "" };
+    const steps = [f.step("textbox1", "fill", "Review report"), f.step("button1", "click"), check];
+    const saved = await f.save(steps, { name: "Task list outcome" });
+    const selection = { url: f.url, id: saved.flows[0].id, expectedRevision: saved.revision, expectedElementRevision: 1 };
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.goto(f.reviewURL);
+    await button("Discovery").click();
+    await button("Flows").click();
+    await page.getByLabel("Flow page URL", { exact: true }).fill(f.url);
+    await button("Load saved flows").click();
+    await page.getByLabel("Saved flow", { exact: true }).selectOption(selection.id);
+    await button("Verify with test run").click();
+    const results = page.locator("#manual-flow-text-results");
+    const search = page.getByLabel("Search captured text", { exact: true });
+    await search.fill("Review report");
+    await expect(results).toContainText("Tasks · List");
+    await expect(results).toContainText("Notifications · Status message");
+    await search.fill("Tasks");
+    await expect(results).toContainText("1 match without an identifiable area");
+    await expect(results.getByRole("button", { name: /Use this area/ })).toHaveCount(0);
+    await search.fill("Review report");
+    await results.getByRole("button", { name: "Use this area · Tasks", exact: true }).click();
+    await page.getByLabel("Step 3 area name", { exact: true }).fill("Task list");
+    await page.getByLabel("Step 3 expected text", { exact: true }).fill("Review report");
+    const [response] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/save")), button("Save flow").click(),
+    ]);
+    expect(response.ok()).toBe(true);
+    const scoped = await response.json();
+    const region = { alias: "Task list", locator: { by: "label", kind: "list", value: "Tasks" } };
+    expect(scoped.flows[0].steps[2]).toEqual({ ...check, value: "Review report", region });
+    const scopedSelection = { ...selection, expectedRevision: scoped.revision };
+    const verify = async () => (await f.post("manual-discovery-flows/verify", scopedSelection)).json();
+    expect(await verify()).toMatchObject({ status: "passed", passed: 3 });
+    f.variant("toast-only");
+    const toastOnly = await verify();
+    expect(toastOnly).toMatchObject({ status: "failed", failed: 1, textObservation: { entries: [], expectation: { after: 0 } } });
+    expect(f.events).toContain("added:Review report");
+    for (const [variant, reason] of [["missing-area", "not found"], ["duplicate-area", "More than one area"]] as const) {
+      f.variant(variant);
+      const failed = await verify();
+      expect(failed.steps[2].reason).toContain(reason);
+      expect(failed).not.toHaveProperty("textObservation");
+    }
+
+    const draft = await f.post("saved-flow-tests/draft", { ...scopedSelection, testName: "List outcome test" });
+    expect(draft.ok()).toBe(true);
+    const staged = await draft.json();
+    expect(staged.flowSource.steps[2]).toMatchObject({ element: "Task list", region });
+    const approval = await f.post("saved-flow-tests/approve", { draftId: staged.draftId, testName: "List outcome test",
+      approvedStepIds: ["initial-navigation", ...steps.map(step => step.id)] });
+    expect(approval.ok()).toBe(true);
+    const { id } = await approval.json();
+    for (const [variant, verdict] of [["original", "passed"], ["toast-only", "assertion-failed"]] as const) {
+      f.variant(variant);
+      const closed = f.awaitContextClose();
+      const started = await f.post("run", { id, baseURL: f.url });
+      expect(started.status()).toBe(202);
+      const job = await started.json();
+      await closed;
+      await expect.poll(async () => {
+        const result = await request.get(f.reviewURL + "/api/runs/" + job.id).then(response => response.json());
+        return result.report?.status;
+      }).toBe(verdict);
+    }
+    const alternative = await f.save([steps[0], steps[1], { ...check, value: "Review report",
+      region: { alias: "Toast by ID", locator: { by: "id", kind: "status", value: "notification" } } }],
+      { name: "Toast ID check", expectedRevision: scoped.revision });
+    expect(await (await f.post("manual-discovery-flows/verify", { ...selection, id: alternative.flows[1].id,
+      expectedRevision: alternative.revision })).json()).toMatchObject({ status: "passed" });
+    expect(f.counts().providerCalls).toBe(0);
+  } finally { await f.close(); }
+});
+
 test("find text is a standalone step with searchable observation and correction @sanity", async ({ page, browser, request }) => {
   test.setTimeout(90_000);
   const f = await fixture(browser, request, { visibleText: true });
@@ -194,7 +282,7 @@ test("find text is a standalone step with searchable observation and correction 
       expectedElementRevision: 1, testName: "Unfinished observation" });
     expect(ineligible.status()).toBe(400);
     const results = page.locator("#manual-flow-text-results"), search = page.getByLabel("Search captured text", { exact: true });
-    await expect(results.getByRole("listitem")).toHaveCount(1);
+    await expect(results.locator(":scope > li")).toHaveCount(1);
     await expect(results).toContainText("Buy milk · 1 new");
     expect(f.events).toEqual(["input:Buy milk", "added:Buy milk"]);
     const visits = [...f.visits];
@@ -203,7 +291,7 @@ test("find text is a standalone step with searchable observation and correction 
     await expect(button("Use as expected text")).toHaveCount(1);
     for (const excluded of ["Hidden item", "Transparent item", "Editable value", "Synthetic protected form text"]) {
       await search.fill(excluded);
-      await expect(results.getByRole("listitem")).toHaveCount(0);
+      await expect(results.locator(":scope > li")).toHaveCount(0);
     }
     expect(f.visits).toEqual(visits);
     await search.clear();

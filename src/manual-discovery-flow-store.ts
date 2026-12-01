@@ -8,6 +8,7 @@ import { withDiscoveryWorkspace } from "./discovery-flow-storage.js";
 import type { DiscoveryCredentials } from "./discovery-credential-vault.js";
 import { createManualDiscoveryCredentialStore } from "./manual-discovery-credentials.js";
 import { discoveryPathSchema, type DiscoveryAccount } from "./discovery-flow.js";
+import { savedTextRegion } from "./discovery-text-region.js";
 
 const maxFlows = 100;
 const maxSteps = 50;
@@ -27,7 +28,7 @@ const interactionStep = z.discriminatedUnion("action", [
 const textCheckLabel = "Verify new visible text";
 const textCheck = z.object({ id: uuid, action: z.literal("assert-new-text"), afterStepId: uuid, value: interactionValue }).strict();
 const findTextLabel = "Find text";
-const findText = z.object({ id: uuid, action: z.literal("find-text"), value: z.string().trim().max(500) }).strict();
+const findText = z.object({ id: uuid, action: z.literal("find-text"), value: z.string().trim().max(500), region: savedTextRegion.optional() }).strict();
 const step = z.union([interactionStep, textCheck, findText]);
 type OrdinaryStep = z.infer<typeof step>;
 function orderedSteps(steps: OrdinaryStep[]) {

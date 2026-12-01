@@ -15,6 +15,8 @@ export const flowRunMessage = {
   invalidNumber: "The number is invalid for this input. Check its minimum, maximum and step.",
   newTextMissing: "The expected text did not show a new visible occurrence after the action.",
   visibleTextMissing: "The expected text was not visible at this step.",
+  textRegionMissing: "The saved text area was not found or visible at this step.",
+  textRegionAmbiguous: "More than one area matched the saved text area.",
   textCaptureLimit: "The page exceeded the visible text capture limit. The text check could not be verified.",
   action: "The interaction could not complete. Check that the target is available and unobstructed.",
 } as const;

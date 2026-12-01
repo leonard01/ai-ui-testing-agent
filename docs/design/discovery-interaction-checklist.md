@@ -46,7 +46,7 @@ Native controls and compound form elements are catalogued in the HTML standard. 
 - [ ] Rich interactions. Focus and blur, keyboard shortcuts, pointer hover, context menu, double-click, scroll, drag and drop, resize, and touch or gesture variants where required.
 - [ ] Editing and media. Rich-text editor and formatting commands, canvas controls, audio/video play, pause, seek and volume, and custom component controls.
 - [ ] Dynamic states and contexts. Controls revealed later, repeated rows and virtualized lists, overlays, frames, shadow DOM, browser tabs and popups, downloads, and navigation beyond the saved page.
-- [ ] Assertion targets. The current increment supports page-wide Find text with in-editor observation and correction. Later candidates include region scope, specific headings and statuses, tables, progress, meters and control state. [Find text manual acceptance](discovery.md#find-text-manual-acceptance).
+- [ ] Assertion targets. Find text supports page-wide text and one explicitly selected region, with in-editor observation and correction. Later candidates include specific heading and status assertions, tables, progress, meters and control state. [Results area manual acceptance](discovery.md#results-area-manual-acceptance).
 - [ ] Credential and sign-in workflows last. Define separate requirements for sensitive inputs, approved account binding, login and logout, independent outcome checks, MFA and SSO.
 
 Use the accessibility patterns as a catalogue for custom widget roles, states and keyboard behaviour. [W3C ARIA Authoring Practices patterns](https://www.w3.org/WAI/ARIA/apg/patterns/)

@@ -4,7 +4,13 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
-## Active Codex handover — Standalone Find text (1 December 2026)
+## Active Codex handover — Find text in a results area (1 December 2026)
+
+The maintainer accepted standalone Find text and approved narrowing it to a user-chosen area. A page-wide observation now shows a distinct location for each identifiable match. The editor lets the user choose one area for the step and edit its alias. The selected locator is a unique ID or an explicit name within a supported list, region or status kind. A named ancestor can identify an otherwise anonymous wrapper. Inspect-only results remain available where there is no identifiable area. Empty or not-yet-rendered areas can be discovered after the flow action creates content. Verification and approved saved-flow tests require the saved area to exist uniquely and search only within it. The capture remains temporary. See the [results area manual acceptance](docs/design/discovery.md#results-area-manual-acceptance).
+
+Local typecheck, build and both focused Chromium cases passed. The new test creates the list during the flow, distinguishes the list from the toast, checks an unidentified text occurrence, renames the selected area, and verifies both a labelled list and an ID target. It checks a real list match, a toast-only failure, missing or duplicate areas, and the same behavior after saved-test approval. The existing page-wide workflow passed after its text-entry count was scoped to exclude the new nested location rows.
+
+## Historical Codex handover — Standalone Find text (1 December 2026)
 
 The maintainer reported that entering text typically needs a separate click or another action to render the result. The first implementation tied the check to an earlier action and rejected saving when moved. The correction makes **Find text** an ordinary flow step under **Visible page text**. It runs in order and checks exact visible text at that position. No action-row text buttons are shown. A blank value pauses verification at that step and opens temporary **Search captured text**. A flow-derived test must have a value in every Find text step. Existing linked checks and approved copies retain their new-occurrence rules. The editor exposes an explicit conversion to Find text for older rows. See [Find text manual acceptance](docs/design/discovery.md#find-text-manual-acceptance).
 

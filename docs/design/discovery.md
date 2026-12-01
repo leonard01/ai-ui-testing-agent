@@ -390,6 +390,27 @@ New scans distinguish qualifying native controls from custom variants and multi-
 
 The maintainer requested this correction after testing 7a. Use **Add step**, choose **Visible page text** in the Element column and **Find text** in Interaction. The check runs at that position against exact visible text on the current page. A match that was already present counts. The user can put it after any combination of actions that produces the result. The editor no longer adds checks from another row's buttons.
 
+#### Find text in a results area
+
+The maintainer tested the standalone check and approved region scope on 1 December 2026. With a blank **Find text** step after the actions, verify and search the captured text. Results list the nearest identifiable area for each occurrence of the same text. Choose **Use this area** to scope the step and edit its name in the Element column. Leave the expected text blank to inspect the scoped capture, or explicitly enter an expectation. A unique supported ID or an explicit accessible name within a supported region kind identifies the area at run time. Anonymous markup without such an ancestor stays visible as an observation. Existing page-wide checks keep their scope.
+
+```text
+Buy milk
+  Tasks · List                  [Use this area]
+  Notifications · Status      [Use this area]
+
+Step 3  Task list  [Area name]   Find text  [Buy milk]
+```
+
+A missing or ambiguous saved area gets its own failure. The runner checks only inside the resolved area, including on a saved-flow test. The temporary captured state supplies suggestions. The saved step contains only the selected locator evidence, the editable area name and the explicitly reviewed expected text.
+
+##### Results area manual acceptance
+
+1. Restart `npm run start:demo`. Scan `http://127.0.0.1:3201/text-areas` under **Discovery → Elements**. Save the Task textbox, **Add task** button and **Notify only** button.
+2. Create a flow that enters `Buy milk`, clicks **Add task**, then has a blank **Visible page text → Find text** step. Save and verify. Search for `Buy milk`. Confirm that **Tasks** and **Notifications** appear as separate areas.
+3. Choose **Use this area** for **Tasks**. Rename it to **Task list**, enter `Buy milk` as the expected text, save and verify. All three steps should pass. **Area details** displays the locator evidence while the Element column uses the alias.
+4. Change the click to **Notify only**, save and verify. The scoped check should fail even though the notification shows `Buy milk`. Restore **Add task**, save, then generate and approve a test through **New Test → Use saved flow**. Confirm the review shows the saved area and the test passes.
+
 ```text
 Step   Element             Interaction   Value
 1      Task field          Enter text    Review report
