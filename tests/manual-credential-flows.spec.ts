@@ -25,12 +25,20 @@ async function close(server: Server) {
 test("the default Discovery workspace manages write-only test accounts without a vault key @sanity", async ({ browser, page }) => {
   const root = await mkdtemp(join(tmpdir(), "manual-credentials-ui-"));
   const server = await createReviewServer(root, browser, undefined, "", false);
+  let siteRequests = 0;
+  const site = createServer((_request, response) => { siteRequests++; response.writeHead(404).end(); });
+  const origin = await listen(site);
   try {
     await page.goto(await listen(server));
     await page.getByRole("button", { name: "Discovery", exact: true }).click();
     await page.getByRole("button", { name: "Credentials", exact: true }).click();
-    await page.getByLabel("Application origin", { exact: true }).fill("http://fixture.example");
+    const website = page.getByLabel("Website URL", { exact: true });
+    await website.fill(origin.replace("://", "://synthetic-url-user@") + "/flow");
     await page.getByRole("button", { name: "Load accounts", exact: true }).click();
+    await expect(page.locator("#manual-account-status")).toHaveText("Enter an HTTP or HTTPS website URL without a username or password.");
+    await website.fill(origin + "/flow");
+    await page.getByRole("button", { name: "Load accounts", exact: true }).click();
+    await expect(page.locator("#manual-account-status")).toHaveText("Accounts loaded for " + origin + ".");
     await expect(page.locator("#manual-account-storage")).toContainText("Credentials last until the review server restarts");
     await page.getByLabel("Account alias", { exact: true }).fill("Synthetic standard account");
     const username = page.getByLabel("New account username", { exact: true });
@@ -42,6 +50,9 @@ test("the default Discovery workspace manages write-only test accounts without a
     await expect(username).toHaveValue("");
     await expect(password).toHaveValue("");
     await expect(page.locator("#manual-account-selection option:checked")).toHaveText("Synthetic standard account (configured)");
+    await website.fill(origin + "/another-page?view=local#tab");
+    await page.getByRole("button", { name: "Load accounts", exact: true }).click();
+    await page.getByLabel("Test account", { exact: true }).selectOption({ label: "Synthetic standard account (configured)" });
     await page.getByLabel("Account alias", { exact: true }).fill("Renamed account");
     await page.getByRole("button", { name: "Rename account", exact: true }).click();
     await expect(page.locator("#manual-account-status")).toHaveText("Account renamed.");
@@ -52,8 +63,9 @@ test("the default Discovery workspace manages write-only test accounts without a
     page.once("dialog", dialog => dialog.accept());
     await page.getByRole("button", { name: "Delete account", exact: true }).click();
     await expect(page.locator("#manual-account-status")).toHaveText("Account deleted.");
+    expect(siteRequests).toBe(0);
   } finally {
-    await close(server);
+    await Promise.all([close(server), close(site)]);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -173,7 +185,7 @@ test("session credentials verify a protected outcome and can be restored to the 
     await page.goto(reviewURL);
     await button("Discovery").click();
     await button("Credentials").click();
-    await page.getByLabel("Application origin", { exact: true }).fill(origin);
+    await page.getByLabel("Website URL", { exact: true }).fill(origin);
     await button("Load accounts").click();
     await page.getByLabel("Test account", { exact: true }).selectOption(second.id);
     await expect(page.locator("#manual-account-selection option:checked")).toHaveText("Admin profile (credentials needed)");

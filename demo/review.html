@@ -482,10 +482,11 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       <div id="manual-credentials" hidden>
         <h3>Test accounts</h3>
         <p>Use authorised test accounts.</p>
-        <label for="manual-account-origin">Application origin</label>
-        <input id="manual-account-origin" type="url" maxlength="2048" autocomplete="off">
+        <label for="manual-account-origin">Website URL</label>
+        <input id="manual-account-origin" type="url" maxlength="2048" autocomplete="off" aria-describedby="manual-account-scope-help">
+        <p id="manual-account-scope-help" class="muted">Paste any page URL. Pages on the same site share accounts in this environment.</p>
         <label for="manual-account-environment">Account environment ID</label>
-        <input id="manual-account-environment" value="00000000-0000-4000-8000-000000000001" maxlength="36" autocomplete="off">
+        <input id="manual-account-environment" type="text" value="00000000-0000-4000-8000-000000000001" maxlength="36" autocomplete="off">
         <p class="muted">The prefilled ID is Default QA. Use a separate UUID for another environment.</p>
         <button type="button" id="manual-account-load" class="secondary">Load accounts</button>
         <fieldset id="manual-account-editor" hidden>
@@ -5528,7 +5529,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     }
     (() => {
       if (authenticationDiscoveryEnabled) return;
-      const origin = $("manual-account-origin"), environment = $("manual-account-environment");
+      const address = $("manual-account-origin"), environment = $("manual-account-environment");
       const editor = $("manual-account-editor"), select = $("manual-account-selection");
       const alias = $("manual-account-alias"), status = $("manual-account-status");
       const save = $("manual-account-save"), rename = $("manual-account-rename"), remove = $("manual-account-delete");
@@ -5549,17 +5550,17 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         editor.hidden = true;
         status.textContent = "";
       }
-      origin.oninput = environment.oninput = invalidate;
+      address.oninput = environment.oninput = invalidate;
       select.onchange = showSelection;
       async function operate(operation) {
         if (busy) return;
         busy = true;
-        editor.disabled = origin.disabled = environment.disabled = $("manual-account-load").disabled = true;
+        editor.disabled = address.disabled = environment.disabled = $("manual-account-load").disabled = true;
         try { await operation(); }
         catch (error) { status.textContent = error.message || "Account operation failed."; }
         finally {
           clearManualCredentialFields();
-          editor.disabled = origin.disabled = environment.disabled = $("manual-account-load").disabled = false;
+          editor.disabled = address.disabled = environment.disabled = $("manual-account-load").disabled = false;
           busy = false;
         }
       }
@@ -5576,9 +5577,11 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       }
       $("manual-account-load").onclick = () => void operate(async () => {
         invalidate();
-        scope = { origin: origin.value.trim(), environmentId: environment.value.trim() };
+        const url = validRecentUrl(address.value.trim());
+        if (!url) throw new Error("Enter an HTTP or HTTPS website URL without a username or password.");
+        scope = { origin: new URL(url).origin, environmentId: environment.value.trim() };
         await load();
-        status.textContent = "Accounts loaded.";
+        status.textContent = "Accounts loaded for " + scope.origin + ".";
       });
       function accountFields(account) {
         return { ...scope, accountId: account.id, expectedWorkspaceVersion: loaded.version };
