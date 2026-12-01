@@ -157,14 +157,12 @@ test("credential fields bind a scoped account and the reviewed native form verif
       login: { ...saved.login, name: "Administrator" }, expectedRevision: approved.expectedRevision });
     expect(updated.status()).toBe(200);
     const adminSelection = { ...approved, expectedRevision: (await updated.json()).revision };
-    const verifiedAdmin = await (await post("manual-discovery-flows/verify", adminSelection)).json();
-    expect(verifiedAdmin).toMatchObject({ status: "passed", authentication: "verified", passed: 3 });
-    expect(app.counters.loginSubmissions).toBe(2);
     await close(review);
     review = await makeReview();
     reviewURL = await listen(review);
     const afterRestart = await (await post("manual-discovery-flows/verify", adminSelection)).json();
     expect(afterRestart).toMatchObject({ status: "passed", authentication: "verified", passed: 3 });
+    expect(app.counters.loginSubmissions).toBe(2);
     const rotated = await post("manual-discovery-accounts/replace", { ...accountWrite,
       accountId: second.id, expectedVersion: listed.accounts.find((item: { id: string }) => item.id === second.id).version,
       credentials: { ...administrator, password: "invalid-synthetic-password" } });
@@ -191,7 +189,7 @@ test("credential fields bind a scoped account and the reviewed native form verif
     const files = await readdir(root, { recursive: true });
     expect(files.some(path => /\.(?:zip|png|webm)$|run-results|memory/i.test(path))).toBe(false);
     const canaries = [standard.username, standard.password, administrator.username, administrator.password, vaultKey];
-    for (const response of [recalled, runResult, verifiedAdmin, afterRestart, invalid, filled, listed]) {
+    for (const response of [recalled, runResult, afterRestart, invalid, filled, listed]) {
       expect(canaries.some(value => JSON.stringify(response).includes(value))).toBe(false);
     }
     for (const file of files.filter(path => path.endsWith(".json"))) {

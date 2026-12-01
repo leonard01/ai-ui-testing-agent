@@ -252,7 +252,9 @@ test("rediscover ordinary controls on the expanded flow fixture while restricted
     await page.getByLabel("Step 2 value", { exact: true }).fill("Sample title");
     await button("Save flow").click();
     await expect(page.locator("#manual-flow-status")).toHaveText("Flow saved as an authored draft.");
-    await button("Verify with test run").click();
+    const verification = page.waitForResponse(response =>
+      response.url() === reviewURL + "/api/manual-discovery-flows/verify" && response.status() === 200);
+    await Promise.all([verification, button("Verify with test run").click()]);
     await expect(page.locator("#manual-flow-run-counts")).toContainText("2 passed · 0 failed · 0 not executed");
   } finally {
     await close(review);

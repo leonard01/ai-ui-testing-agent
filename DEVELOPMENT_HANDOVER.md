@@ -1,4 +1,4 @@
-# Development handover · 30 November 2026
+# Development handover · 1 December 2026
 
 ## Start here
 
@@ -19,6 +19,10 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 **Checkpoint A:** Default Discovery now has a Credentials tab with exact origin and environment scope, account aliases, and create, rename, replace and delete. It uses the existing workspace lock and encrypted vault. Four account/workspace unit cases and the default-workspace Chromium account lifecycle passed. Runtime account choice, step overrides, generic variables, OTP/MFA, broader auth memory and credential-bearing ordinary test reuse are deferred.
 
 **Checkpoints B–D:** Credential-backed flows retain only stable account references and credential field actions. The scanner adds hashed native field/form evidence and requires explicit review to upgrade a matching older saved element. The ordinary runner remains separate. Credential verification pins scope and vault version, blocks outbound traffic during field entry, and allows a reviewed native POST and exact same-origin 303 outcome. Authentication success requires a fresh protected revisit and a separate guest check. The first integration run reproduced a Playwright HTTP CONNECT refusal. The transport now permits that tunnel only for the manual runner at the exact loopback authority. The controlled Chromium tests passed for two accounts, invalid credentials, prohibited outbound traffic and redirects, changed fields and public outcomes. See the [Git Bash acceptance checklist](docs/design/discovery.md#credential-backed-manual-acceptance).
+
+**Checkpoint E and regression validation.** Account management `3e122c9` passed the [compile gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46601149816). Credential classification, flow binding and verification `a9aa3c6` passed the [full deterministic gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46604347031). GitHub passed typecheck, build, capability checks, 421 unit tests, 12 independent smoke tests, and 383 browser and structured-runner tests, including all three credential cases. The live Groq job was skipped. Local Windows regression testing found two ordinary tests waiting for a result while verification was still running. Those tests now await the successful verification response before checking the verdict and counts, with their assertions and timeouts intact. The credential test verifies each fixture account once and checks the second account after restart, which removes a redundant replay from its existing test budget.
+
+**Review and acceptance.** Follow the [Git Bash acceptance checklist](docs/design/discovery.md#credential-backed-manual-acceptance) in an isolated workspace with the controlled fixture. Check account scope, write-only inputs, manual username classification, save and verify, invalid credentials and ordinary flow recall. Independent code review and maintainer acceptance are pending. The reviewed native form and exact same-origin outcome are the supported sign-in path. Section 18 documents the limitations and deferred work.
 
 ## Historical Codex handover — increment 5: single saved flow reuse in test creation
 

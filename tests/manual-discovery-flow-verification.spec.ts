@@ -153,8 +153,11 @@ test("verify a saved Discovery flow in the editor and rerun a manually corrected
     await expect(verify).toBeDisabled();
     await flowChoice.selectOption(saved.id);
     await expect(verify).toBeEnabled();
+    const waitForVerification = () => page.waitForResponse(response =>
+      response.url() === f.reviewURL + "/api/manual-discovery-flows/verify" && response.status() === 200);
 
     const opened = f.pauseNextPage();
+    const firstRun = waitForVerification();
     await verify.click();
     await opened;
     await expect(summary).toContainText("Running");
@@ -164,6 +167,7 @@ test("verify a saved Discovery flow in the editor and rerun a manually corrected
     });
     expect(duplicate.status()).toBe(409);
     f.resumePage();
+    await firstRun;
     await expect(summary).toContainText("Passed");
     await expect(page.locator("#manual-flow-run-counts")).toHaveText(/^2 passed · 0 failed · 0 not executed · [\d.]+ s$/);
     await expect(resultRows).toHaveText(["Enter text — textbox1 · Passed", "Click — button1 · Passed"]);
@@ -179,7 +183,7 @@ test("verify a saved Discovery flow in the editor and rerun a manually corrected
     await button("Save flow").click();
     await expect(verify).toBeEnabled();
     f.variant("missing");
-    await verify.click();
+    await Promise.all([waitForVerification(), verify.click()]);
     await expect(summary).toContainText("Failed");
     await expect(resultRows.nth(1)).toContainText("The saved target was not found");
     expect(f.events).toEqual(["input:Edited report"]);
@@ -190,7 +194,7 @@ test("verify a saved Discovery flow in the editor and rerun a manually corrected
     await button("Save flow").click();
     await expect(verify).toBeEnabled();
     f.variant("missing");
-    await verify.click();
+    await Promise.all([waitForVerification(), verify.click()]);
     await expect(summary).toContainText("Passed");
     await expect(resultRows.nth(1)).toHaveAttribute("data-step-id", click.id);
     expect(f.events).toEqual(["input:Edited report", "alternative:Edited report"]);
