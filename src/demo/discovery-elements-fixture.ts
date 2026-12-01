@@ -29,6 +29,8 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const variant = process.argv[2] === "--append" ? "append" : process.argv[2] === "--remove" ? "remove" : "original";
-  createDiscoveryElementsFixture(() => variant, process.argv.includes("--flow-missing"), () => process.argv.includes("--flow-expanded")).listen(3201, "127.0.0.1", () =>
-    console.log("Discovery fixture at http://127.0.0.1:3201/"));
+  createDiscoveryElementsFixture(() => variant, process.argv.includes("--flow-missing"), () => process.argv.includes("--flow-expanded")).listen(3201, "127.0.0.1", () => {
+    console.log("Discovery fixture at http://127.0.0.1:3201/");
+    console.log("Manual flow fixture at http://127.0.0.1:3201/flow");
+  });
 }

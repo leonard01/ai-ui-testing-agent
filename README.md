@@ -100,7 +100,17 @@ npx playwright install chromium
 npm run start:demo
 ```
 
-Open the **test builder** at **http://127.0.0.1:3100**. The sample website is at **http://127.0.0.1:3000**.
+The command starts the review UI and the built-in demo sites together.
+
+| Page | Address |
+| --- | --- |
+| Test builder | [http://127.0.0.1:3100/](http://127.0.0.1:3100/) |
+| Task list demo | [http://127.0.0.1:3000/](http://127.0.0.1:3000/) |
+| Authentication fixture | [http://127.0.0.1:3200/login](http://127.0.0.1:3200/login) |
+| Element discovery and manual flow fixtures | [Elements](http://127.0.0.1:3201/) · [Flows](http://127.0.0.1:3201/flow) |
+| Capability laboratory | [http://127.0.0.1:3202/](http://127.0.0.1:3202/) |
+
+Press **Ctrl+C** to stop the group. Before restarting, stop any separately started server using these ports. Use `npm start` to run the review UI on its own.
 
 Enter a **test name**, the sample URL and an instruction such as *“Add a task called Prepare interview, verify it appears, complete it, then delete it and verify the list is empty.”* Choose **Fixture** to avoid AI calls, click **Generate draft**, review/approve the steps, save the script, then select the website under **Run Tests** and execute.
 
@@ -214,7 +224,7 @@ After one-time setup (`npm ci` and `npx playwright install chromium`), run eithe
 | Command | What it does |
 | --- | --- |
 | `npm start` | Builds the project and runs the test review UI at **http://127.0.0.1:3100**. |
-| `npm run start:demo` | Builds once and runs **both** the demo app at **http://127.0.0.1:3000** and the test review UI at **http://127.0.0.1:3100**. |
+| `npm run start:demo` | Builds once and starts the review UI and all demo sites listed in [Quick start](#quick-start). |
 
 Leave the terminal running and use **Ctrl+C** to stop the server(s). The two Node servers run concurrently in the combined command, so one does not block the other. The original `npm run build`, `npm run review`, and `npm run demo` commands also remain available individually.
 
