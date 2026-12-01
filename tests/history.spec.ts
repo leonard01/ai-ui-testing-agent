@@ -128,9 +128,11 @@ test("run/suite reports and failure evidence survive a full review-server restar
     const screenshot = await fetch(session.url + restoredRun.artifacts.screenshot);
     expect(screenshot.status).toBe(200);
     expect(screenshot.headers.get("content-type")).toContain("image/png");
+    expect((await screenshot.arrayBuffer()).byteLength).toBeGreaterThan(0);
     const trace = await fetch(session.url + restoredRun.artifacts.trace);
     expect(trace.status).toBe(200);
     expect(trace.headers.get("content-type")).toContain("application/zip");
+    expect((await trace.arrayBuffer()).byteLength).toBeGreaterThan(0);
 
     const restoredSuite = await (await fetch(
       session.url + "/api/suites/" + suite.id)).json();
