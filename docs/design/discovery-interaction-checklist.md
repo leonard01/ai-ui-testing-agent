@@ -2,6 +2,8 @@
 
 Track each control and interaction separately. The rows below distinguish existing ordinary-flow support, the approved native form batch, and candidates for later approval. Add site-specific widgets as they are encountered. Mark coverage complete only for the listed variant and execution paths, and link the evidence.
 
+Batch 6a passed local Chromium coverage and full deterministic CI. Manual acceptance and independent review are pending. [Manual steps](discovery.md#native-form-controls-manual-acceptance) · [GitHub CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46626853915).
+
 ## Completion checks for every approved pair
 
 - [ ] Discover the supported variant, save it with a stable ID and recall it without scanning again.
