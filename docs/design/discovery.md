@@ -468,13 +468,13 @@ Use synthetic credentials in automated tests and fixtures. Include failure cases
 
 ### Credential-backed manual acceptance
 
-1. In Git Bash, start the review app using the matching externally supplied vault key. Enter it silently into the shell and keep the existing key if the workspace already has encrypted accounts.
+1. In Git Bash, build the app before loading the externally supplied vault key. Start the review server directly so it alone receives the key. Enter it silently and keep the existing key if the workspace already has encrypted accounts.
 
    ```bash
+   npm run build
    read -r -s -p 'Discovery vault key: ' DISCOVERY_VAULT_KEY
    printf '\n'
-   export DISCOVERY_VAULT_KEY
-   npm run start:demo
+   DISCOVERY_VAULT_KEY="$DISCOVERY_VAULT_KEY" node dist/review-server.js
    ```
 
 2. In a second Git Bash terminal, run `node dist/demo/discovery-auth-fixture.js`. Open the review UI at `http://127.0.0.1:3100/`. Under **Discovery → Credentials**, enter `http://127.0.0.1:3200` and use the prefilled **Default QA** environment ID. Add **Standard profile** using the fixture's `standard@example.test` and `fixture-standard-password`. Add **Admin profile** using `admin@example.test` and `fixture-admin-password`. Check that selecting a saved profile leaves both entry fields empty.
