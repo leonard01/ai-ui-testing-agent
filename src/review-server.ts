@@ -953,7 +953,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       const credentialAction = /^\/api\/discovery-credentials\/(status|save|remove)$/.exec(path)?.[1] as "status" | "save" | "remove" | undefined;
       const authAction = /^\/api\/discovery-auth\/(prepare|run|retain|list|quarantine|suggest)$/.exec(path)?.[1] as keyof typeof authOperations | undefined;
       const elementAction = /^\/api\/discovery-elements\/(scan|history|recall|save|rename|remove|classify|reviewEvidence)$/.exec(path)?.[1];
-      const manualFlowAction = /^\/api\/manual-discovery-flows\/(recall|save|remove|verify)$/.exec(path)?.[1] as "recall" | "save" | "remove" | "verify" | undefined;
+      const manualFlowAction = /^\/api\/manual-discovery-flows\/(recall|save|remove|verify|observe)$/.exec(path)?.[1] as "recall" | "save" | "remove" | "verify" | "observe" | undefined;
       const accountAction = /^\/api\/manual-discovery-accounts\/(environments|list|create|rename|replace|remove)$/.exec(path)?.[1] as keyof typeof manualAccounts | undefined;
       const flowTestAction = /^\/api\/saved-flow-tests\/(choices|draft|approve)$/.exec(path)?.[1];
       if (req.method !== "POST" || (!credentialAction && !authAction && !elementAction && !manualFlowAction && !accountAction && !flowTestAction && !advancedDiscoveryRoutes.has(path) && !["/api/discovery-flows/read", "/api/discovery-flows/save", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
@@ -1030,11 +1030,14 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       }
       if (manualFlowAction) {
         try {
-          if (manualFlowAction === "verify") {
+          if (manualFlowAction === "verify" || manualFlowAction === "observe") {
             if (flowVerificationRunning) throw new DiscoveryElementStoreError(409, "A flow verification is already running.");
             flowVerificationRunning = true;
             try {
-              json(res, 200, await manualFlows.verify(body,
+              if (manualFlowAction === "observe") {
+                const { flow, afterStepId } = await manualFlows.prepareObservation(body);
+                json(res, 200, await verifyManualDiscoveryFlow(flow, suppliedBrowser, afterStepId));
+              } else json(res, 200, await manualFlows.verify(body,
                 snapshot => verifyManualDiscoveryFlow(snapshot, suppliedBrowser),
                 (snapshot, _account, credentials) => runManualCredentialFlow(snapshot, credentials),
               ));
@@ -1044,7 +1047,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         catch (error) {
           if (error instanceof DiscoveryElementStoreError || error instanceof DiscoveryFlowStorageError) json(res, error.status, { error: error.message });
           else if (error instanceof DiscoveryCredentialVaultError) json(res, 409, { error: error.message });
-          else json(res, 500, { error: manualFlowAction === "verify" ? "Flow verification is unavailable." : "Saved flows are unavailable." });
+          else json(res, 500, { error: manualFlowAction === "verify" || manualFlowAction === "observe" ? "Flow verification is unavailable." : "Saved flows are unavailable." });
         }
         return;
       }

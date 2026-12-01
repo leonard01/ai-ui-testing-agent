@@ -3,11 +3,15 @@ import type { RunReport, TestAction, TestDefinition, TestStep } from "./domain.j
 import { flowRunMessage } from "./discovery-flow-run-policy.js";
 import { runDiscoveryFlow } from "./runner.js";
 import type { ResolvedManualFlow } from "./manual-discovery-flow-store.js";
+import type { DiscoveryTextObservation } from "./discovery-visible-text.js";
 
 const navigationId = "initial-navigation";
 
 export function mapManualFlow({ steps, url }: ResolvedManualFlow, identity: Pick<TestDefinition, "id" | "title" | "version">) {
-  const actions: TestStep[] = steps.map(({ step, element, actionLabel }) => {
+  const actions: TestStep[] = steps.map(item => {
+    if (!("element" in item)) return { id: item.step.id, description: item.actionLabel,
+      action: { kind: "assert-text", target: { by: "css", value: "body" }, match: "exact", expected: item.step.value, provenance: "requirements" } };
+    const { step, actionLabel, element } = item;
     const target = { by: "css" as const, value: element.locator.selector };
     let action: TestAction;
     switch (step.action) {
@@ -20,7 +24,7 @@ export function mapManualFlow({ steps, url }: ResolvedManualFlow, identity: Pick
     }
     return { id: step.id, description: actionLabel, action };
   });
-  const targetTypes = new Map(steps.map(({ step, element }) => [step.id, element.type]));
+  const targetTypes = new Map(steps.filter(item => "element" in item).map(({ step, element }) => [step.id, element.type]));
   const definition: TestDefinition = {
     schemaVersion: 1, ...identity, sourceUrl: url,
     steps: [
@@ -32,19 +36,21 @@ export function mapManualFlow({ steps, url }: ResolvedManualFlow, identity: Pick
 }
 
 export async function runMappedManualFlow(flow: ResolvedManualFlow, identity: Pick<TestDefinition, "id" | "title" | "version">,
-  browser?: Browser, timeoutMs?: number): Promise<RunReport> {
+  browser?: Browser, timeoutMs?: number, capture?: Parameters<typeof runDiscoveryFlow>[5]): Promise<RunReport> {
   const { definition, targetTypes } = mapManualFlow(flow, identity);
-  const report = await runDiscoveryFlow(definition, flow.url, targetTypes, browser, timeoutMs);
+  const report = await runDiscoveryFlow(definition, flow.url, targetTypes, browser, timeoutMs, capture);
   const byId = new Map(report.steps.map(result => [result.id, result]));
   const navigation = byId.get(navigationId);
   const error = navigation?.status === "passed" ? undefined : navigation?.error ?? flowRunMessage.setup;
-  const steps: RunReport["steps"] = flow.steps.map(({ step, element, actionLabel }, index) => {
+  const steps: RunReport["steps"] = flow.steps.map((item, index) => {
+    const { step, actionLabel } = item;
     const result = error ? undefined : byId.get(step.id);
     return {
-      id: step.id, description: actionLabel + " — " + element.name,
+      id: step.id, description: "element" in item ? actionLabel + " — " + item.element.name : actionLabel,
       actionKind: definition.steps[index + 1].action.kind,
       status: result?.status ?? "skipped", durationMs: result?.durationMs ?? 0,
-      ...(result?.status === "execution-error" && { error: result.error ?? flowRunMessage.action }),
+      ...(!("element" in item) && { expected: item.step.value, domWideAssertion: true, textMatch: "exact" as const }),
+      ...((result?.status === "execution-error" || result?.status === "assertion-failed") && { error: result.error ?? flowRunMessage.action }),
     };
   });
   return {
@@ -53,15 +59,20 @@ export async function runMappedManualFlow(flow: ResolvedManualFlow, identity: Pi
   };
 }
 
-export async function verifyManualDiscoveryFlow(flow: ResolvedManualFlow, browser?: Browser) {
+export async function verifyManualDiscoveryFlow(flow: ResolvedManualFlow, browser?: Browser, afterStepId?: string) {
   const { steps, title, ...snapshot } = flow;
-  const report = await runMappedManualFlow(flow, { id: flow.flowId, title, version: flow.flowRevision }, browser);
-  const results = steps.map(({ step, element, actionLabel }, index) => {
+  let textObservation: (DiscoveryTextObservation & { afterStepId: string }) | undefined;
+  const report = await runMappedManualFlow(flow, { id: flow.flowId, title, version: flow.flowRevision }, browser, undefined, {
+    afterStepId, onResult: (id, observation) => { textObservation = { ...observation, afterStepId: id }; },
+  });
+  const results = steps.map((item, index) => {
+    const { step, actionLabel } = item;
     const { status, error } = report.steps[index];
-    return { id: step.id, action: actionLabel, element: element.name,
+    return { id: step.id, action: actionLabel, element: "element" in item ? item.element.name : "Visible page text",
       status: status === "passed" ? "passed" : status === "skipped" ? "not-executed" : "failed", ...(error && { reason: error }) };
   });
   return { ...snapshot, status: report.status === "passed" ? "passed" : "failed", durationMs: report.durationMs, setupError: report.error, steps: results,
+    ...(textObservation && { textObservation }),
     passed: results.filter(step => step.status === "passed").length,
     failed: results.filter(step => step.status === "failed").length,
     notExecuted: results.filter(step => step.status === "not-executed").length };

@@ -4,7 +4,13 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
-## Active Codex handover — Discovery native controls (1 December 2026)
+## Active Codex handover — Discovery new visible text (1 December 2026)
+
+The maintainer reported increment 6a tested and approved increment 7a. Save an ordinary flow, choose **Find new text** on an action, and review only new occurrences by default. Search also finds text that was already visible. Explicitly choose or type an expectation, save, and verify again in Flows. An exact expected occurrence count must increase after the linked immediate action. A failure shows the counts and allows correction against the temporary captured state. Approved saved-flow tests use the same restricted runner and store the reviewed expectation and verdict without the capture. The UI excludes hidden text and editable values. See the [requirements and manual acceptance](docs/design/discovery.md#increment-7a--discover-and-verify-new-visible-text).
+
+Local typecheck, build, 14 focused unit tests, and both new Chromium cases passed. The Chromium acceptance case checks the added occurrence of existing text, search without rerunning, hidden and editable text exclusions, inline correction, signed saved-test execution and a genuine saved-test assertion failure. The first Windows replay reached the polling deadline while the saved-test browser was still running. The test now waits for the browser context to close before checking the persisted verdict, with the assertions and deadlines intact. The bundled `/flow` demo also passed a separate isolated smoke check. Full GitHub regression is pending.
+
+## Historical Codex handover — Discovery native controls (1 December 2026)
 
 The maintainer asked to agree scope before each increment, put credentials and sign-in last, and approved three native control-interaction pairs for the existing editor. See [increment 6a](docs/design/discovery.md#increment-6a--native-dropdowns-radios-and-number-inputs) and the [element and interaction checklist](docs/design/discovery-interaction-checklist.md). Future checklist items remain proposals.
 
@@ -14,7 +20,7 @@ The default server hides the credential tab, classification controls, account bi
 
 Local typecheck, build, 14 focused unit tests and the new Chromium cases passed. Chromium observed all three application effects through both run paths, exercised missing, duplicate and disabled options, changed native control type, a disabled radio and number limits, and verified that pausing Credentials left saved records unmodified. [Initial full CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46625352103) found one rediscovery test still expecting its native dropdown to be disabled. That expectation now reflects increment 6a, and the existing sensitive field checks are retained.
 
-Implementation `d992774` with regression correction `5ba16f8` passed the [full deterministic CI gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46626853915). It passed typecheck, build, capability checks, 422 unit tests, 12 smoke tests and 385 browser and structured-runner tests. Live Groq was skipped. The follow-up rediscovery case also passed locally. Next step is independent review and maintainer acceptance of 6a. Agree requirements before starting another checklist batch.
+Implementation `d992774` with regression correction `5ba16f8` passed the [full deterministic CI gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46626853915). It passed typecheck, build, capability checks, 422 unit tests, 12 smoke tests and 385 browser and structured-runner tests. Live Groq was skipped. The follow-up rediscovery case also passed locally. The maintainer subsequently reported testing the three controls and approved moving on to 7a.
 
 ## Historical Codex handover — credential-backed manual flows (1 December 2026)
 

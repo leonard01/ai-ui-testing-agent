@@ -13,6 +13,8 @@ export const flowRunMessage = {
   ambiguousOption: "More than one option matches the saved label.",
   unavailableOption: "The option matching the saved label is disabled or hidden.",
   invalidNumber: "The number is invalid for this input. Check its minimum, maximum and step.",
+  newTextMissing: "The expected text did not show a new visible occurrence after the action.",
+  textCaptureLimit: "The page exceeded the visible text capture limit. The text check could not be verified.",
   action: "The interaction could not complete. Check that the target is available and unobstructed.",
 } as const;
 

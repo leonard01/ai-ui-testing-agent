@@ -566,6 +566,14 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <p id="manual-flow-setup-error"></p>
           <p id="manual-flow-authentication-result" hidden></p>
           <ol id="manual-flow-run-steps"></ol>
+          <section id="manual-flow-text-observation" aria-labelledby="manual-flow-text-heading" hidden>
+            <h4 id="manual-flow-text-heading"></h4>
+            <p id="manual-flow-text-expectation"></p>
+            <label for="manual-flow-text-search">Search captured text</label>
+            <input id="manual-flow-text-search" type="search" maxlength="500" autocomplete="off">
+            <p id="manual-flow-text-status" class="muted" role="status"></p>
+            <ul id="manual-flow-text-results"></ul>
+          </section>
         </section>
       </div>
       <div id="authentication-discovery-editor" hidden>
@@ -2142,6 +2150,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         row.confirmed = false;
       }
     }
+    function savedFlowTestLabel() {
+      return definition.steps.some(step => step.action.kind === "assert-text") ? "Flow test with text checks" : "Interaction-only test";
+    }
     function renderSteps() {
       hideException();
       $("review-workspace").hidden = false;
@@ -2163,7 +2174,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             card.append(make("p", "Value " + JSON.stringify(step.action.value)));
           if (source && step.action.kind === "select-option")
             card.append(make("p", "Option label " + JSON.stringify(step.action.value)));
-          if (source) {
+          if (source && step.action.kind === "assert-text")
+            card.append(make("p", "Expected new text " + JSON.stringify(step.action.expected)));
+          if (source?.elementId) {
             const details = make("details", null, "step-details");
             details.append(make("summary", "Saved target"), make("code", step.action.target.value));
             card.append(details);
@@ -2878,7 +2891,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("draft").hidden = false;
       $("saved").replaceChildren();
       $("save-error").textContent = "";
-      $("draft-title").textContent = definition.title + " · Interaction-only test";
+      $("draft-title").textContent = definition.title + " · " + savedFlowTestLabel();
       $("draft-hint").textContent = `Fixed copy of “${data.flowSource.name}”, flow collection revision ${data.flowSource.revision} and element revision ${data.flowSource.elementRevision}. To change the steps, edit the flow in Discovery and generate a new test.`;
       if (approvedId) recordEditorSaved("approved");
       renderSteps();
@@ -3357,7 +3370,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const didPass = report.status === "passed";
       const savedFlow = report.executionKind === "saved-flow";
       $("run-summary").textContent = (didPass ? "✓ PASSED — " : "✕ FAILED — ") + report.title +
-        (savedFlow ? " · Interaction-only test" : "");
+        (savedFlow ? " · " + (report.steps.some(step => step.actionKind === "assert-text") ? "Flow test with text checks" : "Interaction-only test") : "");
       $("run-summary").classList.toggle("run-passed", didPass);
       $("run-summary").classList.toggle("run-failed", !didPass);
       $("run-totals").textContent = passed + " passed, " + skipped + (savedFlow ? " not executed; " : " skipped; ") +
@@ -5412,7 +5425,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           flowTestReview.draftId = undefined;
           definition.title = testName;
           lastSavedId = data.id;
-          $("draft-title").textContent = testName + " · Interaction-only test";
+          $("draft-title").textContent = testName + " · " + savedFlowTestLabel();
           recordEditorSaved("approved");
           renderSteps();
           $("saved").textContent = "Approved test saved. Open Run Tests and choose Run selected test.";
@@ -5915,6 +5928,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const verify = $("manual-flow-verify"), verifyHelp = $("manual-flow-verify-help");
       const runPanel = $("manual-flow-run"), verdict = $("manual-flow-verdict"), counts = $("manual-flow-run-counts");
       const setupError = $("manual-flow-setup-error"), runSteps = $("manual-flow-run-steps");
+      const observationPanel = $("manual-flow-text-observation"), textSearch = $("manual-flow-text-search");
       const environment = $("manual-flow-environment"), account = $("manual-flow-account");
       const accountStatus = $("manual-flow-account-status"), submit = $("manual-flow-submit");
       $("manual-flow-return").onclick = () => showFlows.click();
@@ -5922,7 +5936,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       const newStep = () => ({ id: crypto.randomUUID(), elementId: "", action: "" });
-      let loaded, draft, original, busy = false, verifying = false, verificationEpoch = 0;
+      let loaded, draft, original, textObservation, busy = false, verifying = false, verificationEpoch = 0;
       let accounts = [];
       const dirty = () => !!draft && JSON.stringify(draft) !== original;
       const discard = () => !dirty() || window.confirm("Discard unsaved changes to this flow?");
@@ -5933,7 +5947,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const choicesFor = element => !element ? [] : draft.account
         ? element.credentialActions.filter(action => action.id !== "submit" || draft.login)
         : element.actions;
-      const actionFor = step => choicesFor(findElement(step.elementId)).find(action => action.id === step.action);
+      const isTextCheck = step => step?.action === "assert-new-text";
+      const actionFor = step => isTextCheck(step) ? { needsValue: true }
+        : choicesFor(findElement(step.elementId)).find(action => action.id === step.action);
       async function loadFlowAccounts() {
         if (!manualCredentialDiscoveryEnabled) { render(); return; }
         const origin = new URL(loaded.url).origin;
@@ -6002,6 +6018,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           ? "Save this flow before verifying." : dirty() ? "Save your changes before verifying." : "";
         verifyHelp.textContent = reason;
         verify.disabled = !!reason || busy || verifying;
+        for (const button of steps.querySelectorAll("[data-observe-after]")) {
+          button.disabled = verify.disabled;
+          button.title = reason || "Run through this action and inspect the new visible text";
+        }
       }
       function clearVerification() {
         verificationEpoch++;
@@ -6009,7 +6029,52 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         verdict.textContent = counts.textContent = setupError.textContent = "";
         $("manual-flow-authentication-result").textContent = "";
         runSteps.replaceChildren();
+        textObservation = undefined;
+        textSearch.value = "";
+        observationPanel.hidden = true;
+        $("manual-flow-text-results").replaceChildren();
+        $("manual-flow-text-expectation").textContent = "";
       }
+      function editTextCheck(afterStepId, value) {
+        const index = draft.steps.findIndex(step => step.id === afterStepId);
+        if (index < 0 || isTextCheck(draft.steps[index])) return;
+        let check = draft.steps[index + 1];
+        if (!isTextCheck(check) || check.afterStepId !== afterStepId) {
+          if (draft.steps.length >= 50) return;
+          check = { id: crypto.randomUUID(), action: "assert-new-text", afterStepId, value: "" };
+          draft.steps.splice(index + 1, 0, check);
+        }
+        if (value !== undefined) check.value = value;
+        clearVerification();
+        render();
+        $("manual-flow-value-" + check.id).focus();
+      }
+      function renderTextObservation() {
+        if (!textObservation) return;
+        const { entries, truncated, expectation, afterStepId } = textObservation;
+        const index = draft.steps.findIndex(step => step.id === afterStepId);
+        $("manual-flow-text-heading").textContent = "Visible text after step " + (index + 1);
+        $("manual-flow-text-expectation").textContent = expectation
+          ? `Expected ${JSON.stringify(expectation.text)} to appear again or for the first time. Before ${expectation.before}, after ${expectation.after}.` : "";
+        const query = textSearch.value.trim().toLowerCase();
+        const results = entries.filter(entry => query ? entry.text.toLowerCase().includes(query) : entry.newCount > 0);
+        const message = query ? `${results.length} matching text entries` : results.length ? `${results.length} new text entries` : "No new visible text found";
+        $("manual-flow-text-status").textContent = message + (truncated ? ". Capture limit reached. Results are partial." : ".");
+        const existing = isTextCheck(draft.steps[index + 1]) && draft.steps[index + 1].afterStepId === afterStepId;
+        $("manual-flow-text-results").replaceChildren(...results.map(({ text, count, newCount }) => {
+          const row = make("li");
+          row.append(make("span", text), make("span", newCount ? ` · ${newCount} new` : ` · ${count} already visible`, "muted"));
+          if (newCount && (existing || draft.steps.length < 50) && !truncated) {
+            const use = make("button", "Use as expected text", "secondary");
+            use.type = "button";
+            use.onclick = () => editTextCheck(afterStepId, text);
+            row.append(" ", use);
+          }
+          return row;
+        }));
+        observationPanel.hidden = false;
+      }
+      textSearch.oninput = renderTextObservation;
       function syncHistory() {
         history.value = currentAddress();
         if (!history.value) history.value = "";
@@ -6038,6 +6103,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           : "Save supported controls in Elements to add steps for this page.";
         steps.replaceChildren(...draft.steps.map((step, index) => {
           const number = index + 1;
+          const textCheck = isTextCheck(step);
           const row = make("tr"), element = make("select"), interaction = make("select");
           const elementCell = make("td"), actionCell = make("td"), valueCell = make("td"), controls = make("td");
           row.dataset.stepId = step.id;
@@ -6086,7 +6152,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             value.value = step.value ?? "";
             if (step.action === "select-option") value.placeholder = "Exact option label";
             if (step.action === "enter-number") { value.inputMode = "decimal"; value.placeholder = "Number"; }
-            value.setAttribute("aria-label", `Step ${number} value`);
+            value.setAttribute("aria-label", textCheck ? `Step ${number} expected text` : `Step ${number} value`);
+            if (textCheck) value.placeholder = "Exact expected visible text";
             value.setAttribute("aria-describedby", "manual-flow-help");
             value.oninput = () => { step.value = value.value; clearVerification(); updateControls(); };
             valueCell.append(value);
@@ -6125,8 +6192,28 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
               return "manual-flow-element-" + draft.steps[Math.min(index, draft.steps.length - 1)]?.id;
             }),
           );
-          elementCell.append(element);
-          actionCell.append(interaction);
+          if (textCheck) {
+            elementCell.textContent = "Visible page text";
+            actionCell.textContent = "Verify new visible text";
+            if (draft.steps[index - 1]?.id !== step.afterStepId)
+              actionCell.append(make("p", "Move this check directly after its action.", "error"));
+          } else {
+            elementCell.append(element);
+            actionCell.append(interaction);
+            if (actionFor(step) && !draft.account) {
+              const observe = make("button", "Find new text", "secondary");
+              observe.type = "button";
+              observe.dataset.observeAfter = step.id;
+              observe.setAttribute("aria-label", `Find new text after step ${number}`);
+              observe.onclick = () => void runFlow(step.id);
+              const addText = make("button", "Add text check", "secondary");
+              addText.type = "button";
+              addText.setAttribute("aria-label", `Add text check after step ${number}`);
+              addText.disabled = draft.steps.length >= 50 || isTextCheck(draft.steps[index + 1]);
+              addText.onclick = () => editTextCheck(step.id);
+              controls.append(observe, addText);
+            }
+          }
           row.append(make("th", String(number)), elementCell, actionCell, valueCell, controls);
           row.firstElementChild.scope = "row";
           return row;
@@ -6223,11 +6310,15 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         $("manual-flow-element-" + item.id).focus();
       };
       save.onclick = () => {
+        if (draft.steps.some((step, index) => isTextCheck(step) && draft.steps[index - 1]?.id !== step.afterStepId)) {
+          status.textContent = "Place each text check directly after the action it checks.";
+          return;
+        }
         if (!draft.name.trim() || !draft.steps.length || draft.steps.some(step => {
           const action = actionFor(step);
           return !action || action.needsValue && !step.value?.trim();
         })) {
-          status.textContent = "Give the flow a name and at least one complete step. Enter text requires a value. Select option requires its exact label. Enter number requires a number.";
+          status.textContent = "Give the flow a name and at least one complete step. Enter text requires a value. Select option requires its exact label. Enter number requires a number. A text check requires expected text.";
           return;
         }
         void change(async () => {
@@ -6247,7 +6338,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           status.textContent = "Saved flow deleted.";
         });
       };
-      verify.onclick = async () => {
+      verify.onclick = () => void runFlow();
+      async function runFlow(afterStepId) {
         if (verify.disabled) return;
         clearVerification();
         const epoch = verificationEpoch;
@@ -6255,15 +6347,15 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         verifying = true;
         updateControls();
         runPanel.hidden = false;
-        verdict.textContent = "Latest test run · Running";
+        verdict.textContent = afterStepId ? "Finding new text · Running" : "Latest test run · Running";
         try {
-          const result = await post("verify", payload);
+          const result = afterStepId ? await post("observe", { ...payload, afterStepId }) : await post("verify", payload);
           if (epoch !== verificationEpoch) return;
           if (result.flowId !== payload.id || result.url !== payload.url ||
               result.flowRevision !== payload.expectedRevision || result.elementRevision !== payload.expectedElementRevision) {
             throw new Error("The result does not match the requested saved flow. Load saved flows and run it again.");
           }
-          verdict.textContent = "Latest test run · " + (result.status === "passed" ? "Passed" : "Failed");
+          verdict.textContent = (afterStepId ? "Find new text · " : "Latest test run · ") + (result.status === "passed" ? "Passed" : "Failed");
           counts.textContent = `${result.passed} passed · ${result.failed} failed · ${result.notExecuted} not executed · ${(result.durationMs / 1000).toFixed(2)} s`;
           setupError.textContent = result.setupError ? "Page setup: " + result.setupError : "";
           $("manual-flow-authentication-result").textContent = ({
@@ -6277,6 +6369,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             row.dataset.stepId = step.id;
             return row;
           }));
+          textObservation = result.textObservation;
+          renderTextObservation();
+          if (textObservation) textSearch.focus();
         } catch (error) {
           if (epoch !== verificationEpoch) return;
           verdict.textContent = "Test run could not start";
@@ -6285,7 +6380,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           verifying = false;
           updateControls();
         }
-      };
+      }
+      for (const button of document.querySelectorAll(".app-nav button[data-view]")) {
+        if (button.dataset.view !== "discovery") button.addEventListener("click", clearVerification);
+      }
       window.addEventListener("beforeunload", event => {
         if (dirty()) { event.preventDefault(); event.returnValue = ""; }
       });

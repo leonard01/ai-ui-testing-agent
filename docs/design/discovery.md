@@ -386,6 +386,32 @@ New scans distinguish qualifying native controls from custom variants and multi-
 3. In **New Test**, enter the same URL and a test name, choose **Use saved flow**, select the flow and generate a draft. Confirm it shows `Express` and `3`. Approve all steps and save. In **Run Tests**, run the approved test and check for a passing History entry.
 4. Edit the source flow to use `Unavailable` for the first step. Save and verify. Expect one failed step with a disabled-option reason and three steps skipped. Re-run the previously approved copy and confirm it still passes. Check the number bounds by restoring `Express`, using `11`, saving, and verifying. Expect the number step to fail and the button step to be skipped.
 
+### Increment 7a — discover and verify new visible text
+
+Approved on 1 December 2026. Keep the interaction and feedback in **Discovery → Flows**. Save an ordinary flow, then choose **Find new text** on a specific interaction when the expectation is unknown. Run from the beginning through that interaction and compare rendered text immediately before it with the captured state after it. Additional occurrences of existing exact text count as new occurrences. The default result list shows only changes. Typing in **Search captured text** searches the bounded captured state, including unchanged visible text, without reopening the page. Results distinguish new occurrences from existing ones. Hidden content and editable values are excluded. No credentials or authentication work is part of this increment.
+
+```text
+Flow steps                                           Manage
+1  Task field       Enter text       Buy milk
+2  Add button       Click                           Find new text · Add text check
+3  Visible page text  Verify new visible text  Buy milk
+
+Text after step 2
+Search captured text [                       ]
+Buy milk       1 new occurrence                     Use as expected text
+```
+
+The capture is temporary and replaced on the next run or draft change. Only a user-selected and explicitly saved expectation travels with the flow and its approved test. A text check belongs immediately after the saved action it checks. An exact case-sensitive match uses normalized whitespace and must increase the count after that action. A failed check reports the expected text, pre/post counts and the searchable post-action state in Flows. Earlier setup or action failures stop the run before observation. Saved test history contains a verdict and the reviewed expectation, with no captured text. This is a page-wide check. Toasts and other incidental changes are possible matches; region scope is a later increment. A truncated capture cannot establish a passing assertion.
+
+Acceptance includes discovering without an expectation, searching the captured state, deliberately failing and correcting a check in Flows, and running an explicitly approved copy via **Use saved flow**. Reuse the restricted runner and signed flow snapshot. Preserve existing ordinary assertion and credential boundaries.
+
+#### New visible text manual acceptance
+
+1. Restart `npm run start:demo`. In **Discovery → Elements**, scan `http://127.0.0.1:3201/flow` and save `textbox1` (Task) and `button1` (Add task). In **Flows**, load that URL and save a flow with **Enter text** `Review report` and **Click** on `button1`.
+2. Choose **Find new text** on the click step. Expect `Review report` as new text. Search `Mark complete` and confirm it is marked already visible. Clear the search and choose **Use as expected text** on `Review report`. The new check is editable in the draft. Save it before running verification.
+3. Set the expectation to `Mark complete`, save and verify. Expect the two interactions to pass and the check to fail. Look for the expected text and the unchanged count. Search for `Review report` in the captured result and choose it as the expected text. Save and reverify. Expect the check to pass without leaving Flows.
+4. In **New Test → Use saved flow**, choose the flow and generate a draft. Review the exact expectation and approve all steps. Save and run the approved test. Review the pass in History. The saved results contain the reviewed expectation and verdict. The temporary page capture remains in Flows until it is replaced or cleared.
+
 ## 17. Increment 5 — use one saved flow in test creation
 
 **Objective:** select one existing flow, review it as a new test, save it and execute it through the ordinary test lifecycle without calling AI or rediscovering its steps.

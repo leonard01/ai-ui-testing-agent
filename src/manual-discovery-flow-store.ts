@@ -19,12 +19,20 @@ const stepIdentity = z.object({ id: uuid, elementId: uuid });
 const interactionValue = z.string().max(500).refine(value => !!value.trim());
 const numberValue = z.string().max(500).regex(/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/)
   .refine(value => Number.isFinite(Number(value)));
-const step = z.discriminatedUnion("action", [
+const interactionStep = z.discriminatedUnion("action", [
   stepIdentity.extend({ action: z.enum(["fill", "select-option"]), value: interactionValue }).strict(),
   stepIdentity.extend({ action: z.literal("enter-number"), value: numberValue }).strict(),
   stepIdentity.extend({ action: z.enum(["click", "clear", "check", "uncheck", "select-radio"]) }).strict(),
 ]);
-const steps = z.array(step).min(1).max(maxSteps).refine(items => new Set(items.map(item => item.id)).size === items.length);
+const textCheckLabel = "Verify new visible text";
+const textCheck = z.object({ id: uuid, action: z.literal("assert-new-text"), afterStepId: uuid, value: interactionValue }).strict();
+const step = z.union([interactionStep, textCheck]);
+type OrdinaryStep = z.infer<typeof step>;
+function orderedSteps(steps: OrdinaryStep[]) {
+  return new Set(steps.map(step => step.id)).size === steps.length && steps.every((step, index) =>
+    step.action !== "assert-new-text" || (steps[index - 1]?.id === step.afterStepId && steps[index - 1].action !== "assert-new-text"));
+}
+const steps = z.array(step).min(1).max(maxSteps).refine(orderedSteps);
 const account = z.object({ environmentId: uuid, accountId: uuid }).strict();
 const login = z.object({
   submitPath: discoveryPathSchema, outcomePath: discoveryPathSchema,
@@ -103,11 +111,13 @@ function availabilityNote(element: SavedDiscoveryElement) {
 export const resolvedManualFlowSchema = z.object({
   url: z.string().refine(url => canonicalDiscoveryPageURL(url) === url),
   flowId: uuid, title: name, flowRevision: revision.min(1), elementRevision: revision.min(1),
-  steps: z.array(z.object({
-    step, element: savedDiscoveryElementSchema, actionLabel: z.string(),
+  steps: z.array(z.union([z.object({
+    step: interactionStep, element: savedDiscoveryElementSchema, actionLabel: z.string(),
   }).strict().refine(({ step, element, actionLabel }) => step.elementId === element.id &&
-    actionsFor(element).some(action => action.id === step.action && action.label === actionLabel))).min(1).max(maxSteps),
-}).strict().refine(({ steps: items }) => new Set(items.map(item => item.step.id)).size === items.length);
+    actionsFor(element).some(action => action.id === step.action && action.label === actionLabel)),
+  z.object({ step: textCheck, actionLabel: z.literal(textCheckLabel) }).strict(),
+  ])).min(1).max(maxSteps),
+}).strict().refine(({ steps: items }) => orderedSteps(items.map(item => item.step)));
 export type ResolvedManualFlow = z.infer<typeof resolvedManualFlowSchema>;
 
 function resolveSteps<T extends { id: string; elementId: string; action: Action }>(items: T[], elements: SavedDiscoveryElement[],
@@ -120,6 +130,12 @@ function resolveSteps<T extends { id: string; elementId: string; action: Action 
     if (!action) throw new DiscoveryElementStoreError(400, "A step uses an interaction that is unavailable for its saved element.");
     return { step: item, element, actionLabel: action.label };
   });
+}
+
+function resolveOrdinarySteps(steps: OrdinaryStep[], elements: SavedDiscoveryElement[]): ResolvedManualFlow["steps"] {
+  const interactions = resolveSteps(steps.filter(step => step.action !== "assert-new-text"), elements);
+  const byId = new Map(interactions.map(item => [item.step.id, item]));
+  return steps.map(step => step.action === "assert-new-text" ? { step, actionLabel: textCheckLabel } : byId.get(step.id)!);
 }
 
 function pageURL(address: string): string {
@@ -188,7 +204,7 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
     const snapshot = { url, flowId: id, title: flow.name, flowRevision: saved.revision, elementRevision: available.revision };
     return "account" in flow
       ? { ...snapshot, account: flow.account, login: flow.login, steps: resolveSteps(flow.steps, available.elements, credentialActionsFor) }
-      : { ...snapshot, steps: resolveSteps(flow.steps, available.elements) };
+      : { ...snapshot, steps: resolveOrdinarySteps(flow.steps, available.elements) };
   }
 
   return {
@@ -228,7 +244,7 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
       }
       const parsed = saveInput.safeParse(input);
       if (!parsed.success)
-        throw new DiscoveryElementStoreError(400, "Give the flow a name and 1 to 50 complete steps. Enter text and Select option require a nonblank value up to 500 characters. Enter number requires a finite number.");
+        throw new DiscoveryElementStoreError(400, "Give the flow a name and 1 to 50 complete steps. Enter text and Select option require a nonblank value up to 500 characters. Enter number requires a finite number. Each text check needs an expectation and must immediately follow its action.");
       const { url: address, expectedRevision, id, name, steps } = parsed.data;
       const url = pageURL(address);
       return update(url, expectedRevision, async flows => {
@@ -236,7 +252,7 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
         if (flows.some(item => item.id !== id && item.name.toLowerCase() === name.toLowerCase()))
           throw new DiscoveryElementStoreError(409, "A flow already has that name on this page.");
         const available = await elements.recall({ url });
-        resolveSteps(steps, available.elements);
+        resolveOrdinarySteps(steps, available.elements);
         const next = { id: id ?? randomUUID(), name, steps };
         return id ? flows.map(item => item.id === id ? next : item) : [...flows, next];
       });
@@ -246,6 +262,17 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
       const snapshot = await verificationSnapshot(input);
       if ("account" in snapshot) throw new DiscoveryElementStoreError(400, "Credential-backed flows can only be verified in Discovery → Flows.");
       return snapshot;
+    },
+
+    async prepareObservation(input: unknown) {
+      const parsed = verifyInput.extend({ afterStepId: uuid }).safeParse(input);
+      if (!parsed.success) throw new DiscoveryElementStoreError(400, "Choose an interaction in a saved flow.");
+      const { afterStepId, ...selection } = parsed.data;
+      const flow = await verificationSnapshot(selection);
+      if ("account" in flow) throw new DiscoveryElementStoreError(400, "This flow cannot observe text.");
+      const index = flow.steps.findIndex(item => item.step.id === afterStepId && "element" in item);
+      if (index < 0) throw new DiscoveryElementStoreError(400, "Choose an interaction in a saved flow.");
+      return { flow: { ...flow, steps: flow.steps.slice(0, index + 1) }, afterStepId };
     },
 
     async verify<T>(input: unknown, ordinary: (snapshot: ResolvedManualFlow) => Promise<T>,
@@ -280,7 +307,7 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
 
     async dependents(url: string, elementId: string) {
       const saved = await read(url);
-      return saved.flows.filter(item => item.steps.some(item => item.elementId === elementId))
+      return saved.flows.filter(item => item.steps.some(item => "elementId" in item && item.elementId === elementId))
         .map(item => visibleFlow(item) ? item.name : "another saved flow");
     },
   };

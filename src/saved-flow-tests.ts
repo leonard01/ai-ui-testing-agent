@@ -38,9 +38,9 @@ export function savedFlowTestView({ title, testId, flow }: Omit<Payload, "fileId
     definition,
     flowSource: {
       id: flow.flowId, name: flow.title, revision: flow.flowRevision, elementRevision: flow.elementRevision,
-      steps: flow.steps.map(({ step, element, actionLabel }) => ({
-        id: step.id, elementId: element.id, element: element.name, action: actionLabel,
-      })),
+      steps: flow.steps.map(item => "element" in item
+        ? { id: item.step.id, elementId: item.element.id, element: item.element.name, action: item.actionLabel }
+        : { id: item.step.id, element: "Visible page text", action: item.actionLabel, afterStepId: item.step.afterStepId }),
     },
   };
 }
