@@ -4,6 +4,8 @@ Track each control and interaction separately. The rows below distinguish existi
 
 Batch 6a passed local Chromium coverage and full deterministic CI. Manual acceptance and independent review are pending. [Manual steps](discovery.md#native-form-controls-manual-acceptance) · [GitHub CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46626853915).
 
+The maintainer subsequently tested the three native controls. Batch 7a passed automated text observation, correction and saved-test coverage. Its manual acceptance remains pending. [Manual steps](discovery.md#new-visible-text-manual-acceptance) · [GitHub CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46641994514).
+
 ## Completion checks for every approved pair
 
 - [ ] Discover the supported variant, save it with a stable ID and recall it without scanning again.
