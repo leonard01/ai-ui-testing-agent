@@ -8,6 +8,8 @@ The maintainer subsequently tested the three native controls. Batch 7a passed au
 
 The standalone correction passed full deterministic CI. [Find text CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46646958848).
 
+The maintainer accepted the standalone workflow. Results-area scoping passed full deterministic CI, including matching results and a toast-only failure through both flow execution paths. [Results area manual steps](discovery.md#results-area-manual-acceptance) · [Results area CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46655539985).
+
 ## Completion checks for every approved pair
 
 - [ ] Discover the supported variant, save it with a stable ID and recall it without scanning again.
