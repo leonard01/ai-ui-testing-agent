@@ -88,6 +88,7 @@ type FlowTextCapture = {
   afterStepId?: string;
   findSteps?: ReadonlySet<string>;
   regions?: ReadonlyMap<string, TextRegionLocator>;
+  headingSteps?: ReadonlySet<string>;
   inspectStepId?: string;
   onResult?: (stepId: string, observation: DiscoveryTextObservation) => void;
 };
@@ -229,10 +230,11 @@ async function executeTest(
             await flowPage.check();
             if (!response?.ok()) throw new DiscoveryRunFailure("setup");
             if (textCapture?.findSteps?.size && textCapture.onResult) {
-              visibleTextAtStart = await captureVisibleFlowText(page);
+              if (Array.from(textCapture.findSteps).some(id => !textCapture.headingSteps?.has(id) && !textCapture.regions?.has(id)))
+                visibleTextAtStart = await captureVisibleFlowText(page);
               for (const region of textCapture.regions?.values() ?? []) {
                 const key = JSON.stringify(region);
-                if (!initialRegionText.has(key)) initialRegionText.set(key, await captureVisibleFlowText(page, region));
+                if (!initialRegionText.has(key)) initialRegionText.set(key, await captureVisibleFlowText(page, { region }));
               }
             }
           }
@@ -240,11 +242,13 @@ async function executeTest(
           checkingAssertion = true;
           const independent = textCapture?.findSteps?.has(step.id);
           const region = textCapture?.regions?.get(step.id);
-          const before = region ? initialRegionText.get(JSON.stringify(region)) : independent ? visibleTextAtStart : visibleTextBeforeAction;
+          const headingsOnly = textCapture?.headingSteps?.has(step.id);
+          const before = headingsOnly ? undefined : region ? initialRegionText.get(JSON.stringify(region)) :
+            independent ? visibleTextAtStart : visibleTextBeforeAction;
           if (!independent && !before) throw new DiscoveryRunFailure("action");
           await flowPage.check();
           const { observation, matched, areaError } = await observeFlowText(page, before, timeout, action.expected || undefined,
-            independent ? "visible" : "new", region, !!(independent && textCapture?.onResult && !region));
+            independent ? "visible" : "new", { region, headingsOnly, includeLocations: !!(independent && textCapture?.onResult && !region && !headingsOnly) });
           await flowPage.check();
           if (areaError) throw new DiscoveryRunFailure(areaError === "ambiguous" ? "textRegionAmbiguous" : "textRegionMissing");
           if (textCapture?.inspectStepId === step.id) {
@@ -252,7 +256,8 @@ async function executeTest(
             observationComplete = true;
           } else if (!matched) {
             textCapture?.onResult?.(independent ? step.id : definition.steps[index - 1].id, observation);
-            throw new DiscoveryRunFailure(observation.truncated ? "textCaptureLimit" : independent ? "visibleTextMissing" : "newTextMissing");
+            const mismatch = headingsOnly ? "visibleHeadingMissing" : independent ? "visibleTextMissing" : "newTextMissing";
+            throw new DiscoveryRunFailure(observation.truncated ? "textCaptureLimit" : mismatch);
           }
         } else if (action.kind === "assert-url") {
           checkingAssertion = true;
@@ -503,7 +508,7 @@ async function executeTest(
         if (discovery) {
           const failedTextCheck = error instanceof DiscoveryRunFailure &&
             (error.reason === "newTextMissing" || error.reason === "visibleTextMissing" || error.reason === "textCaptureLimit" ||
-             error.reason === "textRegionMissing" || error.reason === "textRegionAmbiguous");
+             error.reason === "visibleHeadingMissing" || error.reason === "textRegionMissing" || error.reason === "textRegionAmbiguous");
           result.status = report.status = failedTextCheck && !flowPage?.blocked() ? "assertion-failed" : "execution-error";
           result.error = flowPage?.blocked() ? flowRunMessage.navigation : error instanceof DiscoveryRunFailure ? error.message
             : step.action.kind === "navigate" ? flowRunMessage.setup : flowRunMessage.action;

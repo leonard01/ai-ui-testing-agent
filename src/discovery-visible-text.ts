@@ -4,14 +4,15 @@ import { sensitiveFlowAutocomplete } from "./discovery-flow-control-policy.js";
 import type { SavedTextRegion, TextRegionLocator } from "./discovery-text-region.js";
 
 type Capture = { lines: string[]; truncated: boolean; locations: (SavedTextRegion | null)[]; areaError?: "missing" | "ambiguous" };
+type TextCaptureScope = { region?: TextRegionLocator; includeLocations?: boolean; headingsOnly?: boolean };
 export type DiscoveryTextObservation = {
   entries: { text: string; count: number; newCount: number; areas?: { region: SavedTextRegion; count: number }[] }[];
   truncated: boolean;
   expectation?: { text: string; before: number; after: number; mode?: "visible" };
 };
 
-export async function captureVisibleFlowText(page: Page, region?: TextRegionLocator, includeLocations = false): Promise<Capture> {
-  return page.evaluate(({ sensitiveAutocomplete, region, includeLocations }) => {
+export async function captureVisibleFlowText(page: Page, scope: TextCaptureScope = {}): Promise<Capture> {
+  return page.evaluate(({ sensitiveAutocomplete, region, includeLocations, headingsOnly }) => {
     const excluded = "script,style,noscript,template,input,textarea,select,[role=textbox],[contenteditable]:not([contenteditable=false]),[hidden],[aria-hidden=true]";
     const sensitive = new RegExp(sensitiveAutocomplete);
     const protectedForms = new Set(Array.from(document.forms).filter(form => Array.from(form.elements).some(item =>
@@ -73,6 +74,7 @@ export async function captureVisibleFlowText(page: Page, region?: TextRegionLoca
       root = candidate;
     }
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const headingSelector = "h1,h2,h3,h4,h5,h6";
     const textContainer = "button,a,label,output,[role=status],[role=alert],li,td,th,[role=listitem]";
     const lines: string[] = [];
     const locations: (SavedTextRegion | null)[] = [];
@@ -98,6 +100,8 @@ export async function captureVisibleFlowText(page: Page, region?: TextRegionLoca
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (++visited > 5000 || lines.length >= 250) { truncated = true; break; }
       const element = node.parentElement;
+      const heading = headingsOnly ? element?.closest(headingSelector) : undefined;
+      if (headingsOnly && !(heading instanceof HTMLElement)) continue;
       const form = element?.closest("form");
       if (!element || element.closest(excluded) || form && protectedForms.has(form as HTMLFormElement) ||
           style(element).visibility !== "visible") continue;
@@ -116,6 +120,7 @@ export async function captureVisibleFlowText(page: Page, region?: TextRegionLoca
         }
       }
       if (transparent) continue;
+      if (heading) block = heading;
       if (block !== current) { flush(); current = block; }
       // A longer block cannot equal an authored expectation, even when neighbouring text is added.
       const addition = node.textContent ?? "";
@@ -124,7 +129,7 @@ export async function captureVisibleFlowText(page: Page, region?: TextRegionLoca
     }
     flush();
     return { lines: lines.slice(0, 250), locations: locations.slice(0, 250), truncated: truncated || lines.length > 250 };
-  }, { sensitiveAutocomplete: sensitiveFlowAutocomplete, region, includeLocations });
+  }, { sensitiveAutocomplete: sensitiveFlowAutocomplete, ...scope });
 }
 
 function occurrences(lines: string[]) {
@@ -134,7 +139,7 @@ function occurrences(lines: string[]) {
 }
 
 export async function observeFlowText(page: Page, before: Capture | undefined, timeout: number, expected?: string, mode: "new" | "visible" = "new",
-  region?: TextRegionLocator, includeLocations = false) {
+  scope?: TextCaptureScope) {
   const baseline = occurrences(before?.lines ?? []);
   const text = expected?.replace(/\s+/g, " ").trim();
   const initialCount = text === undefined ? 0 : baseline.get(text) ?? 0;
@@ -145,7 +150,7 @@ export async function observeFlowText(page: Page, before: Capture | undefined, t
   let actualCount: number;
   let matched = false;
   do {
-    capture = await captureVisibleFlowText(page, region, includeLocations);
+    capture = await captureVisibleFlowText(page, scope);
     observed = occurrences(capture.lines);
     actualCount = text === undefined ? 0 : observed.get(text) ?? 0;
     matched = !capture.truncated && (mode === "visible" ? actualCount > 0 : !before?.truncated && actualCount > initialCount);

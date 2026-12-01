@@ -429,6 +429,26 @@ Existing new-occurrence assertions and signed tests retain their semantics. In a
 3. Save and verify again. All three steps should pass. Try an expectation such as `Missing report` to see the inline mismatch and searchable captured state. Search for `Mark complete` to see existing text, and use it as the expectation to confirm that present text can pass.
 4. For an older flow, move the linked check to the desired position and choose **Find text** from its Interaction menu before saving. Generate and approve a test from the completed flow and check that it runs the same expectation. A blank Find text step should show the requirement to enter an expectation before generating a test.
 
+#### Find text in a visible heading
+
+The maintainer approved a **Visible heading** target for **Find text** on 1 December 2026. At the step's position, the runner checks for exact text in any visible native HTML heading (`h1` through `h6`) on the current page. Text across inline children belongs to the same heading. The check collapses whitespace and matches case. Headings already visible when the page opened are eligible. Standalone paragraphs, status messages and elements with only `role="heading"` are outside this target.
+
+```text
+Step   Element           Interaction   Value
+1      Show details      Click
+2      Visible heading   Find text     Task details
+```
+
+Leave the value blank to see the visible headings captured at that step. Search the temporary results and choose **Use as expected text** to fill the value for review and save. A mismatch also opens the capture below the editor. Use the existing **New Test → Use saved flow** approval process to retain the reviewed heading scope and expectation in a test.
+
+##### Visible heading manual acceptance
+
+1. Restart `npm run start:demo`. Open **Discovery → Elements** and scan [the heading fixture](http://127.0.0.1:3201/headings). Save the **Show details** and **Notify only** buttons.
+2. In **Flows**, load the same URL and create a flow. Add **Show details → Click**, then add a step and choose **Visible heading** in the Element column. The interaction becomes **Find text**. Leave its value blank, save, then choose **Verify with test run**.
+3. Expect **Observation ready** with **Task list** and **Task details**. Search for `Task details` and choose **Use as expected text**. Save and verify again. Both steps should pass.
+4. Switch the click to **Notify only**, save and verify. The click should pass and the heading check should fail. The failure should show zero exact heading matches. Restore **Show details** and save.
+5. In **New Test**, enter the same URL and a name, select **Use saved flow**, choose this flow and generate a draft. Confirm the review shows **Find text — Visible heading** with `Task details`. Approve all steps, save and run from **Run Tests**. Expect a passing heading check in History.
+
 ### Increment 7a — discover and verify new visible text
 
 **Historical workflow.** The standalone Find text correction above replaces these editor controls. Existing compiled checks keep the original semantics below.

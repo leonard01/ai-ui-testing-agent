@@ -7,9 +7,18 @@ import type { DiscoveryTextObservation } from "./discovery-visible-text.js";
 
 const navigationId = "initial-navigation";
 
+export function manualTextTargetName(step: Extract<ResolvedManualFlow["steps"][number]["step"], { action: "find-text" | "assert-new-text" }>) {
+  if (step.action === "find-text") {
+    if (step.target === "heading") return "Visible heading";
+    if (step.region) return step.region.alias;
+  }
+  return "Visible page text";
+}
+
 export function mapManualFlow({ steps, url }: ResolvedManualFlow, identity: Pick<TestDefinition, "id" | "title" | "version">) {
   const actions: TestStep[] = steps.map(item => {
-    if (!("element" in item)) return { id: item.step.id, description: item.actionLabel,
+    if (!("element" in item)) return { id: item.step.id, description: item.step.action === "find-text" && item.step.target === "heading"
+      ? item.actionLabel + " in a visible heading" : item.actionLabel,
       action: { kind: "assert-text", target: { by: "css", value: "body" }, match: "exact", expected: item.step.value, provenance: "requirements" } };
     const { step, actionLabel, element } = item;
     const target = { by: "css" as const, value: element.locator.selector };
@@ -40,7 +49,8 @@ export async function runMappedManualFlow(flow: ResolvedManualFlow, identity: Pi
   const { definition, targetTypes } = mapManualFlow(flow, identity);
   const findSteps = new Set(flow.steps.filter(({ step }) => step.action === "find-text").map(({ step }) => step.id));
   const regions = new Map(flow.steps.flatMap(({ step }) => step.action === "find-text" && step.region ? [[step.id, step.region.locator] as const] : []));
-  const report = await runDiscoveryFlow(definition, flow.url, targetTypes, browser, timeoutMs, { ...capture, findSteps, regions });
+  const headingSteps = new Set(flow.steps.flatMap(({ step }) => step.action === "find-text" && step.target === "heading" ? [step.id] : []));
+  const report = await runDiscoveryFlow(definition, flow.url, targetTypes, browser, timeoutMs, { ...capture, findSteps, regions, headingSteps });
   const byId = new Map(report.steps.map(result => [result.id, result]));
   const navigation = byId.get(navigationId);
   const error = navigation?.status === "passed" ? undefined : navigation?.error ?? flowRunMessage.setup;
@@ -49,11 +59,11 @@ export async function runMappedManualFlow(flow: ResolvedManualFlow, identity: Pi
     const result = error ? undefined : byId.get(step.id);
     return {
       id: step.id, description: "element" in item ? actionLabel + " — " + item.element.name :
-        step.action === "find-text" && step.region ? actionLabel + " in " + step.region.alias : actionLabel,
+        step.action === "find-text" && step.region ? actionLabel + " in " + step.region.alias : definition.steps[index + 1].description,
       actionKind: definition.steps[index + 1].action.kind,
       status: result?.status ?? "skipped", durationMs: result?.durationMs ?? 0,
       ...(!("element" in item) && { expected: item.step.value,
-        ...(step.action !== "find-text" || !step.region ? { domWideAssertion: true as const } : {}), textMatch: "exact" as const }),
+        ...(step.action !== "find-text" || (!step.region && !step.target) ? { domWideAssertion: true as const } : {}), textMatch: "exact" as const }),
       ...((result?.status === "execution-error" || result?.status === "assertion-failed") && { error: result.error ?? flowRunMessage.action }),
     };
   });
@@ -74,8 +84,7 @@ export async function verifyManualDiscoveryFlow(flow: ResolvedManualFlow, browse
   const results = steps.map((item, index) => {
     const { step, actionLabel } = item;
     const { status, error } = report.steps[index];
-    return { id: step.id, action: actionLabel, element: "element" in item ? item.element.name :
-      step.action === "find-text" && step.region ? step.region.alias : "Visible page text",
+    return { id: step.id, action: actionLabel, element: "element" in item ? item.element.name : manualTextTargetName(item.step),
       status: observed && step.id === inspectStepId ? "observed" : status === "passed" ? "passed" : status === "skipped" ? "not-executed" : "failed",
       ...(error && { reason: error }) };
   });

@@ -3,7 +3,7 @@ import { link, lstat, mkdir, readFile, unlink, writeFile } from "node:fs/promise
 import { join } from "node:path";
 import { z } from "zod";
 import { DiscoveryElementStoreError } from "./discovery-element-store.js";
-import { mapManualFlow } from "./manual-discovery-flow-verification.js";
+import { manualTextTargetName, mapManualFlow } from "./manual-discovery-flow-verification.js";
 import { resolvedManualFlowSchema, type createManualDiscoveryFlowStore } from "./manual-discovery-flow-store.js";
 import { SAVED_NAME } from "./site-storage.js";
 
@@ -42,7 +42,7 @@ export function savedFlowTestView({ title, testId, flow }: Omit<Payload, "fileId
       id: flow.flowId, name: flow.title, revision: flow.flowRevision, elementRevision: flow.elementRevision,
       steps: flow.steps.map(item => "element" in item
         ? { id: item.step.id, elementId: item.element.id, element: item.element.name, action: item.actionLabel }
-        : { id: item.step.id, element: item.step.action === "find-text" && item.step.region ? item.step.region.alias : "Visible page text", action: item.actionLabel,
+        : { id: item.step.id, element: manualTextTargetName(item.step), action: item.actionLabel,
           ...(item.step.action === "find-text" && item.step.region && { region: item.step.region }),
           ...(item.step.action === "assert-new-text" && { afterStepId: item.step.afterStepId }) }),
     },

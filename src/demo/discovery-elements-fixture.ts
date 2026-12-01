@@ -6,6 +6,11 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
   return createServer((request, response) => {
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     if (request.url === "/other") return response.end("<!doctype html><button>Other page</button>");
+    if (request.url === "/headings") return response.end(`<!doctype html><h1>Task list</h1>
+      <button type="button" onclick="document.getElementById('details').hidden = false">Show details</button>
+      <button type="button" onclick="document.getElementById('notification').textContent = 'Task details'">Notify only</button>
+      <h2 id="details" hidden>Task <strong>details</strong></h2>
+      <div id="notification" role="status"></div>`);
     if (request.url === "/text-areas") return response.end(`<!doctype html><h1>Task results</h1>
       <label>Task <input id="task"></label>
       <button type="button" onclick="showTask(true)">Add task</button>

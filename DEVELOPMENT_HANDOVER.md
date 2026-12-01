@@ -4,7 +4,15 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
-## Active Codex handover — Find text in a results area (1 December 2026)
+## Active Codex handover — Find text in a visible heading (1 December 2026)
+
+The maintainer approved the native heading slice of Find text. The existing flow editor now offers **Visible heading** in the Element column. The action runs in order and checks exact normalized text in visible native `h1` through `h6` elements. Inline text is grouped by heading. Blank values and mismatches expose the temporary heading capture in the editor. Selecting captured text fills the expected value for explicit save. The signed saved-flow test snapshot retains the heading target and requires a nonblank expectation before approval. The restricted runner reuses the existing visibility and protected-content checks. Observed text stays out of saved evidence and memory.
+
+Baseline remote HEAD was `973aeee`. Local typecheck, build and the focused heading, page-wide and results-area Chromium cases passed. The local unit suite passed 420 tests in the sandbox. The remaining two credential API tests passed when rerun with loopback access. Full deterministic GitHub validation follows this checkpoint. Use the [visible heading manual acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance) for independent review and maintainer acceptance.
+
+The maintainer deferred the results-area editor usability issue. Applying a text suggestion keeps the existing area selection, which can be confusing for suggestions associated with a different scope. Reproduce and agree the expected interaction before changing that UI. Broader heading targets, new interactions and authentication remain outside the approved increment.
+
+## Historical Codex handover — Find text in a results area (1 December 2026)
 
 The maintainer accepted standalone Find text and approved narrowing it to a user-chosen area. A page-wide observation now shows a distinct location for each identifiable match. The editor lets the user choose one area for the step and edit its alias. The selected locator is a unique ID or an explicit name within a supported list, region or status kind. A named ancestor can identify an otherwise anonymous wrapper. Inspect-only results remain available where there is no identifiable area. Empty or not-yet-rendered areas can be discovered after the flow action creates content. Verification and approved saved-flow tests require the saved area to exist uniquely and search only within it. The capture remains temporary. See the [results area manual acceptance](docs/design/discovery.md#results-area-manual-acceptance).
 

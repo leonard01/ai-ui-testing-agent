@@ -34,7 +34,7 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 
 **Current checkpoint (30 November 2026).** Increment 2a adds page-local bulk selection, persisted scan history, name edits and confirmed removal. Increment 3 adds local single-page flow authoring with ordered steps that reference saved elements. Both are implemented on the feature branch for independent review and manual acceptance. [Discovery design and acceptance](docs/design/discovery.md#increment-3-manual-acceptance).
 
-**Latest Discovery checkpoint.** A standalone **Find text** step can inspect or verify visible text at any point in an ordinary flow. It now supports one user-selected results area identified during live observation. Additional assertion targets and triggers require separate approval. Authentication and credential-backed authoring are paused. [Discovery interaction checklist](docs/design/discovery-interaction-checklist.md).
+**Latest Discovery checkpoint.** A standalone **Find text** step can inspect or verify exact visible text across the page, inside one selected results area, or in a native HTML heading. Additional targets and triggers require separate approval. Authentication and credential-backed authoring are paused. [Discovery interaction checklist](docs/design/discovery-interaction-checklist.md).
 
 **Increment 4 is implemented on the feature branch.** Saved single-page flows can be run in Discovery with lightweight results shown below the editor. Independent review and manual acceptance are pending. [Increment 4 checklist](docs/design/discovery.md#increment-4-manual-acceptance).
 

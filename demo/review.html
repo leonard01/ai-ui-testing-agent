@@ -5959,6 +5959,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const isLegacyTextCheck = step => step?.action === "assert-new-text";
       const isTextCheck = step => isLegacyTextCheck(step) || step?.action === "find-text";
       const pageTextElement = "page-text";
+      const headingTextElement = "heading-text";
       const scopedTextElement = "scoped-text";
       const actionFor = step => isTextCheck(step) ? { id: step.action, needsValue: true }
         : choicesFor(findElement(step.elementId)).find(action => action.id === step.action);
@@ -6056,26 +6057,29 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         const index = draft.steps.findIndex(step => step.id === afterStepId);
         const independent = draft.steps[index]?.action === "find-text";
         const check = independent ? draft.steps[index] : draft.steps[index + 1];
+        const headings = check?.target === "heading";
         $("manual-flow-text-heading").textContent = (check?.region ? `Visible text in ${check.region.alias} at step ` :
-          independent ? "Visible text at step " : "Visible text after step ") + (index + 1);
+          headings ? "Visible headings at step " : independent ? "Visible text at step " : "Visible text after step ") + (index + 1);
         $("manual-flow-text-expectation").textContent = !expectation ? "" : expectation.mode === "visible"
-          ? `Expected ${JSON.stringify(expectation.text)} to be visible. Found ${expectation.after} exact matches.`
+          ? `Expected ${JSON.stringify(expectation.text)} to be visible${headings ? " in a heading" : ""}. Found ${expectation.after} exact matches.`
           : `Expected ${JSON.stringify(expectation.text)} to appear again or for the first time. Before ${expectation.before}, after ${expectation.after}.`;
         const query = textSearch.value.trim().toLowerCase();
-        const results = entries.filter(entry => query ? entry.text.toLowerCase().includes(query) : entry.newCount > 0);
-        const message = query ? `${results.length} matching text entries` : results.length ? `${results.length} new text entries` : "No new visible text found";
+        const results = entries.filter(entry => query ? entry.text.toLowerCase().includes(query) : headings || entry.newCount > 0);
+        const message = headings ? (results.length ? `${results.length} ${query ? "matching" : "visible"} heading text entries` : "No matching visible headings") :
+          query ? `${results.length} matching text entries` : results.length ? `${results.length} new text entries` : "No new visible text found";
         $("manual-flow-text-status").textContent = message + (truncated ? ". Capture limit reached. Results are partial." : ".");
         const canEdit = independent || isLegacyTextCheck(check) && check.afterStepId === afterStepId;
         $("manual-flow-text-results").replaceChildren(...results.map(({ text, count, newCount, areas = [] }) => {
           const row = make("li");
-          row.append(make("span", text), make("span", newCount ? ` · ${newCount} new` : ` · ${count} already visible`, "muted"));
+          row.append(make("span", text), make("span", headings ? ` · ${count} ${count === 1 ? "heading" : "headings"}` :
+            newCount ? ` · ${newCount} new` : ` · ${count} already visible`, "muted"));
           if (canEdit && (independent || newCount) && !truncated) {
             const use = make("button", "Use as expected text", "secondary");
             use.type = "button";
             use.onclick = () => editTextCheck(check, text);
             row.append(" ", use);
           }
-          if (independent && !check.region) {
+          if (independent && !check.region && !headings) {
             const locations = make("ul");
             for (const { region, count } of areas) {
               const place = make("li"), label = { list: "List", region: "Region", status: "Status message" }[region.locator.kind];
@@ -6129,8 +6133,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         for (const [key, input] of Object.entries(loginFields)) input.value = draft.login?.[key] ?? (key === "role" ? "heading" : "");
         const hasSupportedElements = loaded.elements.some(element => choicesFor(element).length);
         $("manual-flow-element-help").textContent = hasSupportedElements
-          ? "Choose a saved control and one of its available interactions, or choose Visible page text to add Find text."
-          : "Choose Visible page text to search the page, or save controls in Elements to add interactions.";
+          ? "Choose a saved control, or choose Visible page text or Visible heading to add Find text."
+          : "Choose Visible page text or Visible heading, or save controls in Elements to add interactions.";
         steps.replaceChildren(...draft.steps.map((step, index) => {
           const number = index + 1;
           const textCheck = isTextCheck(step);
@@ -6143,7 +6147,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           interaction.setAttribute("aria-label", `Step ${number} interaction`);
           const available = findElement(step.elementId);
           element.append(new Option(step.elementId && !available ? "Saved element unavailable" : "Choose a saved element", ""));
-          if (!draft.account) element.append(new Option("Visible page text", pageTextElement));
+          if (!draft.account) element.append(new Option("Visible page text", pageTextElement), new Option("Visible heading", headingTextElement));
           if (step.region && !draft.account) element.append(new Option(step.region.alias, scopedTextElement));
           for (const item of loaded.elements) {
             const note = item.availabilityNote;
@@ -6153,7 +6157,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             option.disabled = !choicesFor(item).length;
             element.append(option);
           }
-          element.value = textCheck && !draft.account ? step.region ? scopedTextElement : pageTextElement : available?.id ?? "";
+          const textElement = step.region ? scopedTextElement : step.target === "heading" ? headingTextElement : pageTextElement;
+          element.value = textCheck && !draft.account ? textElement : available?.id ?? "";
           if (textCheck) {
             interaction.replaceChildren(new Option("Find text", "find-text"));
             if (isLegacyTextCheck(step)) interaction.append(new Option("Verify new visible text (legacy)", "assert-new-text"));
@@ -6163,19 +6168,23 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           interaction.disabled = !textCheck && !choicesFor(available).length;
           element.onchange = () => {
             clearVerification();
-            if (element.value === pageTextElement) {
+            const heading = element.value === headingTextElement;
+            const textTarget = element.value === pageTextElement || heading;
+            if (textTarget) {
               step.action = "find-text";
               if (!textCheck) step.value = "";
               delete step.elementId;
             } else {
               step.elementId = element.value;
             }
-            if (textCheck && element.value !== pageTextElement || !actionFor(step)) {
+            if (textCheck && !textTarget || !actionFor(step)) {
               step.action = "";
               delete step.value;
             }
             if (step.action !== "assert-new-text") delete step.afterStepId;
             if (element.value !== scopedTextElement) delete step.region;
+            if (heading) step.target = "heading";
+            else delete step.target;
             render();
             $(interaction.id).disabled ? $(element.id).focus() : $(interaction.id).focus();
           };
@@ -6197,7 +6206,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             if (step.action === "select-option") value.placeholder = "Exact option label";
             if (step.action === "enter-number") { value.inputMode = "decimal"; value.placeholder = "Number"; }
             value.setAttribute("aria-label", textCheck ? `Step ${number} expected text` : `Step ${number} value`);
-            if (textCheck) value.placeholder = isLegacyTextCheck(step) ? "Exact new text" : "Exact text, or blank to search";
+            if (textCheck) value.placeholder = step.target === "heading" ? "Exact heading text, or blank to search" :
+              isLegacyTextCheck(step) ? "Exact new text" : "Exact text, or blank to search";
             value.setAttribute("aria-describedby", "manual-flow-help");
             value.oninput = () => { step.value = value.value; clearVerification(); updateControls(); };
             valueCell.append(value);

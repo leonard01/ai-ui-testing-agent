@@ -20,12 +20,12 @@ async function close(server: Server) {
   await new Promise<void>(resolve => server.close(() => resolve()));
 }
 
-type Variant = "original" | "missing" | "disabled" | "password" | "credential-form" | "navigation" | "history" | "popup" | "redirect" | "external" | "unavailable" | "deferred" | "toast-only" | "missing-area" | "duplicate-area";
+type Variant = "original" | "missing" | "disabled" | "password" | "credential-form" | "navigation" | "history" | "popup" | "redirect" | "external" | "unavailable" | "deferred" | "toast-only" | "missing-area" | "duplicate-area" | "non-heading";
 
 type NativeVariant = "original" | "duplicate-option" | "multiple-select" | "disabled-radio" | "tight-range";
 type FlowStepInput = { id: string; action: string; elementId?: string; afterStepId?: string; value?: string; region?: SavedTextRegion };
 
-async function fixture(browser: Browser, request: APIRequestContext, { nativeControls = false, visibleText = false, regionalText = false } = {}) {
+async function fixture(browser: Browser, request: APIRequestContext, { nativeControls = false, visibleText = false, regionalText = false, headingText = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), "manual-flow-verification-"));
   const events: string[] = [], visits: string[] = [];
   let variant: Variant = "original", providerCalls = 0, redirectedRequests = 0;
@@ -67,6 +67,7 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
       variant === "history" ? "history.pushState({}, '', '#away')" :
       variant === "popup" ? "window.open('/outside')" :
       variant === "deferred" ? "document.querySelectorAll('[data-deferred]').forEach(e => { e.disabled = false; e.readOnly = false; }); record('enabled')" :
+      headingText ? "showDetails()" :
       visibleText || regionalText ? "addVisibleText(document.getElementById('field').value)" : "record('middle:' + document.getElementById('field').value)";
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.end(`<!doctype html><main>
@@ -96,6 +97,11 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
         <div contenteditable="true">Editable value</div>
         <form><input type="password"><output>Synthetic protected form text</output></form>` : ""}
       ${regionalText ? '<h2 id="tasks-title">Tasks</h2><div id="task-area"></div><div role="status" id="notification" aria-label="Notifications"></div>' : ""}
+      ${headingText ? `<h1>Task list</h1><h3>Project task details</h3>
+        <h2 id="details" hidden>Task <strong>details</strong></h2>
+        <h4 style="opacity:0">Transparent heading</h4>
+        <p hidden id="paragraph">Task details</p><div hidden role="status" id="toast">Task details</div>
+        <div role="heading" aria-level="2">Task details</div>` : ""}
       ${variant === "deferred" ? `<div>
         <input data-deferred disabled oninput="record('new1:' + this.value)">
         <input data-deferred readonly oninput="record('new2:' + this.value)">
@@ -103,6 +109,13 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
         <input data-deferred type="checkbox" disabled onchange="record('newcheck:' + this.checked)">
       </div>` : ""}
       </main><script>
+        function showDetails() {
+          setTimeout(() => {
+            for (const id of ${JSON.stringify(variant === "non-heading" ? ["paragraph", "toast"] : ["details"])})
+              document.getElementById(id).hidden = false;
+            record('details shown');
+          }, 90);
+        }
         function addVisibleText(text) {
           setTimeout(() => {
             const item = document.createElement('li');
@@ -171,6 +184,101 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
     },
   };
 }
+
+test("find exact visible native heading text in a flow and an approved saved test @sanity", async ({ page, browser, request }) => {
+  test.setTimeout(90_000);
+  const f = await fixture(browser, request, { headingText: true });
+  try {
+    const click = f.step("button1", "click");
+    const saved = await f.save([click], { name: "Task heading outcome" });
+    const flow = saved.flows[0];
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.goto(f.reviewURL);
+    await button("Discovery").click();
+    await button("Flows").click();
+    await page.getByLabel("Flow page URL", { exact: true }).fill(f.url);
+    await button("Load saved flows").click();
+    await page.getByLabel("Saved flow", { exact: true }).selectOption(flow.id);
+    await button("Add step").click();
+    const target = page.getByLabel("Step 2 element", { exact: true });
+    await target.selectOption({ label: "Visible heading" });
+    await expect(page.getByLabel("Step 2 interaction", { exact: true })).toHaveValue("find-text");
+    async function saveFlow() {
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/save")), button("Save flow").click(),
+      ]);
+      expect(response.ok()).toBe(true);
+      await expect(page.locator("#manual-flow-status")).toHaveText("Flow saved as an authored draft.");
+      return response.json();
+    }
+    const observedFlow = await saveFlow();
+    const selection = { url: f.url, id: flow.id, expectedRevision: observedFlow.revision, expectedElementRevision: 1 };
+    const check = observedFlow.flows[0].steps[1];
+    expect(check).toMatchObject({ action: "find-text", target: "heading", value: "" });
+    expect((await f.post("saved-flow-tests/draft", { ...selection, testName: "Unfinished heading" })).status()).toBe(400);
+    expect((await f.post("manual-discovery-flows/save", { url: f.url, name: "Conflicting scopes", expectedRevision: observedFlow.revision,
+      steps: [{ ...check, region: { alias: "Other scope", locator: { by: "id", kind: "region", value: "any" } } }] })).status()).toBe(400);
+
+    await button("Verify with test run").click();
+    await expect(page.locator("#manual-flow-verdict")).toContainText("Observation ready");
+    await expect(page.locator("#manual-flow-text-heading")).toHaveText("Visible headings at step 2");
+    const results = page.locator("#manual-flow-text-results");
+    await expect(results.locator(":scope > li")).toHaveCount(3);
+    await expect(results).toContainText("Task list · 1 heading");
+    await expect(results).toContainText("Task details · 1 heading");
+    await expect(results.getByRole("button", { name: /Use this area/ })).toHaveCount(0);
+    await page.getByLabel("Search captured text", { exact: true }).fill("TASK DETAILS");
+    await expect(results.locator(":scope > li")).toHaveCount(2);
+    await results.getByRole("listitem").filter({ has: page.getByText("Task details", { exact: true }) })
+      .getByRole("button", { name: "Use as expected text", exact: true }).click();
+    await expect(page.getByLabel("Step 2 expected text", { exact: true })).toHaveValue("Task details");
+    const finalFlow = await saveFlow();
+    selection.expectedRevision = finalFlow.revision;
+    await expect(target).toHaveValue("heading-text");
+    await button("Verify with test run").click();
+    await expect(page.locator("#manual-flow-verdict")).toContainText("Passed");
+
+    f.variant("non-heading");
+    const failed = await (await f.post("manual-discovery-flows/verify", selection)).json();
+    expect(f.events).toEqual(["details shown"]);
+    expect(failed).toMatchObject({ status: "failed", failed: 1, textObservation: { expectation: { after: 0 } } });
+    expect(failed.steps[1]).toMatchObject({ element: "Visible heading", reason: expect.stringContaining("did not match any visible heading") });
+    expect(failed.textObservation.entries.map(({ text }: { text: string }) => text)).toEqual(["Task list", "Project task details"]);
+
+    await button("New Test").click();
+    await page.locator("#base-url").fill(f.url);
+    await page.locator("#test-name").fill("Approved heading outcome");
+    await page.getByLabel("Generate with").selectOption("saved-flow");
+    await page.getByLabel("Saved flow to reuse", { exact: true }).selectOption(flow.id);
+    await button("Generate draft").click();
+    await expect(page.locator("#step-list")).toContainText("Visible heading");
+    await expect(page.locator("#step-list")).toContainText('Expected visible text "Task details"');
+    await expect(button("Save Test")).toBeDisabled();
+    await button("Approve all steps").click();
+    const [approval] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/saved-flow-tests/approve")), button("Save Test").click(),
+    ]);
+    expect(approval.ok()).toBe(true);
+    const { id } = await approval.json();
+    for (const [variant, verdict] of [["original", "passed"], ["non-heading", "assertion-failed"]] as const) {
+      f.variant(variant);
+      const closed = f.awaitContextClose();
+      const started = await f.post("run", { id, baseURL: f.url });
+      expect(started.status()).toBe(202);
+      const job = await started.json();
+      await closed;
+      let result;
+      await expect.poll(async () => {
+        result = await request.get(f.reviewURL + "/api/runs/" + job.id).then(response => response.json());
+        return result.state;
+      }).toBe("finished");
+      expect(result!.report.steps[1]).toMatchObject({ status: verdict, expected: "Task details" });
+      expect(result!.report.steps[1]).not.toHaveProperty("domWideAssertion");
+      expect(JSON.stringify(result)).not.toMatch(/Task list|Project task details|textObservation/);
+    }
+    expect(f.counts().providerCalls).toBe(0);
+  } finally { await f.close(); }
+});
 
 test("choose a dynamically rendered results area and reject the same text in a toast @sanity", async ({ page, browser, request }) => {
   test.setTimeout(90_000);

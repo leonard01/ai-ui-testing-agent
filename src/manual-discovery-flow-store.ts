@@ -28,7 +28,10 @@ const interactionStep = z.discriminatedUnion("action", [
 const textCheckLabel = "Verify new visible text";
 const textCheck = z.object({ id: uuid, action: z.literal("assert-new-text"), afterStepId: uuid, value: interactionValue }).strict();
 const findTextLabel = "Find text";
-const findText = z.object({ id: uuid, action: z.literal("find-text"), value: z.string().trim().max(500), region: savedTextRegion.optional() }).strict();
+const findText = z.object({
+  id: uuid, action: z.literal("find-text"), value: z.string().trim().max(500),
+  region: savedTextRegion.optional(), target: z.literal("heading").optional(),
+}).strict().refine(step => !step.region || !step.target);
 const step = z.union([interactionStep, textCheck, findText]);
 type OrdinaryStep = z.infer<typeof step>;
 function orderedSteps(steps: OrdinaryStep[]) {

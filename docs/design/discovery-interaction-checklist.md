@@ -38,6 +38,7 @@ The maintainer accepted the standalone workflow. Results-area scoping passed ful
 | Disclosure | Scanned | Expand and collapse `<details>` or a supported disclosure; check resulting state |
 | Switch | Scanned | Set on/off; distinguish state-aware set from toggle; keyboard operation |
 | File | Scanned | Explicit fixture-file selection, replace, clear, multiple files, permitted file types and directory variants |
+| Native heading | Approved: Find exact visible text in a native `h1` to `h6` at a flow step. Blank values open temporary observation. [Manual steps](discovery.md#visible-heading-manual-acceptance). | Specific heading level, identity or area, custom headings |
 
 Native controls and compound form elements are catalogued in the HTML standard. [Input states](https://html.spec.whatwg.org/multipage/input.html) · [Form elements](https://html.spec.whatwg.org/multipage/form-elements.html)
 
@@ -48,7 +49,7 @@ Native controls and compound form elements are catalogued in the HTML standard. 
 - [ ] Rich interactions. Focus and blur, keyboard shortcuts, pointer hover, context menu, double-click, scroll, drag and drop, resize, and touch or gesture variants where required.
 - [ ] Editing and media. Rich-text editor and formatting commands, canvas controls, audio/video play, pause, seek and volume, and custom component controls.
 - [ ] Dynamic states and contexts. Controls revealed later, repeated rows and virtualized lists, overlays, frames, shadow DOM, browser tabs and popups, downloads, and navigation beyond the saved page.
-- [ ] Assertion targets. Find text supports page-wide text and one explicitly selected region, with in-editor observation and correction. Later candidates include specific heading and status assertions, tables, progress, meters and control state. [Results area manual acceptance](discovery.md#results-area-manual-acceptance).
+- [ ] Additional assertion targets. Consider status assertions, tables, progress, meters and control state. Existing Find text targets are the visible page, a selected region and native headings. [Results area manual acceptance](discovery.md#results-area-manual-acceptance).
 - [ ] Credential and sign-in workflows last. Define separate requirements for sensitive inputs, approved account binding, login and logout, independent outcome checks, MFA and SSO.
 
 Use the accessibility patterns as a catalogue for custom widget roles, states and keyboard behaviour. [W3C ARIA Authoring Practices patterns](https://www.w3.org/WAI/ARIA/apg/patterns/)
