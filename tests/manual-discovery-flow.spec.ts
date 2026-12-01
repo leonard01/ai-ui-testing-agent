@@ -178,6 +178,7 @@ test("author and recall ordered single-page flow drafts and protect their saved 
     page.once("dialog", dialog => dialog.accept());
     await button("Delete saved element Task entry").click();
     await expect(page.locator("#element-saved-status")).toContainText("Edited task flow");
+    await expect(page.getByRole("row").filter({ hasText: "Task entry" }).getByRole("alert")).toContainText("Edited task flow");
     await button("Flows").click();
     await expect(stepElement(2).locator("option:checked")).toHaveText("Task entry");
     expect((await recall()).flows[0]).toEqual(edited);
@@ -195,6 +196,64 @@ test("author and recall ordered single-page flow drafts and protect their saved 
     expect(targetRequests).toBe(observedRequests);
     expect(targetAttempts).toEqual([]);
     expect(providerCalls).toBe(0);
+  } finally {
+    await close(review);
+    await close(app);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("rediscover ordinary controls on the expanded flow fixture while restricted controls remain blocked @sanity", async ({ page, browser, request }) => {
+  test.setTimeout(75_000);
+  const root = await mkdtemp(join(tmpdir(), "manual-flow-expanded-"));
+  let expanded = false;
+  const app = createDiscoveryElementsFixture(() => "original", false, () => expanded);
+  const review = await createReviewServer(root, browser, async () => { throw Error("Unexpected model call"); }, undefined, false);
+  try {
+    const url = (await listen(app)) + "/flow", reviewURL = await listen(review);
+    const post = async (path: string, data: object) => {
+      const response = await request.post(reviewURL + "/api/" + path, { data });
+      expect(response.ok()).toBe(true);
+      return response.json();
+    };
+    const scan = await post("discovery-elements/scan", { url });
+    const selected = scan.elements.filter((element: { name: string }) => ["textbox1", "button1", "checkbox1"].includes(element.name));
+    const initial = await post("discovery-elements/save", { url, scanId: scan.scanId, expectedRevision: 0,
+      selected: selected.map(({ id, name }: { id: string; name: string }) => ({ id, name })) });
+    const { randomUUID } = await import("node:crypto");
+    await post("manual-discovery-flows/save", { url, name: "Existing flow", expectedRevision: 0,
+      steps: [{ id: randomUUID(), elementId: initial.elements.find((element: { name: string }) => element.name === "button1").id, action: "click" }] });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.goto(reviewURL);
+    await button("Discovery").click();
+    await button("Flows").click();
+    await page.getByLabel("Flow page URL").fill(url);
+    await button("Load saved flows").click();
+    await page.getByLabel("Saved flow", { exact: true }).selectOption({ label: "Existing flow" });
+    expanded = true;
+    await button("Elements").click();
+    const next = await post("discovery-elements/scan", { url });
+    const additions = next.elements.filter((element: { locator: { selector: string } }) =>
+      !initial.elements.some((saved: { locator: { selector: string } }) => saved.locator.selector === element.locator.selector));
+    expect(additions.map((element: { name: string }) => element.name)).toEqual(["textbox2", "textbox3", "textbox4", "dropdown1", "textbox5", "textbox6", "textbox7", "checkbox2"]);
+    await post("discovery-elements/save", { url, scanId: next.scanId, expectedRevision: 1, confirmNew: true,
+      selected: additions.map(({ id, name }: { id: string; name: string }) => ({ id, name })) });
+    await button("Flows").click();
+    const choices = page.getByLabel("Step 1 element", { exact: true });
+    for (const element of additions) {
+      const option = choices.locator('option[value="' + element.id + '"]');
+      if (["textbox5", "textbox6", "textbox7", "checkbox2"].includes(element.name)) await expect(option).toBeEnabled();
+      else await expect(option).toBeDisabled();
+    }
+    await button("Add step").click();
+    const element = additions.find((item: { name: string }) => item.name === "textbox5");
+    await page.getByLabel("Step 2 element", { exact: true }).selectOption(element.id);
+    await page.getByLabel("Step 2 interaction", { exact: true }).selectOption("fill");
+    await page.getByLabel("Step 2 value", { exact: true }).fill("Sample title");
+    await button("Save flow").click();
+    await expect(page.locator("#manual-flow-status")).toHaveText("Flow saved as an authored draft.");
+    await button("Verify with test run").click();
+    await expect(page.locator("#manual-flow-run-counts")).toContainText("2 passed · 0 failed · 0 not executed");
   } finally {
     await close(review);
     await close(app);

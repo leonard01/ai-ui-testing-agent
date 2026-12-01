@@ -5475,7 +5475,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const types = { button: "Button", link: "Link", textbox: "Text field", checkbox: "Checkbox", radio: "Radio button",
         dropdown: "Dropdown", file: "File input", slider: "Slider", date: "Date input", time: "Time input", number: "Number input",
         color: "Color input", disclosure: "Disclosure", switch: "Switch" };
-      let scan = null, saved = null, foundElements = [], storedPositions = new Map(), busy = false, readable = false, savedEdit = null;
+      let scan = null, saved = null, foundElements = [], storedPositions = new Map(), busy = false, readable = false, savedEdit = null, savedError = null;
       const selected = new Set();
       const post = (action, payload) => requestJSON("/api/discovery-elements/" + action, { method: "POST",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -5506,7 +5506,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         const observed = [element.visible ? "Visible" : "Hidden"];
         if (element.disabled) observed.push("Disabled");
         if (element.readOnly) observed.push("Read-only");
-        return [make("td", types[element.type]), make("td", observed.join(", ")), make("td", element.actions.join(", "))];
+        const interaction = make("td", element.actions.join(", "));
+        if (element.type === "textbox" && !element.flowTextEntry) interaction.append(make("p", "Not available in flows: sensitive or unverified text entry.", "muted"));
+        else if (!["button", "link", "textbox", "checkbox"].includes(element.type)) interaction.append(make("p", "Not supported in flows yet.", "muted"));
+        return [make("td", types[element.type]), make("td", observed.join(", ")), interaction];
       }
       const canSave = () => readable && scan && saved?.url === scan.url;
       const found = paginate("element-scan", element => {
@@ -5576,6 +5579,11 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           };
           controls.append(edit, remove);
         }
+        if (savedError?.id === element.id) {
+          const message = make("p", savedError.message);
+          message.setAttribute("role", "alert");
+          controls.append(message);
+        }
         row.append(nameCell, ...elementCells(element), timeCell, controls);
         return row;
       });
@@ -5608,6 +5616,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         for (const element of foundElements) if (storedPositions.has(element.locator.selector)) selected.delete(element.id);
         confirmNew.checked = false;
         if (savedEdit && !result.elements.some(element => element.id === savedEdit.id)) savedEdit = null;
+        savedError = null;
         recalled.show(result.elements, resetPage);
         savedStatus.textContent = result.elements.length ? "Saved observations. Scan the page to find elements to add." : "No saved elements for this page.";
       }
@@ -5625,7 +5634,12 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           showSaved(result, false);
           if (action === "rename") savedStatus.textContent = "Saved element name updated.";
           else savedStatus.textContent = "Saved element deleted. Scan the page to add it again.";
-        } catch (error) { savedStatus.textContent = error.message || "Could not update the saved element."; }
+        } catch (error) {
+          const message = error.message || "Could not update the saved element.";
+          savedError = { id: element.id, message };
+          savedStatus.textContent = message;
+          recalled.render();
+        }
         finally { setBusy(false); found.render(); }
       }
       function syncHistorySelection() {
@@ -5653,6 +5667,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       url.addEventListener("input", () => {
         saved = null;
         savedEdit = null;
+        savedError = null;
         readable = false;
         storedPositions.clear();
         savedStatus.textContent = "";
