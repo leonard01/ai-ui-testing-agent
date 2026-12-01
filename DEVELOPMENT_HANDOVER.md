@@ -16,7 +16,7 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 4. Use synthetic fixtures to prove correct account selection, secret isolation, failure handling, restart/rotation/deletion behaviour, and ordinary regression. Verify all mandatory security criteria in section 18. Run deterministic tests/CI and diagnose failures before changing code; no live model calls.
 5. Commit focused checkpoints, update handover/design/README and provide exact Git Bash manual acceptance instructions. Continue through routine implementation and testing without maintainer prompts where tooling permits; stop for material decisions or independent review and acceptance. No merge, release or broad authentication reactivation.
 
-No implementation code changed in this handover. Runtime account choice, step overrides, generic variables, OTP/MFA, broader auth memory and credential-bearing ordinary test reuse are deferred.
+**Checkpoint A:** Default Discovery now has a Credentials tab with exact origin and environment scope, account aliases, and create, rename, replace and delete. It uses the existing workspace lock and encrypted vault. Four account/workspace unit cases and the default-workspace Chromium account lifecycle passed. Runtime account choice, step overrides, generic variables, OTP/MFA, broader auth memory and credential-bearing ordinary test reuse are deferred.
 
 ## Historical Codex handover — increment 5: single saved flow reuse in test creation
 

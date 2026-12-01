@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { discoveryAccountSchema, discoveryFlowDraftSchema } from "./discovery-flow.js";
 import { discoveryCredentialRecordExists } from "./discovery-credential-vault.js";
+import { manualFlowAccountDependents } from "./manual-flow-account-dependencies.js";
 
 export const discoveryScopeSchema = discoveryAccountSchema.pick({origin:true,environmentId:true}).strict();
 const scopeSchema = discoveryScopeSchema;
@@ -74,10 +75,25 @@ export async function saveDiscoveryFlowWorkspace(root:string,input:unknown){
   if(!parsed.success)throw new DiscoveryFlowStorageError(400,"Invalid discovery flow workspace; check names, scope and account references");
   const {workspace:proposed,expectedVersion}=parsed.data;
   const scope={origin:proposed.origin,environmentId:proposed.environmentId};
-  const file=fileFor(root,scope);
   return withDiscoveryWorkspace(root, scope, async current => {
     if(current.version!==expectedVersion||proposed.version!==expectedVersion)
       throw new DiscoveryFlowStorageError(409,"Discovery workspace changed; reload before saving");
+    return updateWorkspace(root, current, proposed);
+  });
+}
+
+export async function assertDiscoveryAccountUnused(root: string, current: DiscoveryFlowWorkspace, accountId: string) {
+  const names = current.flows.filter(flow => flow.defaultAccountId === accountId).map(flow => flow.name);
+  names.push(...await manualFlowAccountDependents(root, current.origin, current.environmentId, accountId).catch(() => {
+    throw new DiscoveryFlowStorageError(500, "Manual flow dependencies could not be read; the account was left in place");
+  }));
+  if (names.length) throw new DiscoveryFlowStorageError(409, "Account is used by: " + [...new Set(names)].join(", "));
+}
+
+/** Called only while withDiscoveryWorkspace owns the matching scope. */
+export async function updateWorkspace(root: string, current: DiscoveryFlowWorkspace, proposed: DiscoveryFlowWorkspace) {
+    const scope = { origin: current.origin, environmentId: current.environmentId };
+    const file = fileFor(root, scope);
     const oldFlows=new Map(current.flows.map(f=>[f.id,f]));
     const oldAccounts=new Map(current.accounts.map(a=>[a.id,a]));
     const retiredAccountIds = new Set(current.retiredAccountIds);
@@ -102,6 +118,7 @@ export async function saveDiscoveryFlowWorkspace(root:string,input:unknown){
     });
     for (const account of current.accounts) {
       if (accounts.some(a => a.id === account.id)) continue;
+      await assertDiscoveryAccountUnused(root, { ...current, flows }, account.id);
       if (await discoveryCredentialRecordExists(root, account))
         throw new DiscoveryFlowStorageError(409, "Remove the stored credentials before removing this account");
       retiredAccountIds.add(account.id);
@@ -127,5 +144,21 @@ export async function saveDiscoveryFlowWorkspace(root:string,input:unknown){
     } finally {
       await rm(temp,{force:true}).catch(()=>{});
     }
+}
+
+export async function listDiscoveryEnvironments(root: string, origin: string) {
+  const directory = join(resolve(root), "discovery-flows");
+  const files = await readdir(directory, { withFileTypes: true }).catch(error => {
+    if (error.code === "ENOENT") return [];
+    throw error;
   });
+  const ids: string[] = [];
+  for (const file of files.filter(item => item.isFile() && /^[a-f0-9]{64}\.json$/.test(item.name))) {
+    const path = join(directory, file.name);
+    if ((await stat(path)).size > maxBytes) continue;
+    const workspace = workspaceSchema.safeParse(JSON.parse(await readFile(path, "utf8")));
+    if (workspace.success && workspace.data.origin === origin && fileFor(root, workspace.data) === path)
+      ids.push(workspace.data.environmentId);
+  }
+  return ids.sort();
 }

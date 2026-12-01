@@ -426,6 +426,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       <nav id="discovery-sections" class="actions" aria-label="Discovery sections">
         <button type="button" id="show-discovery-elements" class="secondary" aria-controls="element-discovery" aria-current="true">Elements</button>
         <button type="button" id="show-manual-flows" class="secondary" aria-controls="manual-flow-editor">Flows</button>
+        <button type="button" id="show-manual-credentials" class="secondary" aria-controls="manual-credentials">Credentials</button>
       </nav>
       <div id="element-discovery">
         <form id="element-scan-form">
@@ -477,6 +478,33 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           </div>
           <p id="element-save-status" role="status" class="muted"></p>
         </div>
+      </div>
+      <div id="manual-credentials" hidden>
+        <h3>Test accounts</h3>
+        <p>Use authorised test accounts. Credentials are written to the local encrypted vault.</p>
+        <label for="manual-account-origin">Application origin</label>
+        <input id="manual-account-origin" type="url" maxlength="2048" autocomplete="off">
+        <label for="manual-account-environment">Account environment ID</label>
+        <input id="manual-account-environment" value="00000000-0000-4000-8000-000000000001" maxlength="36" autocomplete="off">
+        <p class="muted">The prefilled ID is Default QA. Use a separate UUID for another environment.</p>
+        <button type="button" id="manual-account-load" class="secondary">Load accounts</button>
+        <fieldset id="manual-account-editor" hidden>
+          <label for="manual-account-selection">Test account</label>
+          <select id="manual-account-selection"></select>
+          <label for="manual-account-alias">Account alias</label>
+          <input id="manual-account-alias" type="text" maxlength="120" autocomplete="off">
+          <label for="manual-account-username">New account username</label>
+          <input id="manual-account-username" type="text" maxlength="1024" autocomplete="off" spellcheck="false">
+          <label for="manual-account-password">New account password</label>
+          <input id="manual-account-password" type="password" maxlength="1024" autocomplete="new-password">
+          <div class="actions">
+            <button type="button" id="manual-account-save">Create account</button>
+            <button type="button" id="manual-account-rename" class="secondary" hidden>Rename account</button>
+            <button type="button" id="manual-account-delete" class="secondary" hidden>Delete account</button>
+          </div>
+        </fieldset>
+        <p id="manual-account-status" role="status"></p>
+        <button type="button" id="manual-flow-return" class="secondary" hidden>Return to flow draft</button>
       </div>
       <div id="manual-flow-editor" hidden>
         <form id="manual-flow-page-form">
@@ -1125,6 +1153,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       updateTestContext();
     }
     function showWorkspace(view) {
+      if (view !== "discovery") clearManualCredentialFields();
       if (view === "draft" && !definition && $("generation-exception").hidden) return;
       if (view === "results" && !hasResults) return;
       currentWorkspace = view;
@@ -5467,6 +5496,93 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     $("authentication-discovery-editor").hidden = !authenticationDiscoveryEnabled;
     $("open-flow-discovery").hidden = !authenticationDiscoveryEnabled;
     $("authentication-discovery-link-note").hidden = !authenticationDiscoveryEnabled;
+    const defaultManualEnvironment = "00000000-0000-4000-8000-000000000001";
+    const postManualAccount = (action, body) => requestJSON("/api/manual-discovery-accounts/" + action, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    function clearManualCredentialFields() {
+      $("manual-account-username").value = $("manual-account-password").value = "";
+    }
+    (() => {
+      if (authenticationDiscoveryEnabled) return;
+      const origin = $("manual-account-origin"), environment = $("manual-account-environment");
+      const editor = $("manual-account-editor"), select = $("manual-account-selection");
+      const alias = $("manual-account-alias"), status = $("manual-account-status");
+      const save = $("manual-account-save"), rename = $("manual-account-rename"), remove = $("manual-account-delete");
+      let scope, loaded, busy = false;
+      const selected = () => loaded?.accounts.find(account => account.id === select.value);
+      function showSelection() {
+        clearManualCredentialFields();
+        const account = selected();
+        alias.value = account?.alias ?? "";
+        save.textContent = account ? "Replace credentials" : "Create account";
+        save.disabled = account?.unavailable === true;
+        rename.hidden = remove.hidden = !account;
+        remove.disabled = account?.unavailable === true;
+      }
+      function invalidate() {
+        clearManualCredentialFields();
+        loaded = scope = undefined;
+        editor.hidden = true;
+        status.textContent = "";
+      }
+      origin.oninput = environment.oninput = invalidate;
+      select.onchange = showSelection;
+      async function operate(operation) {
+        if (busy) return;
+        busy = true;
+        editor.disabled = origin.disabled = environment.disabled = $("manual-account-load").disabled = true;
+        try { await operation(); }
+        catch (error) { status.textContent = error.message || "Account operation failed."; }
+        finally {
+          clearManualCredentialFields();
+          editor.disabled = origin.disabled = environment.disabled = $("manual-account-load").disabled = false;
+          busy = false;
+        }
+      }
+      async function load(wanted = "") {
+        loaded = await postManualAccount("list", scope);
+        select.replaceChildren(new Option("Create a test account", ""), ...loaded.accounts.map(account =>
+          new Option(account.alias + (account.configured ? " (configured)" : account.unavailable ? " (vault unavailable)" : " (unconfigured)"), account.id)));
+        select.value = loaded.accounts.some(account => account.id === wanted) ? wanted : "";
+        editor.hidden = false;
+        showSelection();
+      }
+      $("manual-account-load").onclick = () => void operate(async () => {
+        invalidate();
+        scope = { origin: origin.value.trim(), environmentId: environment.value.trim() };
+        await load();
+        status.textContent = "Accounts loaded.";
+      });
+      function accountFields(account) {
+        return { ...scope, accountId: account.id, expectedWorkspaceVersion: loaded.version };
+      }
+      save.onclick = () => void operate(async () => {
+        const account = selected();
+        const credentials = { username: $("manual-account-username").value, password: $("manual-account-password").value };
+        clearManualCredentialFields();
+        const result = account
+          ? await postManualAccount("replace", { ...accountFields(account), expectedVersion: account.version, credentials })
+          : await postManualAccount("create", { ...scope, expectedWorkspaceVersion: loaded.version, alias: alias.value, credentials });
+        await load(account?.id ?? result.id);
+        status.textContent = account ? "Credentials replaced." : "Account created.";
+      });
+      rename.onclick = () => void operate(async () => {
+        const account = selected();
+        await postManualAccount("rename", { ...accountFields(account), alias: alias.value });
+        await load(account.id);
+        status.textContent = "Account renamed.";
+      });
+      remove.onclick = () => {
+        const account = selected();
+        if (!account || !window.confirm("Delete this test account and its credentials?")) return;
+        void operate(async () => {
+          await postManualAccount("remove", { ...accountFields(account), expectedVersion: account.version, confirmed: true });
+          await load();
+          status.textContent = "Account deleted.";
+        });
+      };
+    })();
     (() => {
       const url = $("element-scan-url"), button = $("element-scan-button");
       const recall = $("element-recall-button"), save = $("element-save-button"), confirmNew = $("element-confirm-new");
@@ -5899,6 +6015,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       }
       showElements.onclick = () => {
         clearVerification();
+        clearManualCredentialFields();
+        $("manual-credentials").hidden = true;
+        $("show-manual-credentials").removeAttribute("aria-current");
         $("element-discovery").hidden = false;
         panel.hidden = true;
         showElements.setAttribute("aria-current", "true");
@@ -5906,6 +6025,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       };
       showFlows.onclick = () => {
         if (!panel.hidden) return;
+        clearManualCredentialFields();
+        $("manual-credentials").hidden = true;
+        $("show-manual-credentials").removeAttribute("aria-current");
         panel.hidden = false;
         $("element-discovery").hidden = true;
         showFlows.setAttribute("aria-current", "true");
@@ -5918,6 +6040,14 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           loaded.elementRevision = fresh.elementRevision;
           render();
         });
+      };
+      $("show-manual-credentials").onclick = () => {
+        clearVerification();
+        $("manual-credentials").hidden = false;
+        panel.hidden = $("element-discovery").hidden = true;
+        showElements.removeAttribute("aria-current");
+        showFlows.removeAttribute("aria-current");
+        $("show-manual-credentials").setAttribute("aria-current", "true");
       };
       url.oninput = () => { clearVerification(); syncHistory(); updateControls(); };
       history.onchange = () => {

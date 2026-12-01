@@ -33,6 +33,7 @@ import { createGuidedDiscovery } from "./guided-discovery.js";
 import { readDiscoveryFlowWorkspace, saveDiscoveryFlowWorkspace, DiscoveryFlowStorageError } from "./discovery-flow-storage.js";
 import { DiscoveryCredentialVaultError } from "./discovery-credential-vault.js";
 import { createDiscoveryCredentials } from "./discovery-credentials.js";
+import { createManualDiscoveryAccounts } from "./manual-discovery-accounts.js";
 import { createDiscoveryAuth, supportsDiscoveryAuthEntry } from "./discovery-auth.js";
 import { suggestDiscoveryAuthentication } from "./discovery-auth-suggestions.js";
 import { readDiscoveryKnowledge, updateDiscoveryName, updateDiscoveryNames } from "./discovery-knowledge.js";
@@ -235,6 +236,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
   let flowVerificationRunning = false;
   const discoveryScanHistory = createDiscoveryScanHistory(savedDir);
   const discoveryCredentials = createDiscoveryCredentials(savedDir, discoveryVaultKey);
+  const manualAccounts = createManualDiscoveryAccounts(savedDir, discoveryVaultKey);
   const discoveryAuth = createDiscoveryAuth(savedDir, discoveryVaultKey);
   const authOperations = {
     prepare: discoveryAuth.prepare, run: discoveryAuth.run, retain: discoveryAuth.retain,
@@ -948,8 +950,9 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       const authAction = /^\/api\/discovery-auth\/(prepare|run|retain|list|quarantine|suggest)$/.exec(path)?.[1] as keyof typeof authOperations | undefined;
       const elementAction = /^\/api\/discovery-elements\/(scan|history|recall|save|rename|remove)$/.exec(path)?.[1];
       const manualFlowAction = /^\/api\/manual-discovery-flows\/(recall|save|remove|verify)$/.exec(path)?.[1] as "recall" | "save" | "remove" | "verify" | undefined;
+      const accountAction = /^\/api\/manual-discovery-accounts\/(environments|list|create|rename|replace|remove)$/.exec(path)?.[1] as keyof typeof manualAccounts | undefined;
       const flowTestAction = /^\/api\/saved-flow-tests\/(choices|draft|approve)$/.exec(path)?.[1];
-      if (req.method !== "POST" || (!credentialAction && !authAction && !elementAction && !manualFlowAction && !flowTestAction && !advancedDiscoveryRoutes.has(path) && !["/api/discovery-flows/read", "/api/discovery-flows/save", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
+      if (req.method !== "POST" || (!credentialAction && !authAction && !elementAction && !manualFlowAction && !accountAction && !flowTestAction && !advancedDiscoveryRoutes.has(path) && !["/api/discovery-flows/read", "/api/discovery-flows/save", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
         json(res, 404, { error: "Not found" });
         return;
       }
@@ -1055,9 +1058,9 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
-      if (credentialAction || authAction) {
+      if (accountAction || credentialAction || authAction) {
         try {
-          json(res, 200, credentialAction ? await discoveryCredentials(credentialAction, body) : await authOperations[authAction!](body));
+          json(res, 200, credentialAction ? await discoveryCredentials(credentialAction, body) : accountAction ? await manualAccounts[accountAction](body) : await authOperations[authAction!](body));
         } catch (error) {
           if (error instanceof DiscoveryFlowStorageError) json(res, error.status, { error: error.message });
           else if (error instanceof DiscoveryCredentialVaultError) {
