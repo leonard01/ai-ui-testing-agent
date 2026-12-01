@@ -408,7 +408,9 @@ Existing new-occurrence assertions and signed tests retain their semantics. In a
 3. Save and verify again. All three steps should pass. Try an expectation such as `Missing report` to see the inline mismatch and searchable captured state. Search for `Mark complete` to see existing text, and use it as the expectation to confirm that present text can pass.
 4. For an older flow, move the linked check to the desired position and choose **Find text** from its Interaction menu before saving. Generate and approve a test from the completed flow and check that it runs the same expectation. A blank Find text step should show the requirement to enter an expectation before generating a test.
 
-### Historical increment 7a — discover and verify new visible text
+### Increment 7a — discover and verify new visible text
+
+**Historical workflow.** The standalone Find text correction above replaces these editor controls. Existing compiled checks keep the original semantics below.
 
 Approved on 1 December 2026. Keep the interaction and feedback in **Discovery → Flows**. Save an ordinary flow, then choose **Find new text** on a specific interaction when the expectation is unknown. Run from the beginning through that interaction and compare rendered text immediately before it with the captured state after it. Additional occurrences of existing exact text count as new occurrences. The default result list shows only changes. Typing in **Search captured text** searches the bounded captured state, including unchanged visible text, without reopening the page. Results distinguish new occurrences from existing ones. Hidden content and editable values are excluded. No credentials or authentication work is part of this increment.
 

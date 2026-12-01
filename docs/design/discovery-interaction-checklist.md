@@ -6,6 +6,8 @@ Batch 6a passed local Chromium coverage and full deterministic CI. Manual accept
 
 The maintainer subsequently tested the three native controls. Batch 7a passed automated text observation, correction and saved-test coverage. Maintainer feedback led to the standalone Find text correction. [Current manual steps](discovery.md#find-text-manual-acceptance) · [7a GitHub CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46641994514).
 
+The standalone correction passed full deterministic CI. [Find text CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46646958848).
+
 ## Completion checks for every approved pair
 
 - [ ] Discover the supported variant, save it with a stable ID and recall it without scanning again.
