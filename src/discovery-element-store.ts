@@ -17,12 +17,20 @@ const types = Object.keys(discoveryElementActions) as [keyof typeof discoveryEle
 const savedElement = z.object({
   id: uuid, name, type: z.enum(types), visible: z.boolean(), disabled: z.boolean(), readOnly: z.boolean(),
   flowTextEntry: z.literal(true).optional(),
+  flowFieldEvidence: z.enum(["text", "username", "password", "blocked"]).optional(),
+  flowUsernameInput: z.literal(true).optional(),
+  flowFieldFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  credentialField: z.literal("username").optional(),
   locator: z.object({ strategy: z.literal("css"), matches: z.literal(1), selector: z.string().max(1024)
     .regex(/^html(?: > (?:[a-z][a-z0-9-]*:nth-of-type|:nth-child)\([1-9][0-9]*\))+$/) }).strict(),
   actions: z.array(z.string()).min(1).max(2), observedAt: z.string().datetime(),
 }).strict().refine(element => {
   const actions = discoveryElementActions[element.type];
-  return (!element.flowTextEntry || element.type === "textbox") &&
+  return (!(element.flowTextEntry || element.flowFieldEvidence) || element.type === "textbox") &&
+    (!element.flowFieldEvidence || !!element.flowTextEntry === (element.flowFieldEvidence === "text")) &&
+    (!element.flowFieldFingerprint || ["text", "username", "password"].includes(element.flowFieldEvidence ?? "")) &&
+    (!element.flowUsernameInput || (element.flowFieldFingerprint && element.flowFieldEvidence === "text")) &&
+    (!element.credentialField || element.flowUsernameInput === true) &&
     actions.length === element.actions.length && actions.every((action, index) => action === element.actions[index]);
 });
 export { savedElement as savedDiscoveryElementSchema };
@@ -39,6 +47,8 @@ const saveInput = recallInput.extend({ scanId: uuid, expectedRevision: revision,
 const changeInput = recallInput.extend({ id: uuid, expectedRevision: revision });
 const renameInput = changeInput.extend({ name: z.string().trim().pipe(name) });
 const deleteInput = changeInput.extend({ confirmed: z.literal(true) });
+const classifyInput = changeInput.extend({ classification: z.enum(["standard", "username"]) });
+const reviewEvidenceInput = changeInput.extend({ confirmed: z.literal(true), scanId: uuid, observedId: uuid });
 const writes = new Set<string>();
 
 export class DiscoveryElementStoreError extends Error {
@@ -164,6 +174,47 @@ export function createDiscoveryElementStore(root: string) {
       return update(url, expectedRevision, async elements => {
         if (!elements.some(element => element.id === id)) throw new DiscoveryElementStoreError(409, "This element is no longer saved for the page.");
         return elements.map(element => element.id === id ? { ...element, name } : element);
+      });
+    },
+
+    async classify(input: unknown, findDependents: (url: string, elementId: string) => Promise<string[]>) {
+      const parsed = classifyInput.safeParse(input);
+      if (!parsed.success) throw new DiscoveryElementStoreError(400, "Choose Standard text or Username for an eligible saved input.");
+      const { id, classification, expectedRevision } = parsed.data;
+      const url = canonicalDiscoveryPageURL(parsed.data.url);
+      if (!url) throw new DiscoveryElementStoreError(400, urlError);
+      return update(url, expectedRevision, async elements => {
+        const current = elements.find(element => element.id === id);
+        if (!current?.flowUsernameInput)
+          throw new DiscoveryElementStoreError(409, "This input requires reviewed evidence, or its detected sensitivity is fixed.");
+        const dependents = await findDependents(url, id);
+        if (dependents.length)
+          throw new DiscoveryElementStoreError(409, "Remove this element from these flows before changing its classification: " + dependents.join(", "));
+        return elements.map(element => element.id === id
+          ? { ...element, credentialField: classification === "username" ? "username" : undefined } : element);
+      });
+    },
+
+    async reviewEvidence(input: unknown, findDependents: (url: string, elementId: string) => Promise<string[]>) {
+      const parsed = reviewEvidenceInput.safeParse(input);
+      if (!parsed.success) throw new DiscoveryElementStoreError(400, "Confirm that the scanned input is the same saved control.");
+      const { id, scanId, observedId, expectedRevision } = parsed.data;
+      const url = canonicalDiscoveryPageURL(parsed.data.url);
+      if (!url) throw new DiscoveryElementStoreError(400, urlError);
+      const scan = scans.get(scanId);
+      const observation = scan?.report.elements.find(element => element.id === observedId);
+      if (!scan || scan.url !== url || scan.expiresAt <= Date.now() || !observation?.flowFieldEvidence)
+        throw new DiscoveryElementStoreError(409, "Scan this page again before reviewing the input evidence.");
+      return update(url, expectedRevision, async elements => {
+        const current = elements.find(element => element.id === id);
+        if (!current || current.flowFieldEvidence || current.type !== observation.type ||
+            current.locator.selector !== observation.locator.selector)
+          throw new DiscoveryElementStoreError(409, "The evidence does not match an older saved input at this position.");
+        const dependents = await findDependents(url, id);
+        if (dependents.length && current.flowTextEntry && observation.flowFieldEvidence !== "text")
+          throw new DiscoveryElementStoreError(409, "Remove this input from its existing flows before changing its sensitivity.");
+        return elements.map(element => element.id === id
+          ? { ...observation, id, name: current.name, observedAt: scan.report.observedAt } : element);
       });
     },
 

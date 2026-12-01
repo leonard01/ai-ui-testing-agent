@@ -458,3 +458,28 @@ Use synthetic credentials in automated tests and fixtures. Include failure cases
 
 **Deferred:** runtime account selection, step-level overrides, multi-account batch execution, generic variables, plaintext/synthetic literal exceptions for credential fields, OTP/MFA/SSO, automated credential capture, multi-page discovery, trusted auth-memory retention, API testing and credential-bearing ordinary test reuse. The maintainer wants to tighten UX after functionality exists; essential security checks remain mandatory. Record any material deviation for review.
 
+### Implementation checkpoints
+
+- **Credentials** reuses the existing account workspace and AES-256-GCM vault. The scope is the exact origin and environment UUID. Aliases and configured status are shown in the editor. The username/password inputs clear after submission and when leaving the editor. Existing vault records use the same key and scope. Failed account creation can leave a metadata profile marked unconfigured, which can be repaired with **Replace credentials**. Account deletion is blocked while any flow references it.
+- The scanner records sensitivity separately from ordinary action capability and hashes the native form field identity and form destination in the browser. Older saved identities can gain evidence only through **Review input evidence** on a fresh matching scan. A user can classify an eligible native text input as Username. Native password, OTP and payment evidence cannot be turned into a literal. Credential-field binding requires a named native form input with unique ownership and fingerprint evidence. Ordinary flows retain their previous contracts.
+- Credential-backed flows store an account/environment ID pair and field enums in the version 2 manual-flow collection. One flow can verify field entry only, or enter username and password followed by a native submit and reviewed outcome. Credential-backed runs use only those credential interactions. Mixed ordinary actions, custom submit widgets, scripted request forms, and multi-step login remain outside this initial runner.
+- Execution holds the account and page locks while the exact vault version is resolved and used. The browser uses a fresh context and an origin-bound transport. Credential runs require HTTPS, with HTTP accepted on loopback for synthetic fixtures. Field entry permits no outbound requests. Sign-in permits one verified URL-encoded native POST, an exact same-origin 303 destination, and a fresh revisit that must show the reviewed heading or status. A separate guest visit must lack that outcome. Unexpected requests, URL changes, redirects and unsafe field changes fail closed.
+- Credential runs produce transient sanitized results. They create no retained learning, ordinary test history, screenshots, traces or video. Rotation changes future runs, and the UI clears transient results when leaving the flow for Credentials. The browser and page can see values while filling. Use trusted test applications and restrict network access independently for untrusted sites. On Windows, the vault directory inherits the user's filesystem ACLs. Keep it private and back up the externally supplied key separately. This is not Windows Credential Manager integration.
+
+### Credential-backed manual acceptance
+
+1. In Git Bash, start the review app using the matching externally supplied vault key. Enter it silently into the shell and keep the existing key if the workspace already has encrypted accounts.
+
+   ```bash
+   read -r -s -p 'Discovery vault key: ' DISCOVERY_VAULT_KEY
+   printf '\n'
+   export DISCOVERY_VAULT_KEY
+   npm run start:demo
+   ```
+
+2. In a second Git Bash terminal, run `node dist/demo/discovery-auth-fixture.js`. Open the review UI at `http://127.0.0.1:3100/`. Under **Discovery → Credentials**, enter `http://127.0.0.1:3200` and use the prefilled **Default QA** environment ID. Add **Standard profile** using the fixture's `standard@example.test` and `fixture-standard-password`. Add **Admin profile** using `admin@example.test` and `fixture-admin-password`. Check that selecting a saved profile leaves both entry fields empty.
+3. Under **Elements**, scan `http://127.0.0.1:3200/login` and save the email field, password field and Sign in button. Select **Classify as Username** on the email field. If you saved it before this increment, scan again and review the matching input evidence first.
+4. In **Flows**, load the same login URL, name the flow, and select **Standard profile** as the default account. Add **Enter username** and **Enter password** steps. Save and choose **Verify with test run**. The result should describe field entry without sign-in verification.
+5. Enable **Verify sign-in outcome**, enter `/login` as the approved POST path and `/dashboard` as the outcome path, and use **Heading** with exact name **Member**. Add **Submit sign-in form** after the two entry steps, save and verify. The status should say the sign-in outcome was verified independently. Select **Admin profile** and use **Administrator** for the heading to exercise the second account.
+6. Replace the selected account's password with an intentionally invalid synthetic value and rerun. The outcome must fail. Try deleting an account still bound to the flow and check that the dependent flow is named. Restart with the same vault key to verify recall. In **New Test**, choose **Use saved flow** at the same URL and check the message directing credential-backed flows to Discovery.
+

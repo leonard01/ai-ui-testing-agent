@@ -4,6 +4,9 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { canonicalDiscoveryPageURL, DiscoveryElementStoreError, savedDiscoveryElementSchema, type createDiscoveryElementStore, type SavedDiscoveryElement } from "./discovery-element-store.js";
 import { replaceDiscoveryJSON } from "./discovery-local-json.js";
+import { withDiscoveryWorkspace } from "./discovery-flow-storage.js";
+import { createDiscoveryCredentialVault, type DiscoveryCredentials } from "./discovery-credential-vault.js";
+import { discoveryPathSchema, type DiscoveryAccount } from "./discovery-flow.js";
 
 const maxFlows = 100;
 const maxSteps = 50;
@@ -17,19 +20,34 @@ const step = z.discriminatedUnion("action", [
   stepIdentity.extend({ action: z.enum(["click", "clear", "check", "uncheck"]) }).strict(),
 ]);
 const steps = z.array(step).min(1).max(maxSteps).refine(items => new Set(items.map(item => item.id)).size === items.length);
-const flow = z.object({ id: uuid, name, steps }).strict();
+const account = z.object({ environmentId: uuid, accountId: uuid }).strict();
+const login = z.object({
+  submitPath: discoveryPathSchema, outcomePath: discoveryPathSchema,
+  role: z.enum(["heading", "status"]), name,
+}).strict();
+const credentialStep = stepIdentity.extend({ action: z.enum(["username", "password", "submit"]) }).strict();
+const credentialSteps = z.array(credentialStep).min(1).max(3).refine(items =>
+  new Set(items.map(item => item.id)).size === items.length && new Set(items.map(item => item.action)).size === items.length);
+const ordinaryFlow = z.object({ id: uuid, name, steps }).strict();
+const credentialFlow = ordinaryFlow.extend({ steps: credentialSteps, account, login: login.optional() }).refine(value => {
+  const actions = value.steps.map(item => item.action).join(",");
+  return value.login ? actions === "username,password,submit" : /^(username(?:,password)?|password)$/.test(actions);
+});
+const flow = z.union([ordinaryFlow, credentialFlow]);
 const collection = z.object({
-  schemaVersion: z.literal(1), url: z.string(), revision: revision.min(1), flows: z.array(flow).max(maxFlows),
+  schemaVersion: z.union([z.literal(1), z.literal(2)]), url: z.string(), revision: revision.min(1), flows: z.array(flow).max(maxFlows),
 }).strict().refine(({ flows }) => new Set(flows.map(item => item.id)).size === flows.length &&
-  new Set(flows.map(item => item.name.toLowerCase())).size === flows.length);
+  new Set(flows.map(item => item.name.toLowerCase())).size === flows.length)
+  .refine(value => value.schemaVersion === 2 || value.flows.every(item => !("account" in item)));
 const recallInput = z.object({ url: z.string() }).strict();
 const writeInput = recallInput.extend({ expectedRevision: revision });
 const saveInput = writeInput.extend({ id: uuid.optional(), name: z.string().trim().pipe(name), steps });
+const saveCredentialInput = saveInput.extend({ steps: credentialSteps, account, login: login.optional() });
 const removeInput = writeInput.extend({ id: uuid, confirmed: z.literal(true) });
 const verifyInput = writeInput.extend({ id: uuid, expectedElementRevision: revision });
 type Collection = z.infer<typeof collection>;
 type Flow = z.infer<typeof flow>;
-type Action = z.infer<typeof step>["action"];
+type Action = z.infer<typeof step>["action"] | z.infer<typeof credentialStep>["action"];
 type ActionOption = { id: Action; label: string; needsValue: boolean };
 const click: ActionOption[] = [{ id: "click", label: "Click", needsValue: false }];
 const textEntry: ActionOption[] = [
@@ -45,7 +63,19 @@ function actionsFor(element: SavedDiscoveryElement): ActionOption[] {
   // immediately before each action; never bypass the text-entry type guard.
   if (element.type === "button" || element.type === "link") return click;
   if (element.type === "checkbox") return checkbox;
-  if (element.type === "textbox" && element.flowTextEntry) return textEntry;
+  if (element.type === "textbox" && element.flowTextEntry && !element.credentialField) return textEntry;
+  return [];
+}
+
+function fieldPurpose(element: SavedDiscoveryElement) {
+  return element.credentialField ?? element.flowFieldEvidence;
+}
+function credentialActionsFor(element: SavedDiscoveryElement): ActionOption[] {
+  if (element.type === "button") return [{ id: "submit", label: "Submit sign-in form", needsValue: false }];
+  if (!element.flowFieldFingerprint) return [];
+  const purpose = fieldPurpose(element);
+  if (purpose === "username") return [{ id: purpose, label: "Enter username", needsValue: false }];
+  if (purpose === "password") return [{ id: purpose, label: "Enter password", needsValue: false }];
   return [];
 }
 
@@ -69,12 +99,13 @@ export const resolvedManualFlowSchema = z.object({
 }).strict().refine(({ steps: items }) => new Set(items.map(item => item.step.id)).size === items.length);
 export type ResolvedManualFlow = z.infer<typeof resolvedManualFlowSchema>;
 
-function resolveSteps(items: z.infer<typeof steps>, elements: SavedDiscoveryElement[]) {
+function resolveSteps<T extends { id: string; elementId: string; action: Action }>(items: T[], elements: SavedDiscoveryElement[],
+  choices = actionsFor) {
   const byId = new Map(elements.map(element => [element.id, element]));
   return items.map(item => {
     const element = byId.get(item.elementId);
     if (!element) throw new DiscoveryElementStoreError(409, "A step refers to an element that is no longer saved for this page.");
-    const action = actionsFor(element).find(action => action.id === item.action);
+    const action = choices(element).find(action => action.id === item.action);
     if (!action) throw new DiscoveryElementStoreError(400, "A step uses an interaction that is unavailable for its saved element.");
     return { step: item, element, actionLabel: action.label };
   });
@@ -86,7 +117,7 @@ function pageURL(address: string): string {
   return url;
 }
 
-export function createManualDiscoveryFlowStore(root: string, elements: ReturnType<typeof createDiscoveryElementStore>) {
+export function createManualDiscoveryFlowStore(root: string, elements: ReturnType<typeof createDiscoveryElementStore>, vaultKey?: string) {
   const directory = join(resolve(root), "discovery-manual-flows");
   const fileFor = (url: string) => join(directory, createHash("sha256").update(url).digest("hex") + ".json");
 
@@ -112,7 +143,8 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
       const flows = await change(current.flows);
       if (flows.length > maxFlows) throw new DiscoveryElementStoreError(409, "This page has reached the saved flow limit.");
       try {
-        const next = collection.parse({ ...current, revision: current.revision + 1, flows });
+        const schemaVersion = flows.some(flow => "account" in flow) ? 2 : current.schemaVersion;
+        const next = collection.parse({ ...current, schemaVersion, revision: current.revision + 1, flows });
         const json = JSON.stringify(next, null, 2) + "\n";
         if (Buffer.byteLength(json) > maxStoreBytes) throw new DiscoveryElementStoreError(409, "This page has reached the saved flow storage limit.");
         await replaceDiscoveryJSON(fileFor(url), json);
@@ -124,6 +156,27 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
     });
   }
 
+  async function verificationSnapshot(input: unknown) {
+    const parsed = verifyInput.safeParse(input);
+    if (!parsed.success) throw new DiscoveryElementStoreError(400, "Select a saved flow and load its saved elements before verifying.");
+    const { url: address, id, expectedRevision, expectedElementRevision } = parsed.data;
+    const url = pageURL(address);
+    return elements.withPageWrite(url, async () => loadSnapshot(url, id, expectedRevision, expectedElementRevision));
+  }
+
+  async function loadSnapshot(url: string, id: string, expectedRevision: number, expectedElementRevision: number):
+    Promise<ResolvedManualFlow | CredentialFlowSnapshot> {
+    const [saved, available] = await Promise.all([read(url), elements.recall({ url })]);
+    if (saved.revision !== expectedRevision || available.revision !== expectedElementRevision)
+      throw new DiscoveryElementStoreError(409, "Saved flows or elements changed. Load saved flows before verifying again.");
+    const flow = saved.flows.find(item => item.id === id);
+    if (!flow) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
+    const snapshot = { url, flowId: id, title: flow.name, flowRevision: saved.revision, elementRevision: available.revision };
+    return "account" in flow
+      ? { ...snapshot, account: flow.account, login: flow.login, steps: resolveSteps(flow.steps, available.elements, credentialActionsFor) }
+      : { ...snapshot, steps: resolveSteps(flow.steps, available.elements) };
+  }
+
   return {
     async recall(input: unknown) {
       const { url: address } = recallInput.safeParse(input).data ?? { url: "" };
@@ -132,12 +185,32 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
         const [saved, available] = await Promise.all([read(url), elements.recall({ url })]);
         return { ...saved, elementRevision: available.revision, elements: available.elements.map(element => ({
           id: element.id, name: element.name, type: element.type, actions: actionsFor(element),
+          credentialActions: credentialActionsFor(element),
           availabilityNote: availabilityNote(element),
         })) };
       });
     },
 
     async save(input: unknown) {
+      const credential = saveCredentialInput.safeParse(input);
+      if (credential.success) {
+        const { url: address, expectedRevision, id, name, account, login, steps } = credential.data;
+        const url = pageURL(address);
+        const next = credentialFlow.safeParse({ id: id ?? randomUUID(), name, account, login, steps });
+        if (!next.success) throw new DiscoveryElementStoreError(400, "Use credential entry steps, with username then password before an optional reviewed submission.");
+        return withDiscoveryWorkspace(root, { origin: new URL(url).origin, environmentId: account.environmentId }, async workspace => {
+          const profile = workspace.accounts.find(item => item.id === account.accountId);
+          if (!profile || !(await createDiscoveryCredentialVault(root, vaultKey).status(profile)).configured)
+            throw new DiscoveryElementStoreError(409, "Select a configured account for this application and environment.");
+          return update(url, expectedRevision, async flows => {
+            if (id && !flows.some(item => item.id === id)) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
+            if (flows.some(item => item.id !== id && item.name.toLowerCase() === name.toLowerCase()))
+              throw new DiscoveryElementStoreError(409, "A flow already has that name on this page.");
+            resolveSteps(steps, (await elements.recall({ url })).elements, credentialActionsFor);
+            return id ? flows.map(item => item.id === id ? next.data : item) : [...flows, next.data];
+          });
+        });
+      }
       const parsed = saveInput.safeParse(input);
       if (!parsed.success)
         throw new DiscoveryElementStoreError(400, "Give the flow a name and 1 to 50 complete steps. Enter text requires a nonblank value of up to 500 characters.");
@@ -155,19 +228,29 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
     },
 
     async prepareVerification(input: unknown) {
-      const parsed = verifyInput.safeParse(input);
-      if (!parsed.success) throw new DiscoveryElementStoreError(400, "Select a saved flow and load its saved elements before verifying.");
-      const { url: address, id, expectedRevision, expectedElementRevision } = parsed.data;
-      const url = pageURL(address);
-      return elements.withPageWrite(url, async () => {
-        const [saved, available] = await Promise.all([read(url), elements.recall({ url })]);
-        if (saved.revision !== expectedRevision || available.revision !== expectedElementRevision)
-          throw new DiscoveryElementStoreError(409, "Saved flows or elements changed. Load saved flows before verifying again.");
-        const flow = saved.flows.find(item => item.id === id);
-        if (!flow) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
-        return { url, flowId: id, title: flow.name, flowRevision: saved.revision, elementRevision: available.revision,
-          steps: resolveSteps(flow.steps, available.elements) };
-      });
+      const snapshot = await verificationSnapshot(input);
+      if ("account" in snapshot) throw new DiscoveryElementStoreError(400, "Credential-backed flows can only be verified in Discovery → Flows.");
+      return snapshot;
+    },
+
+    async verify<T>(input: unknown, ordinary: (snapshot: ResolvedManualFlow) => Promise<T>,
+      credential: (snapshot: CredentialFlowSnapshot, account: DiscoveryAccount, values: DiscoveryCredentials) => Promise<T>) {
+      const initial = await verificationSnapshot(input);
+      if (!("account" in initial)) return ordinary(initial);
+      const { origin } = new URL(initial.url);
+      return withDiscoveryWorkspace(root, { origin, environmentId: initial.account.environmentId }, async workspace =>
+        elements.withPageWrite(initial.url, async () => {
+          const snapshot = await loadSnapshot(initial.url, initial.flowId, initial.flowRevision, initial.elementRevision);
+          if (!("account" in snapshot) || snapshot.account.accountId !== initial.account.accountId ||
+              snapshot.account.environmentId !== initial.account.environmentId)
+            throw new DiscoveryElementStoreError(409, "The account binding changed. Reload the saved flow.");
+          const profile = workspace.accounts.find(item => item.id === snapshot.account.accountId);
+          if (!profile) throw new DiscoveryElementStoreError(409, "The bound account was removed. Select an account and save the flow again.");
+          const vault = createDiscoveryCredentialVault(root, vaultKey);
+          const { version } = await vault.status(profile);
+          if (!version) throw new DiscoveryElementStoreError(409, "Configure credentials for the bound account first.");
+          return credential(snapshot, profile, await vault.resolve(profile, version));
+        }));
     },
 
     async remove(input: unknown) {
@@ -187,3 +270,9 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
     },
   };
 }
+
+export type CredentialFlowSnapshot = {
+  url: string; flowId: string; title: string; flowRevision: number; elementRevision: number;
+  account: z.infer<typeof account>; login?: z.infer<typeof login>;
+  steps: { step: z.infer<typeof credentialStep>; element: SavedDiscoveryElement; actionLabel: string }[];
+};

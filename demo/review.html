@@ -521,6 +521,25 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <select id="manual-flow-selection"></select>
           <label for="manual-flow-name">Flow name</label>
           <input id="manual-flow-name" type="text" maxlength="120" autocomplete="off">
+          <label for="manual-flow-environment">Flow environment</label>
+          <select id="manual-flow-environment"></select>
+          <label for="manual-flow-account">Default account</label>
+          <select id="manual-flow-account"></select>
+          <button type="button" id="manual-flow-add-account" class="secondary">Add account</button>
+          <p id="manual-flow-account-status" class="muted" role="status"></p>
+          <div id="manual-flow-login" hidden>
+            <label><input type="checkbox" id="manual-flow-submit"> Verify sign-in outcome</label>
+            <div id="manual-flow-login-fields" hidden>
+              <label for="manual-flow-submit-path">Approved POST path</label>
+              <input id="manual-flow-submit-path" placeholder="/login" autocomplete="off">
+              <label for="manual-flow-outcome-path">Approved outcome path</label>
+              <input id="manual-flow-outcome-path" placeholder="/dashboard" autocomplete="off">
+              <label for="manual-flow-outcome-role">Outcome element role</label>
+              <select id="manual-flow-outcome-role"><option value="heading">Heading</option><option value="status">Status</option></select>
+              <label for="manual-flow-outcome-name">Exact outcome element name</label>
+              <input id="manual-flow-outcome-name" maxlength="120" autocomplete="off">
+            </div>
+          </div>
           <p class="muted" id="manual-flow-help">Use synthetic, non-secret text values. Test runs check whether the saved interactions complete.</p>
           <p class="muted" id="manual-flow-element-help"></p>
           <div class="catalog-table-wrap">
@@ -541,6 +560,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <h3 id="manual-flow-verdict" role="status"></h3>
           <p id="manual-flow-run-counts"></p>
           <p id="manual-flow-setup-error"></p>
+          <p id="manual-flow-authentication-result"></p>
           <ol id="manual-flow-run-steps"></ol>
         </section>
       </div>
@@ -2821,7 +2841,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           for (const flow of result.flows) select.append(new Option(flow.name, flow.id));
           select.disabled = !result.flows.length;
           if (result.flows.some(flow => flow.id === previous)) select.value = previous;
-          status.textContent = result.flows.length ? "" : "No saved flows for this exact URL. Create one in Discovery → Flows.";
+          status.textContent = result.credentialFlowsExcluded
+            ? "Credential-backed flows are available only in Discovery → Flows."
+            : result.flows.length ? "" : "No saved flows for this exact URL. Create one in Discovery → Flows.";
         } catch (error) {
           if (epoch === flowChoiceEpoch) status.textContent = error.message;
         } finally { if (epoch === flowChoiceEpoch) updateGenerateReadiness(); }
@@ -5623,7 +5645,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if (element.disabled) observed.push("Disabled");
         if (element.readOnly) observed.push("Read-only");
         const interaction = make("td", element.actions.join(", "));
-        if (element.type === "textbox" && !element.flowTextEntry) interaction.append(make("p", "Not available in flows: sensitive or unverified text entry.", "muted"));
+        const purpose = element.credentialField ?? element.flowFieldEvidence;
+        if (purpose === "username" || purpose === "password") {
+          interaction.textContent = purpose === "username" ? "Username · use a configured account" : "Password · use a configured account";
+        } else if (element.type === "textbox" && !element.flowTextEntry) interaction.append(make("p", "Not available in flows: sensitive or unverified text entry.", "muted"));
         else if (!["button", "link", "textbox", "checkbox"].includes(element.type)) interaction.append(make("p", "Not supported in flows yet.", "muted"));
         return [make("td", types[element.type]), make("td", observed.join(", ")), interaction];
       }
@@ -5661,6 +5686,16 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         });
         nameCell.append(name);
         if (existing) nameCell.append(make("p", existing.id === element.id ? `Saved as ${existing.name}` : `Review: overlaps saved position for ${existing.name}`, "muted"));
+        if (existing && !existing.flowFieldEvidence && element.flowFieldEvidence && canSave()) {
+          const review = make("button", "Review input evidence", "secondary");
+          review.type = "button";
+          review.onclick = () => {
+            if (window.confirm("Confirm that the scanned input is the same saved control at this position. Its saved identity will be kept.")) {
+              void changeSaved("reviewEvidence", existing, { scanId: scan.scanId, observedId: element.id, confirmed: true });
+            }
+          };
+          nameCell.append(review);
+        }
         row.append(selectCell, nameCell, ...elementCells(element));
         return row;
       }, updateActions);
@@ -5694,6 +5729,13 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             if (window.confirm(`Delete saved element “${element.name}”?`)) void changeSaved("remove", element, { confirmed: true });
           };
           controls.append(edit, remove);
+          if (element.flowUsernameInput) {
+            const classify = make("button", element.credentialField ? "Classify as Standard text" : "Classify as Username", "secondary");
+            classify.type = "button";
+            classify.setAttribute("aria-label", classify.textContent + " · " + element.name);
+            classify.onclick = () => void changeSaved("classify", element, { classification: element.credentialField ? "standard" : "username" });
+            controls.append(classify);
+          }
         }
         if (savedError?.id === element.id) {
           const message = make("p", savedError.message);
@@ -5749,7 +5791,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           savedEdit = null;
           showSaved(result, false);
           if (action === "rename") savedStatus.textContent = "Saved element name updated.";
-          else savedStatus.textContent = "Saved element deleted. Scan the page to add it again.";
+          else if (action === "remove") savedStatus.textContent = "Saved element deleted. Scan the page to add it again.";
+          else savedStatus.textContent = "Saved field classification updated.";
         } catch (error) {
           const message = error.message || "Could not update the saved element.";
           savedError = { id: element.id, message };
@@ -5855,24 +5898,79 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const verify = $("manual-flow-verify"), verifyHelp = $("manual-flow-verify-help");
       const runPanel = $("manual-flow-run"), verdict = $("manual-flow-verdict"), counts = $("manual-flow-run-counts");
       const setupError = $("manual-flow-setup-error"), runSteps = $("manual-flow-run-steps");
+      const environment = $("manual-flow-environment"), account = $("manual-flow-account");
+      const accountStatus = $("manual-flow-account-status"), submit = $("manual-flow-submit");
+      $("manual-flow-return").onclick = () => showFlows.click();
       const post = (action, body) => requestJSON("/api/manual-discovery-flows/" + action, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       const newStep = () => ({ id: crypto.randomUUID(), elementId: "", action: "" });
       let loaded, draft, original, busy = false, verifying = false, verificationEpoch = 0;
+      let accounts = [];
       const dirty = () => !!draft && JSON.stringify(draft) !== original;
       const discard = () => !dirty() || window.confirm("Discard unsaved changes to this flow?");
       const currentAddress = () => {
         try { return new URL(url.value.trim()).href; } catch { return ""; }
       };
       const findElement = id => loaded.elements.find(element => element.id === id);
-      const actionFor = step => findElement(step.elementId)?.actions.find(action => action.id === step.action);
+      const choicesFor = element => !element ? [] : draft.account
+        ? element.credentialActions.filter(action => action.id !== "submit" || draft.login)
+        : element.actions;
+      const actionFor = step => choicesFor(findElement(step.elementId)).find(action => action.id === step.action);
+      async function loadFlowAccounts() {
+        const origin = new URL(loaded.url).origin;
+        const selectedEnv = draft.account?.environmentId || environment.value || defaultManualEnvironment;
+        accounts = [];
+        try {
+          const { ids } = await postManualAccount("environments", { origin });
+          const available = [...new Set([defaultManualEnvironment, ...ids, selectedEnv])];
+          environment.replaceChildren(...available.map(id => new Option(id === defaultManualEnvironment ? "Default QA" : id, id)));
+          environment.value = selectedEnv;
+          const result = await postManualAccount("list", { origin, environmentId: selectedEnv });
+          accounts = result.accounts.filter(item => item.configured);
+          accountStatus.textContent = accounts.length ? "" : "Add a configured account to bind username and password fields.";
+        } catch (error) { accountStatus.textContent = error.message || "Could not load accounts."; }
+        render();
+      }
+      environment.onchange = () => {
+        delete draft.account;
+        delete draft.login;
+        clearVerification();
+        void change(loadFlowAccounts);
+      };
+      account.onchange = () => {
+        if (account.value) draft.account = { environmentId: environment.value, accountId: account.value };
+        else { delete draft.account; delete draft.login; }
+        clearVerification();
+        render();
+      };
+      $("manual-flow-add-account").onclick = () => {
+        if (!loaded) return;
+        $("manual-account-origin").value = new URL(loaded.url).origin;
+        $("manual-account-environment").value = environment.value || defaultManualEnvironment;
+        $("manual-flow-return").hidden = false;
+        $("show-manual-credentials").click();
+        $("manual-account-load").click();
+      };
+      const loginFields = { submitPath: $("manual-flow-submit-path"), outcomePath: $("manual-flow-outcome-path"),
+        role: $("manual-flow-outcome-role"), name: $("manual-flow-outcome-name") };
+      submit.onchange = () => {
+        if (submit.checked) draft.login = { submitPath: "", outcomePath: "", role: "heading", name: "" };
+        else delete draft.login;
+        clearVerification();
+        render();
+      };
+      for (const [key, input] of Object.entries(loginFields)) input.oninput = () => {
+        draft.login[key] = input.value;
+        clearVerification();
+        updateControls();
+      };
       function updateControls() {
         form.inert = scope.inert = busy || verifying;
         if (!loaded) return;
         const matches = currentAddress() === loaded.url;
         $("manual-flow-address").textContent = matches ? "" : "Draft for " + loaded.url + ". Load saved flows to switch pages.";
-        add.disabled = !matches || draft.steps.length >= 50 || !loaded.elements.some(element => element.actions.length);
+        add.disabled = !matches || draft.steps.length >= 50 || !loaded.elements.some(element => choicesFor(element).length);
         save.disabled = remove.disabled = !matches;
         remove.hidden = !draft.id;
         const reason = verifying ? "A test run is in progress." : !matches ? "Load the page’s saved flows before verifying." : !draft.id
@@ -5884,6 +5982,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         verificationEpoch++;
         runPanel.hidden = true;
         verdict.textContent = counts.textContent = setupError.textContent = "";
+        $("manual-flow-authentication-result").textContent = "";
         runSteps.replaceChildren();
       }
       function syncHistory() {
@@ -5900,7 +5999,15 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         render();
       }
       function render() {
-        const hasSupportedElements = loaded.elements.some(element => element.actions.length);
+        account.replaceChildren(new Option("No account · ordinary flow", ""), ...accounts.map(item => new Option(item.alias, item.id)));
+        if (draft.account && !accounts.some(item => item.id === draft.account.accountId))
+          account.append(new Option("Bound account unavailable", draft.account.accountId));
+        account.value = draft.account?.accountId || "";
+        $("manual-flow-login").hidden = !draft.account;
+        submit.checked = !!draft.login;
+        $("manual-flow-login-fields").hidden = !draft.login;
+        for (const [key, input] of Object.entries(loginFields)) input.value = draft.login?.[key] ?? (key === "role" ? "heading" : "");
+        const hasSupportedElements = loaded.elements.some(element => choicesFor(element).length);
         $("manual-flow-element-help").textContent = hasSupportedElements
           ? "The editor offers Click, Enter text, Clear text, Check and Uncheck where supported. Controls disabled, hidden or read-only when scanned must become usable before their step executes."
           : "Save supported controls in Elements to add steps for this page.";
@@ -5917,17 +6024,17 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           element.append(new Option(step.elementId && !available ? "Saved element unavailable" : "Choose a saved element", ""));
           for (const item of loaded.elements) {
             const note = item.availabilityNote;
-            const option = new Option(item.actions.length
+            const option = new Option(choicesFor(item).length
               ? item.name + (note ? " (" + note + ")" : "")
               : item.name + " (unavailable: " + (note || "Interaction not supported yet") + ")", item.id);
-            option.disabled = !item.actions.length;
+            option.disabled = !choicesFor(item).length;
             element.append(option);
           }
           element.value = available?.id ?? "";
           interaction.replaceChildren(new Option("Choose an interaction", ""),
-            ...(available?.actions ?? []).map(action => new Option(action.label, action.id)));
+            ...choicesFor(available).map(action => new Option(action.label, action.id)));
           interaction.value = actionFor(step)?.id ?? "";
-          interaction.disabled = !available?.actions.length;
+          interaction.disabled = !choicesFor(available).length;
           element.onchange = () => {
             clearVerification();
             step.elementId = element.value;
@@ -5956,6 +6063,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             value.setAttribute("aria-describedby", "manual-flow-help");
             value.oninput = () => { step.value = value.value; clearVerification(); updateControls(); };
             valueCell.append(value);
+          }
+          if (step.action === "username" || step.action === "password") {
+            const profile = accounts.find(item => item.id === draft.account?.accountId);
+            valueCell.append(make("span", (profile?.alias || "Bound account") + " · " + step.action));
           }
           function control(label, change, disabled = false) {
             const button = make("button", label, "secondary");
@@ -6038,7 +6149,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           const fresh = await post("recall", { url: loaded.url });
           loaded.elements = fresh.elements;
           loaded.elementRevision = fresh.elementRevision;
-          render();
+          await loadFlowAccounts();
         });
       };
       $("show-manual-credentials").onclick = () => {
@@ -6065,6 +6176,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           url.value = result.url;
           syncHistory();
           adopt(loaded.flows.find(item => item.id === id));
+          await loadFlowAccounts();
           scope.hidden = false;
           status.textContent = loaded.flows.length ? "Saved flows loaded." : "No saved flows for this page.";
         });
@@ -6072,6 +6184,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       selection.onchange = () => {
         if (!discard()) { selection.value = draft.id ?? ""; return; }
         adopt(loaded.flows.find(item => item.id === selection.value));
+        void change(loadFlowAccounts);
         status.textContent = "";
       };
       name.oninput = () => { draft.name = name.value; clearVerification(); updateControls(); };
@@ -6126,6 +6239,11 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           verdict.textContent = "Latest test run · " + (result.status === "passed" ? "Passed" : "Failed");
           counts.textContent = `${result.passed} passed · ${result.failed} failed · ${result.notExecuted} not executed · ${(result.durationMs / 1000).toFixed(2)} s`;
           setupError.textContent = result.setupError ? "Page setup: " + result.setupError : "";
+          $("manual-flow-authentication-result").textContent = ({
+            "verified": "Sign-in outcome verified independently.",
+            "failed": "Sign-in outcome could not be verified.",
+            "not-checked": "Field entry only. Sign-in was not checked.",
+          })[result.authentication] || "";
           const labels = { passed: "Passed", failed: "Failed", "not-executed": "Not executed" };
           runSteps.replaceChildren(...result.steps.map(step => {
             const row = make("li", `${step.action} — ${step.element} · ${labels[step.status]}${step.reason ? ": " + step.reason : ""}`);

@@ -22,6 +22,9 @@ type ElementObservation = {
   disabled: boolean;
   readOnly: boolean;
   flowTextEntry?: true;
+  flowFieldEvidence?: "text" | "username" | "password" | "blocked";
+  flowUsernameInput?: true;
+  flowFieldFingerprint?: string;
   locator: { strategy: "css"; selector: string; matches: 1 };
 };
 
@@ -143,7 +146,7 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
 
 /** Shared bounded structural inventory; no DOM interaction or model call. */
 async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:string,reviewCandidates?:DiscoveryNameCandidate[], elements?: ElementObservation[]):Promise<void>{
-      const snapshot=await page.evaluate(({nodes,controls,elementScan,flowTextInputTypes,sensitiveFlowAutocomplete})=>{
+      const snapshot=await page.evaluate(async ({nodes,controls,elementScan,flowTextInputTypes,sensitiveFlowAutocomplete})=>{
         const knownRoles=new Set(["button","link","checkbox","radio","combobox","listbox","option","textbox","searchbox","slider","spinbutton","switch","tab","tabpanel","menu","menuitem","tree","treeitem","grid","gridcell","row","list","listitem","article","group","dialog","alertdialog","status","alert","tooltip","heading","progressbar","navigation","region","img","table"]);
         const selector="button,input:not([type=hidden]),select,textarea,a[href],area[href],summary,details,[role],[contenteditable]:not([contenteditable=false]),[tabindex],h1,h2,h3,h4,h5,h6,output,progress,meter";
         const types=new Set(["button","checkbox","color","date","datetime-local","email","file","image","month","number","password","radio","range","reset","search","submit","tel","text","time","url","week"]);
@@ -193,6 +196,19 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
           if (node instanceof HTMLInputElement) return flowTextInputTypes.includes(node.type);
           return node instanceof HTMLTextAreaElement || (node.hasAttribute("contenteditable") && node.isContentEditable);
         }
+        function fieldEvidence(node: HTMLElement): ElementObservation["flowFieldEvidence"] {
+          if (!(node instanceof HTMLInputElement)) {
+            return allowsFlowTextEntry(node) ? "text" : "blocked";
+          }
+          const tokens = (node.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/);
+          const sensitive = new RegExp(sensitiveFlowAutocomplete);
+          const purposes = tokens.filter(token => sensitive.test(token));
+          if (purposes.some(token => !["username", "current-password", "new-password"].includes(token))) return "blocked";
+          if (node.type === "password") return purposes.includes("username") ? "blocked" : "password";
+          if (!flowTextInputTypes.includes(node.type)) return "blocked";
+          if (purposes.some(token => token !== "username")) return "blocked";
+          return purposes.length ? "username" : "text";
+        }
         const clip=(s:string|null|undefined)=> (s??"").trim().replace(/\s+/g," ").slice(0,180);
         const label=(el:HTMLElement)=>{
           const referenced=(el.getAttribute("aria-labelledby")??"").split(/\s+/).slice(0,8).map(id=>document.getElementById(id)?.textContent??"").join(" ");
@@ -206,6 +222,7 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
         };
         const out:Array<{tag:string;kind:string;inputType?:string;visible:boolean;disabled:boolean;editable:boolean;container?:string;name:string;optionCount?:number;href?:string}>=[];
         const elementResults: ElementObservation[] = [];
+        const fingerprintInputs: { observation: ElementObservation; data: string }[] = [];
         let count=0,frames=0,shadows=0,overflow=false,locatorLimited=false;
         const walker=document.createTreeWalker(document.documentElement,NodeFilter.SHOW_ELEMENT);
         let node:Node|null=walker.currentNode;
@@ -226,12 +243,21 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
                     if (!locator) locatorLimited = true;
                     else {
                       const style = getComputedStyle(node);
-                      elementResults.push({ type, locator,
+                      const purpose = type === "textbox" ? fieldEvidence(node) : undefined;
+                      const observation: ElementObservation = { type, locator,
                         ...(type === "textbox" && allowsFlowTextEntry(node) ? { flowTextEntry: true } : {}),
+                        ...(purpose && { flowFieldEvidence: purpose }),
                         visible: node.getClientRects().length > 0 && !["hidden", "collapse"].includes(style.visibility),
                         disabled: node.matches(":disabled") || !!node.closest('[aria-disabled="true"],[inert]'),
                         readOnly: node.matches('[aria-readonly="true"],input[readonly],textarea[readonly]'),
-                      });
+                      };
+                      elementResults.push(observation);
+                      if (purpose && purpose !== "blocked" && node instanceof HTMLInputElement) {
+                        const { form, name, id, type } = node;
+                        if (form && name && Array.from(form.elements).filter(item => item.getAttribute("name") === name).length === 1)
+                          fingerprintInputs.push({ observation, data: JSON.stringify([type, id, name,
+                            form.id, form.action, form.method, form.enctype, form.target]) });
+                      }
                     }
                   }
                 }
@@ -258,6 +284,11 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
           }
           node=walker.nextNode();
         }
+        if (globalThis.crypto?.subtle) await Promise.all(fingerprintInputs.map(async ({ observation, data }) => {
+          const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
+          observation.flowFieldFingerprint = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+          if (observation.flowFieldEvidence === "text") observation.flowUsernameInput = true;
+        }));
         return {url:location.href,controls:out,count,frames,shadows,truncated:!!node||overflow,elementResults,locatorLimited};
       },{nodes:discoveryLimits.nodes,controls:discoveryLimits.controls,elementScan:elements!==undefined,flowTextInputTypes,sensitiveFlowAutocomplete});
       if(snapshot.url!==expectedURL||page.url()!==expectedURL)throw Error("Page changed during discovery.");

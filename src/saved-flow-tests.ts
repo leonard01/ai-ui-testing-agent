@@ -79,7 +79,9 @@ export function createSavedFlowTests(root: string, flows: ReturnType<typeof crea
   return {
     async choices(input: unknown) {
       const { url, revision, elementRevision, flows: available } = await flows.recall(input);
-      return { url, revision, elementRevision, flows: available.map(({ id, name }) => ({ id, name })) };
+      const ordinary = available.filter(item => !("account" in item));
+      return { url, revision, elementRevision, flows: ordinary.map(({ id, name }) => ({ id, name })),
+        ...(ordinary.length !== available.length && { credentialFlowsExcluded: true }) };
     },
     async draft(input: unknown) {
       const parsed = draftInput.safeParse(input);

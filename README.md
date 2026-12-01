@@ -30,7 +30,9 @@ Our upcoming architecture is **discovery → persistent application knowledge �
 
 **Current Discovery checkpoint (30 November 2026).** **Elements** includes page-local bulk selection, persisted scan history, saved name edits and confirmed removal. **Flows** lets you author, reorder and save single-page drafts using saved controls. Both increments are ready for independent review and manual acceptance. [Element management checklist](docs/design/discovery.md#increment-2a-manual-acceptance) · [Flow authoring checklist](docs/design/discovery.md#increment-3-manual-acceptance).
 
-**Latest Discovery checkpoint.** **Use saved flow** in New Test creates an interaction-only draft from one saved flow. Review and approve its fixed snapshot, save it to the ordinary website catalog, then execute it from Run Tests and inspect its History entry. [Increment 5 manual acceptance](docs/design/discovery.md#increment-5-manual-acceptance).
+**Latest Discovery checkpoint.** **Credentials** in Discovery manages scoped test accounts in the encrypted vault. A manual flow can bind one account and verify a reviewed native sign-in outcome. [Credential-backed flow acceptance](docs/design/discovery.md#credential-backed-manual-acceptance).
+
+**Use saved flow.** New Test creates an interaction-only draft from one ordinary saved flow. Review and approve its fixed snapshot, save it to the website catalog, then execute it from Run Tests and inspect its History entry. [Increment 5 manual acceptance](docs/design/discovery.md#increment-5-manual-acceptance).
 
 **Verify with test run (Discovery increment 4).** Run an unchanged saved flow with the deterministic runner and see transient per-step results in Discovery. Correct failures in the editor, save, and run again from step one. [Manual acceptance checklist](docs/design/discovery.md#increment-4-manual-acceptance).
 

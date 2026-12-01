@@ -5,7 +5,7 @@ const hopHeaders = ["connection", "keep-alive", "proxy-authenticate", "proxy-aut
 
 /** Chromium follows redirects itself. Enforce the origin at the transport boundary
  * so every hop, popup and subresource is subject to the same rule. */
-export async function createDiscoveryAuthTransport(origin: string) {
+export async function createDiscoveryAuthTransport(origin: string, { allowLoopbackHttpTunnel = false } = {}) {
   const allowed = new URL(origin);
   let blocked = false;
   const sockets = new Set<Socket>();
@@ -42,13 +42,18 @@ export async function createDiscoveryAuthTransport(origin: string) {
   server.on("connection", watch);
   server.on("upgrade", (_request, socket) => { blocked = true; socket.destroy(); });
   server.on("connect", (incoming, tunnel, head) => {
-    const authority = `${allowed.hostname}:${allowed.port || "443"}`;
-    if (allowed.protocol !== "https:" || incoming.url !== authority) {
+    const port = allowed.port || (allowed.protocol === "https:" ? "443" : "80");
+    const authority = `${allowed.hostname}:${port}`;
+    // Playwright's API transport tunnels route.fetch even for HTTP. Allow it
+    // only for the manually scoped loopback fixture and exact authority.
+    const loopback = allowLoopbackHttpTunnel && allowed.protocol === "http:" &&
+      ["127.0.0.1", "localhost", "[::1]"].includes(allowed.hostname);
+    if ((!loopback && allowed.protocol !== "https:") || incoming.url !== authority) {
       blocked = true;
       tunnel.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }
-    const upstream = connect({ host: allowed.hostname.replace(/^\[|\]$/g, ""), port: Number(allowed.port || 443) });
+    const upstream = connect({ host: allowed.hostname.replace(/^\[|\]$/g, ""), port: Number(port) });
     watch(upstream);
     upstream.once("connect", () => {
       tunnel.write("HTTP/1.1 200 Connection Established\r\n\r\n");

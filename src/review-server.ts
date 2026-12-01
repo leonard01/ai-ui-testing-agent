@@ -34,6 +34,7 @@ import { readDiscoveryFlowWorkspace, saveDiscoveryFlowWorkspace, DiscoveryFlowSt
 import { DiscoveryCredentialVaultError } from "./discovery-credential-vault.js";
 import { createDiscoveryCredentials } from "./discovery-credentials.js";
 import { createManualDiscoveryAccounts } from "./manual-discovery-accounts.js";
+import { runManualCredentialFlow } from "./manual-credential-flow-runner.js";
 import { createDiscoveryAuth, supportsDiscoveryAuthEntry } from "./discovery-auth.js";
 import { suggestDiscoveryAuthentication } from "./discovery-auth-suggestions.js";
 import { readDiscoveryKnowledge, updateDiscoveryName, updateDiscoveryNames } from "./discovery-knowledge.js";
@@ -231,7 +232,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     .replace("const advancedDiscoveryEnabled = false;", "const advancedDiscoveryEnabled = " + advancedDiscovery + ";");
   const savedDir = resolve(outputDir);
   const discoveryElements = createDiscoveryElementStore(savedDir);
-  const manualFlows = createManualDiscoveryFlowStore(savedDir, discoveryElements);
+  const manualFlows = createManualDiscoveryFlowStore(savedDir, discoveryElements, discoveryVaultKey);
   const savedFlowTests = createSavedFlowTests(savedDir, manualFlows);
   let flowVerificationRunning = false;
   const discoveryScanHistory = createDiscoveryScanHistory(savedDir);
@@ -948,7 +949,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       }
       const credentialAction = /^\/api\/discovery-credentials\/(status|save|remove)$/.exec(path)?.[1] as "status" | "save" | "remove" | undefined;
       const authAction = /^\/api\/discovery-auth\/(prepare|run|retain|list|quarantine|suggest)$/.exec(path)?.[1] as keyof typeof authOperations | undefined;
-      const elementAction = /^\/api\/discovery-elements\/(scan|history|recall|save|rename|remove)$/.exec(path)?.[1];
+      const elementAction = /^\/api\/discovery-elements\/(scan|history|recall|save|rename|remove|classify|reviewEvidence)$/.exec(path)?.[1];
       const manualFlowAction = /^\/api\/manual-discovery-flows\/(recall|save|remove|verify)$/.exec(path)?.[1] as "recall" | "save" | "remove" | "verify" | undefined;
       const accountAction = /^\/api\/manual-discovery-accounts\/(environments|list|create|rename|replace|remove)$/.exec(path)?.[1] as keyof typeof manualAccounts | undefined;
       const flowTestAction = /^\/api\/saved-flow-tests\/(choices|draft|approve)$/.exec(path)?.[1];
@@ -1007,10 +1008,12 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         catch { json(res, 500, { error: "Previously scanned pages could not be read. The history file was left in place." }); }
         return;
       }
-      if (elementAction === "recall" || elementAction === "save" || elementAction === "rename" || elementAction === "remove") {
+      if (elementAction && ["recall", "save", "rename", "remove", "classify", "reviewEvidence"].includes(elementAction)) {
         try {
-          const result = elementAction === "remove" ? await discoveryElements.remove(body, manualFlows.dependents)
-            : await discoveryElements[elementAction](body);
+          const action = elementAction as "recall" | "save" | "rename" | "remove" | "classify" | "reviewEvidence";
+          const result = action === "remove" || action === "classify" || action === "reviewEvidence"
+            ? await discoveryElements[action](body, manualFlows.dependents)
+            : await discoveryElements[action](body);
           json(res, 200, result);
         } catch (error) {
           if (error instanceof DiscoveryElementStoreError) json(res, error.status, { error: error.message });
@@ -1024,13 +1027,16 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             if (flowVerificationRunning) throw new DiscoveryElementStoreError(409, "A flow verification is already running.");
             flowVerificationRunning = true;
             try {
-              const snapshot = await manualFlows.prepareVerification(body);
-              json(res, 200, await verifyManualDiscoveryFlow(snapshot, suppliedBrowser));
+              json(res, 200, await manualFlows.verify(body,
+                snapshot => verifyManualDiscoveryFlow(snapshot, suppliedBrowser),
+                (snapshot, _account, credentials) => runManualCredentialFlow(snapshot, credentials),
+              ));
             } finally { flowVerificationRunning = false; }
           } else json(res, 200, await manualFlows[manualFlowAction](body));
         }
         catch (error) {
-          if (error instanceof DiscoveryElementStoreError) json(res, error.status, { error: error.message });
+          if (error instanceof DiscoveryElementStoreError || error instanceof DiscoveryFlowStorageError) json(res, error.status, { error: error.message });
+          else if (error instanceof DiscoveryCredentialVaultError) json(res, 409, { error: error.message });
           else json(res, 500, { error: manualFlowAction === "verify" ? "Flow verification is unavailable." : "Saved flows are unavailable." });
         }
         return;
