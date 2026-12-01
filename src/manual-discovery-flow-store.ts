@@ -5,7 +5,8 @@ import { z } from "zod";
 import { canonicalDiscoveryPageURL, DiscoveryElementStoreError, savedDiscoveryElementSchema, type createDiscoveryElementStore, type SavedDiscoveryElement } from "./discovery-element-store.js";
 import { replaceDiscoveryJSON } from "./discovery-local-json.js";
 import { withDiscoveryWorkspace } from "./discovery-flow-storage.js";
-import { createDiscoveryCredentialVault, type DiscoveryCredentials } from "./discovery-credential-vault.js";
+import type { DiscoveryCredentials } from "./discovery-credential-vault.js";
+import { createManualDiscoveryCredentialStore } from "./manual-discovery-credentials.js";
 import { discoveryPathSchema, type DiscoveryAccount } from "./discovery-flow.js";
 
 const maxFlows = 100;
@@ -117,7 +118,8 @@ function pageURL(address: string): string {
   return url;
 }
 
-export function createManualDiscoveryFlowStore(root: string, elements: ReturnType<typeof createDiscoveryElementStore>, vaultKey?: string) {
+export function createManualDiscoveryFlowStore(root: string, elements: ReturnType<typeof createDiscoveryElementStore>,
+  credentials = createManualDiscoveryCredentialStore(root)) {
   const directory = join(resolve(root), "discovery-manual-flows");
   const fileFor = (url: string) => join(directory, createHash("sha256").update(url).digest("hex") + ".json");
 
@@ -200,7 +202,7 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
         if (!next.success) throw new DiscoveryElementStoreError(400, "Use credential entry steps, with username then password before an optional reviewed submission.");
         return withDiscoveryWorkspace(root, { origin: new URL(url).origin, environmentId: account.environmentId }, async workspace => {
           const profile = workspace.accounts.find(item => item.id === account.accountId);
-          if (!profile || !(await createDiscoveryCredentialVault(root, vaultKey).status(profile)).configured)
+          if (!profile || !(await credentials.status(profile)).configured)
             throw new DiscoveryElementStoreError(409, "Select a configured account for this application and environment.");
           return update(url, expectedRevision, async flows => {
             if (id && !flows.some(item => item.id === id)) throw new DiscoveryElementStoreError(409, "This flow is no longer saved for the page.");
@@ -246,10 +248,9 @@ export function createManualDiscoveryFlowStore(root: string, elements: ReturnTyp
             throw new DiscoveryElementStoreError(409, "The account binding changed. Reload the saved flow.");
           const profile = workspace.accounts.find(item => item.id === snapshot.account.accountId);
           if (!profile) throw new DiscoveryElementStoreError(409, "The bound account was removed. Select an account and save the flow again.");
-          const vault = createDiscoveryCredentialVault(root, vaultKey);
-          const { version } = await vault.status(profile);
-          if (!version) throw new DiscoveryElementStoreError(409, "Configure credentials for the bound account first.");
-          return credential(snapshot, profile, await vault.resolve(profile, version));
+          const { version } = await credentials.status(profile);
+          if (!version) throw new DiscoveryElementStoreError(409, "Enter credentials for the bound account in Discovery → Credentials, then verify again.");
+          return credential(snapshot, profile, await credentials.resolve(profile, version));
         }));
     },
 

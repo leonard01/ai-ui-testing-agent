@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { containsDiscoveryCredential, createDiscoveryCredentialVault, discoveryCredentialsInputSchema, discoveryCredentialVersionSchema } from "./discovery-credential-vault.js";
+import { containsDiscoveryCredential, discoveryCredentialRecordExists, discoveryCredentialsInputSchema, discoveryCredentialVersionSchema } from "./discovery-credential-vault.js";
 import { discoveryAccountSchema, type DiscoveryAccount } from "./discovery-flow.js";
 import { assertDiscoveryAccountUnused, DiscoveryFlowStorageError, discoveryScopeSchema, listDiscoveryEnvironments,
   updateWorkspace, withDiscoveryWorkspace, type DiscoveryScope } from "./discovery-flow-storage.js";
+import { createManualDiscoveryCredentialStore } from "./manual-discovery-credentials.js";
 
 const scopeOnly = discoveryScopeSchema.omit({ environmentId: true });
 const alias = z.string().trim().min(1).max(120).refine(value => !/[\u0000-\u001f\u007f]/u.test(value));
@@ -20,8 +21,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   return result.data;
 }
 
-export function createManualDiscoveryAccounts(root: string, key?: string) {
-  const vault = () => createDiscoveryCredentialVault(root, key);
+export function createManualDiscoveryAccounts(root: string, credentials = createManualDiscoveryCredentialStore(root)) {
   function find(accounts: DiscoveryAccount[], id: string) {
     const account = accounts.find(item => item.id === id);
     if (!account) throw new DiscoveryFlowStorageError(404, "Account not found in this application and environment.");
@@ -40,21 +40,22 @@ export function createManualDiscoveryAccounts(root: string, key?: string) {
     },
     async list(input: unknown) {
       return withDiscoveryWorkspace(root, parse(discoveryScopeSchema, input), async workspace => ({
+        storage: credentials.mode,
         version: workspace.version,
         accounts: await Promise.all(workspace.accounts.map(async account => ({
           id: account.id, alias: account.name,
-          ...await Promise.resolve().then(() => vault().status(account)).catch(() => ({ configured: false, version: null, unavailable: true })),
+          ...await credentials.status(account).catch(() => ({ configured: false, version: null, unavailable: true })),
         }))),
       }));
     },
     async create(input: unknown) {
       const data = parse(create, input);
       if (containsDiscoveryCredential(data.alias, data.credentials)) throw new DiscoveryFlowStorageError(400, "Use an alias separate from either credential value.");
-      const credentials = vault();
       return withDiscoveryWorkspace(root, scope(data), async current => {
         checkVersion(current.version, data.expectedWorkspaceVersion);
         const account = discoveryAccountSchema.parse({ ...scope(data), schemaVersion: 1, id: randomUUID(),
           name: data.alias, role: "QA test account", credentialRevision: 1 });
+        await credentials.status(account);
         const next = await updateWorkspace(root, current, { ...current, accounts: [...current.accounts, account] });
         // Metadata first. An interrupted write can leave an unconfigured
         // profile, never an executable reference to an orphaned secret.
@@ -78,7 +79,7 @@ export function createManualDiscoveryAccounts(root: string, key?: string) {
         checkVersion(current.version, data.expectedWorkspaceVersion);
         const account = find(current.accounts, data.accountId);
         if (containsDiscoveryCredential(account.name, data.credentials)) throw new DiscoveryFlowStorageError(400, "Use an account alias separate from either credential value.");
-        return vault().save(account, data.credentials, data.expectedVersion);
+        return credentials.save(account, data.credentials, data.expectedVersion);
       });
     },
     async remove(input: unknown) {
@@ -87,7 +88,8 @@ export function createManualDiscoveryAccounts(root: string, key?: string) {
         checkVersion(current.version, data.expectedWorkspaceVersion);
         const account = find(current.accounts, data.accountId);
         await assertDiscoveryAccountUnused(root, current, account.id);
-        const credentials = vault();
+        if (credentials.mode === "session" && await discoveryCredentialRecordExists(root, account))
+          throw new DiscoveryFlowStorageError(409, "This account has encrypted credentials. Start with its original vault key to delete it.");
         const status = await credentials.status(account);
         if (status.version !== data.expectedVersion) throw new DiscoveryFlowStorageError(409, "Credentials changed. Reload the account before removing it.");
         if (status.version) await credentials.remove(account, status.version);

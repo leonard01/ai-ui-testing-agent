@@ -34,6 +34,7 @@ import { readDiscoveryFlowWorkspace, saveDiscoveryFlowWorkspace, DiscoveryFlowSt
 import { DiscoveryCredentialVaultError } from "./discovery-credential-vault.js";
 import { createDiscoveryCredentials } from "./discovery-credentials.js";
 import { createManualDiscoveryAccounts } from "./manual-discovery-accounts.js";
+import { createManualDiscoveryCredentialStore } from "./manual-discovery-credentials.js";
 import { runManualCredentialFlow } from "./manual-credential-flow-runner.js";
 import { createDiscoveryAuth, supportsDiscoveryAuthEntry } from "./discovery-auth.js";
 import { suggestDiscoveryAuthentication } from "./discovery-auth-suggestions.js";
@@ -232,12 +233,13 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     .replace("const advancedDiscoveryEnabled = false;", "const advancedDiscoveryEnabled = " + advancedDiscovery + ";");
   const savedDir = resolve(outputDir);
   const discoveryElements = createDiscoveryElementStore(savedDir);
-  const manualFlows = createManualDiscoveryFlowStore(savedDir, discoveryElements, discoveryVaultKey);
+  const manualCredentials = createManualDiscoveryCredentialStore(savedDir, discoveryVaultKey);
+  const manualFlows = createManualDiscoveryFlowStore(savedDir, discoveryElements, manualCredentials);
   const savedFlowTests = createSavedFlowTests(savedDir, manualFlows);
   let flowVerificationRunning = false;
   const discoveryScanHistory = createDiscoveryScanHistory(savedDir);
   const discoveryCredentials = createDiscoveryCredentials(savedDir, discoveryVaultKey);
-  const manualAccounts = createManualDiscoveryAccounts(savedDir, discoveryVaultKey);
+  const manualAccounts = createManualDiscoveryAccounts(savedDir, manualCredentials);
   const discoveryAuth = createDiscoveryAuth(savedDir, discoveryVaultKey);
   const authOperations = {
     prepare: discoveryAuth.prepare, run: discoveryAuth.run, retain: discoveryAuth.retain,

@@ -22,15 +22,16 @@ async function close(server: Server) {
   await new Promise<void>(resolve => server.close(() => resolve()));
 }
 
-test("the default Discovery workspace manages write-only test accounts @sanity", async ({ browser, page }) => {
+test("the default Discovery workspace manages write-only test accounts without a vault key @sanity", async ({ browser, page }) => {
   const root = await mkdtemp(join(tmpdir(), "manual-credentials-ui-"));
-  const server = await createReviewServer(root, browser, undefined, vaultKey, false);
+  const server = await createReviewServer(root, browser, undefined, "", false);
   try {
     await page.goto(await listen(server));
     await page.getByRole("button", { name: "Discovery", exact: true }).click();
     await page.getByRole("button", { name: "Credentials", exact: true }).click();
     await page.getByLabel("Application origin", { exact: true }).fill("http://fixture.example");
     await page.getByRole("button", { name: "Load accounts", exact: true }).click();
+    await expect(page.locator("#manual-account-storage")).toContainText("Credentials last until the review server restarts");
     await page.getByLabel("Account alias", { exact: true }).fill("Synthetic standard account");
     const username = page.getByLabel("New account username", { exact: true });
     const password = page.getByLabel("New account password", { exact: true });
@@ -57,14 +58,14 @@ test("the default Discovery workspace manages write-only test accounts @sanity",
   }
 });
 
-test("credential fields bind a scoped account and the reviewed native form verifies its protected outcome @sanity", async ({ browser, page, request }) => {
+test("session credentials verify a protected outcome and can be restored to the same saved flow after restart @sanity", async ({ browser, page, request }) => {
   test.setTimeout(90_000);
   const root = await mkdtemp(join(tmpdir(), "manual-credentials-verify-"));
   let externalRequests = 0, providerCalls = 0;
   const external = createServer((_req, res) => { externalRequests++; res.end("Unexpected request"); });
   const app = createDiscoveryAuthFixture(await listen(external));
   const origin = await listen(app.server);
-  const makeReview = () => createReviewServer(root, browser, async () => { providerCalls++; throw Error("Unexpected provider"); }, vaultKey, false);
+  const makeReview = () => createReviewServer(root, browser, async () => { providerCalls++; throw Error("Unexpected provider"); }, "", false);
   let review = await makeReview();
   let reviewURL = await listen(review);
   const post = async (route: string, data: object) => request.post(reviewURL + "/api/" + route, { data });
@@ -160,11 +161,33 @@ test("credential fields bind a scoped account and the reviewed native form verif
     await close(review);
     review = await makeReview();
     reviewURL = await listen(review);
+    const missingCredentials = await post("manual-discovery-flows/verify", adminSelection);
+    expect(missingCredentials.status()).toBe(409);
+    expect((await missingCredentials.json()).error).toContain("Enter credentials for the bound account");
+    expect(app.counters.loginSubmissions).toBe(1);
+    const recalledAccounts = await (await post("manual-discovery-accounts/list", accountScope)).json();
+    expect(recalledAccounts).toEqual({ storage: "session", version: listed.version, accounts: [
+      { id: first.id, alias: "Standard profile", configured: false, version: null },
+      { id: second.id, alias: "Admin profile", configured: false, version: null },
+    ] });
+    await page.goto(reviewURL);
+    await button("Discovery").click();
+    await button("Credentials").click();
+    await page.getByLabel("Application origin", { exact: true }).fill(origin);
+    await button("Load accounts").click();
+    await page.getByLabel("Test account", { exact: true }).selectOption(second.id);
+    await expect(page.locator("#manual-account-selection option:checked")).toHaveText("Admin profile (credentials needed)");
+    await page.getByLabel("New account username", { exact: true }).fill(administrator.username);
+    await page.getByLabel("New account password", { exact: true }).fill(administrator.password);
+    await button("Set credentials").click();
+    await expect(page.locator("#manual-account-status")).toHaveText("Credentials set.");
+    const restored = await (await post("manual-discovery-accounts/list", accountScope)).json();
+    expect(restored.accounts[1]).toMatchObject({ id: second.id, configured: true });
     const afterRestart = await (await post("manual-discovery-flows/verify", adminSelection)).json();
     expect(afterRestart).toMatchObject({ status: "passed", authentication: "verified", passed: 3 });
     expect(app.counters.loginSubmissions).toBe(2);
     const rotated = await post("manual-discovery-accounts/replace", { ...accountWrite,
-      accountId: second.id, expectedVersion: listed.accounts.find((item: { id: string }) => item.id === second.id).version,
+      accountId: second.id, expectedVersion: restored.accounts[1].version,
       credentials: { ...administrator, password: "invalid-synthetic-password" } });
     expect(rotated.status()).toBe(200);
     const invalid = await (await post("manual-discovery-flows/verify", adminSelection)).json();
@@ -175,6 +198,7 @@ test("credential fields bind a scoped account and the reviewed native form verif
       steps: saved.steps.slice(0, 2), expectedRevision: adminSelection.expectedRevision,
       account: { environmentId: "00000000-0000-4000-8000-000000000002", accountId: second.id } });
     expect(wrongScope.status()).toBe(409);
+    expect((await post("manual-discovery-accounts/replace", { ...accountWrite, expectedVersion: null, credentials: standard })).status()).toBe(200);
     const entryOnly = await post("manual-discovery-flows/save", { url: entry, name: "Entry only",
       steps: saved.steps.slice(0, 2), expectedRevision: adminSelection.expectedRevision, account: saved.account });
     expect(entryOnly.status()).toBe(200);
@@ -187,23 +211,15 @@ test("credential fields bind a scoped account and the reviewed native form verif
     expect(app.counters.loginSubmissions).toBe(before);
 
     const files = await readdir(root, { recursive: true });
-    expect(files.some(path => /\.(?:zip|png|webm)$|run-results|memory/i.test(path))).toBe(false);
+    expect(files.some(path => /\.(?:zip|png|webm)$|run-results|memory|discovery-credentials/i.test(path))).toBe(false);
     const canaries = [standard.username, standard.password, administrator.username, administrator.password, vaultKey];
-    for (const response of [recalled, runResult, afterRestart, invalid, filled, listed]) {
+    for (const response of [recalled, runResult, afterRestart, invalid, filled, listed, recalledAccounts, restored]) {
       expect(canaries.some(value => JSON.stringify(response).includes(value))).toBe(false);
     }
     for (const file of files.filter(path => path.endsWith(".json"))) {
       const bytes = await readFile(join(root, file), "utf8");
       expect(canaries.some(value => bytes.includes(value))).toBe(false);
     }
-    const beforeMissingKey = app.counters.loginSubmissions;
-    await close(review);
-    review = await createReviewServer(root, browser, undefined, "", false);
-    reviewURL = await listen(review);
-    const missingKey = await post("manual-discovery-flows/verify", { ...adminSelection, expectedRevision: local.revision });
-    expect(missingKey.status()).toBe(409);
-    expect((await missingKey.json()).error).toContain("vault key");
-    expect(app.counters.loginSubmissions).toBe(beforeMissingKey);
     expect(providerCalls).toBe(0);
     expect(externalRequests).toBe(0);
   } finally {

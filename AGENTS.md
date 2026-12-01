@@ -47,9 +47,9 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 ## Credentials and safety
 
 - Work only with authorised synthetic test environments/accounts. No arbitrary external sign-in, destructive exploration, real credentials in tests or cross-origin credential transfer.
-- Never place actual credentials or encryption keys in tracked files, draft/test JSON, memory, model prompts, logs, export, telemetry, screenshots or traces. Use synthetic values in regression fixtures. No plaintext fallback. Secret resolution is local and scoped; fail closed on missing, stale, ambiguous or wrong-scope credentials.
+- Never place actual credentials or encryption keys in tracked files, draft/test JSON, retained application memory, model prompts, logs, export, telemetry, screenshots or traces. Use synthetic values in regression fixtures. Never persist plaintext credentials. Secret resolution is local and scoped; fail closed on missing, stale, ambiguous or wrong-scope credentials.
 - Avoid leaking secrets through DOM inspection, error text, URLs, request logs or diagnostic artifacts. Disable sensitive evidence where safe redaction cannot be guaranteed; document residual limits. Encryption at rest is not proof of complete runtime security.
-- The initial encrypted vault requires externally supplied DISCOVERY_VAULT_KEY. Do not generate or persist an automatic fallback key. No HTTP route should return actual stored credentials. Validate account existence, scope, deletion and rotation before integration. Never log environment secret values.
+- By default manual Discovery keeps authorised test credentials only in the running review server. Account aliases and flow bindings persist. Re-enter credentials after a restart. The separate encrypted vault still requires the externally supplied DISCOVERY_VAULT_KEY. Never generate or persist a fallback key. No HTTP route should return stored credentials. Validate account existence, scope, deletion and rotation. Never log environment secret values.
 
 ## Scope boundaries
 

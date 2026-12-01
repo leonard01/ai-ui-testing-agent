@@ -481,7 +481,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       </div>
       <div id="manual-credentials" hidden>
         <h3>Test accounts</h3>
-        <p>Use authorised test accounts. Credentials are written to the local encrypted vault.</p>
+        <p>Use authorised test accounts.</p>
         <label for="manual-account-origin">Application origin</label>
         <input id="manual-account-origin" type="url" maxlength="2048" autocomplete="off">
         <label for="manual-account-environment">Account environment ID</label>
@@ -489,6 +489,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <p class="muted">The prefilled ID is Default QA. Use a separate UUID for another environment.</p>
         <button type="button" id="manual-account-load" class="secondary">Load accounts</button>
         <fieldset id="manual-account-editor" hidden>
+          <p id="manual-account-storage" class="muted"></p>
           <label for="manual-account-selection">Test account</label>
           <select id="manual-account-selection"></select>
           <label for="manual-account-alias">Account alias</label>
@@ -5537,7 +5538,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         clearManualCredentialFields();
         const account = selected();
         alias.value = account?.alias ?? "";
-        save.textContent = account ? "Replace credentials" : "Create account";
+        save.textContent = account ? account.configured ? "Replace credentials" : "Set credentials" : "Create account";
         save.disabled = account?.unavailable === true;
         rename.hidden = remove.hidden = !account;
         remove.disabled = account?.unavailable === true;
@@ -5564,8 +5565,11 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       }
       async function load(wanted = "") {
         loaded = await postManualAccount("list", scope);
+        $("manual-account-storage").textContent = loaded.storage === "session"
+          ? "Credentials last until the review server restarts. Account names and flows stay saved."
+          : "Credentials are stored in the local encrypted vault.";
         select.replaceChildren(new Option("Create a test account", ""), ...loaded.accounts.map(account =>
-          new Option(account.alias + (account.configured ? " (configured)" : account.unavailable ? " (vault unavailable)" : " (unconfigured)"), account.id)));
+          new Option(account.alias + (account.configured ? " (configured)" : account.unavailable ? " (vault unavailable)" : " (credentials needed)"), account.id)));
         select.value = loaded.accounts.some(account => account.id === wanted) ? wanted : "";
         editor.hidden = false;
         showSelection();
@@ -5587,7 +5591,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           ? await postManualAccount("replace", { ...accountFields(account), expectedVersion: account.version, credentials })
           : await postManualAccount("create", { ...scope, expectedWorkspaceVersion: loaded.version, alias: alias.value, credentials });
         await load(account?.id ?? result.id);
-        status.textContent = account ? "Credentials replaced." : "Account created.";
+        status.textContent = account ? account.configured ? "Credentials replaced." : "Credentials set." : "Account created.";
       });
       rename.onclick = () => void operate(async () => {
         const account = selected();
@@ -5928,7 +5932,14 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           environment.value = selectedEnv;
           const result = await postManualAccount("list", { origin, environmentId: selectedEnv });
           accounts = result.accounts.filter(item => item.configured);
-          accountStatus.textContent = accounts.length ? "" : "Add a configured account to bind username and password fields.";
+          if (draft.account && !accounts.some(item => item.id === draft.account.accountId)) {
+            const bound = result.accounts.find(item => item.id === draft.account.accountId);
+            accountStatus.textContent = bound && !bound.unavailable
+              ? "Set credentials for " + bound.alias + " in Credentials, then return to this flow."
+              : "The bound account is unavailable. Check it in Credentials or select another account.";
+          } else {
+            accountStatus.textContent = accounts.length ? "" : "Add a configured account to bind username and password fields.";
+          }
         } catch (error) { accountStatus.textContent = error.message || "Could not load accounts."; }
         render();
       }
