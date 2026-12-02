@@ -14,6 +14,10 @@ Local typecheck and build passed. Chromium verified the green/red switch and exa
 
 The first wider History run on `c15a5f0` passed ten cases and found one markup regression. The trends panel registered as another section under Diagnostics, where the restart test expects History to be the last section. Trends now uses a named region inside History with the same styling and accessible controls. The existing restart assertion is intact.
 
+After the correction on `c266119`, all 11 History browser cases and all 422 local unit tests passed. The unit rerun used loopback access for tests that start their own temporary servers.
+
+The [full deterministic CI gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46838589219) passed on `c266119` with Node 22, including typecheck, build, capability checks, 422 unit tests, 12 smoke tests and 394 browser and runner cases. Live Groq was skipped. The initial run at `c15a5f0` was superseded by the correction.
+
 Independent review and manual acceptance are pending. Version-aware comparisons and longer retention remain separate proposals.
 
 ## Reporting checkpoint — Downloadable run report
