@@ -77,6 +77,17 @@ Let a reviewer open a completed run's recorded report as a standalone HTML file 
 
 ## Historical reporting proposal
 
-Start with a **Run trends** view in History. Filter by date range and website. Show daily counts of passed runs, assertion failures and execution errors as a stacked bar chart. Select a day to see its runs and open their reports. Count each test execution once, including suite members, and show the available history range so an empty date can be interpreted correctly.
+**Objective** See when failures started, where they occurred and which reports explain them.
 
-Add filtering by stable test identity where the records support it. Scope duration trends and version or environment comparisons once those identifiers can be verified. Keep suite exports, attachment handling, CI output and flakiness analysis as separate decisions.
+### First increment · Run trends
+
+- Open **Run trends** in **Reports → Test Execution History**. Choose a website and date range. A stacked bar shows the number of **Passed**, **Assertion failed** and **Execution error** test executions per day. State the chart's time zone and the available history range.
+- Select a day to see its contributing runs and open their existing reports. Keep the website, date range and selected day on return. The same filtered records drive the bars and the drilldown.
+- Build the counts from retained completed run records. Count each execution by run ID, including suite members. A suite's aggregate result adds no extra count. Include runner errors even when they have no step report. Leave running or interrupted jobs out of the outcome totals. An empty day means the selected scope has no retained runs on that day.
+- Use the existing History store. It currently restores up to 1,000 individual run records and 1,000 suite records. Older files can still be on disk, and previously replaced or deleted records may be absent. The chart's label describes the available records. [History retention](../persistent-history.md#local-storage-and-restart).
+
+**Acceptance example.** Run one passing test alone, then a suite on the same website with one pass, one assertion failure and one execution error. The day shows two passed runs, one assertion failure and one execution error. All four open through drilldown. Record a run for a second website and confirm the first website's filter excludes it. Also check an empty day, a run near midnight in the displayed time zone and the same counts after restart.
+
+### Later choices
+
+Add per-test history when the records identify the same test reliably across runs. Show duration trends and compare revisions or environments when those identifiers are available. Flakiness, longer retention and historical export can each be scoped after inspecting real data.
