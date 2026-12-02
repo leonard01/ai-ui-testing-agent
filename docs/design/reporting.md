@@ -1,6 +1,6 @@
 # Execution reporting
 
-**Status** Increment 1 approved on 2 December 2026 and implemented. Independent review and manual acceptance pending. [Full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46814044213).
+**Status** Increment 1 accepted by the maintainer on 2 December 2026. Independent review pending. [Full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46814044213).
 
 **Objective** Help a tester tell what ran, why it failed, and what evidence to share from the original execution.
 
@@ -46,4 +46,4 @@ The default Markdown uses structured metadata only. The optional comparison text
 
 ## Next decision
 
-After accepting increment 1, decide whether suite-level summary or portable HTML export is next. The heading feature's critical manual acceptance follows the reporting work as recorded in the [handover](../../DEVELOPMENT_HANDOVER.md).
+Complete the critical heading manual acceptance first. Suite failure triage is the recommended next reporting increment for scope review. [Handover](../../DEVELOPMENT_HANDOVER.md#next-priority--visible-heading-manual-acceptance).

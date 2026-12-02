@@ -4,9 +4,15 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
-## Current priority — Reporting (2 December 2026)
+## Next priority — Visible heading manual acceptance
 
-The maintainer approved reporting increment 1 from the design mockup. Results now shows the run context, first failure or setup error, expected and observed values where recorded, and existing artifacts. The same view opens from History and suite drilldown. **Back to history** retains the filter and page. **Copy failure summary** provides a reviewable Markdown preview with optional, server-filtered comparison and diagnostic details. The report store and execution semantics are unchanged. Reporting is ready for independent review and maintainer acceptance. Follow the [reporting manual acceptance checklist](docs/design/reporting.md#manual-acceptance).
+- [ ] **Critical:** Complete maintainer manual acceptance of **Visible heading → Find text** before starting the next increment. Verify blank heading observation, the passing **Show details** case, the failing **Notify only** case, and heading scope in an approved saved-flow test. Record the outcomes here. Automated validation has passed. Manual acceptance and independent review remain pending. [Visible heading acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance).
+
+After heading acceptance, suite failure triage is the recommended next reporting increment for scope review. Use the existing suite report to surface failed tests, open their existing reports and prepare a single shareable batch summary. [Reporting design](docs/design/reporting.md#later-increments).
+
+## Reporting checkpoint — Increment 1 accepted (2 December 2026)
+
+The maintainer accepted reporting increment 1 on 2 December 2026. Results shows the run context, first failure or setup error, expected and observed values where recorded, and existing artifacts. The same view opens from History and suite drilldown. **Back to history** retains the filter and page. **Copy failure summary** provides a reviewable Markdown preview with optional, server-filtered comparison and diagnostic details. Independent review remains pending. [Reporting manual acceptance checklist](docs/design/reporting.md#manual-acceptance).
 
 Local typecheck and build passed. The focused Chromium run passed the sharing, legacy report, fresh ordinary failure and approved heading-flow cases. The pre-existing History restart case returned an execution error for the normally passing suite member on Windows, then passed in isolation with the original deadlines. The suite assertion now reports the member's runner diagnostic on a mismatch. The earlier output did not capture the first failed step.
 
@@ -15,8 +21,6 @@ Implementation `ca04b13` is on the feature branch. The [initial CI run](https://
 The [second CI run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46812625172) on `82e3a8d` passed 422 unit tests, 12 smoke tests and 390 browser and runner cases. The new History reporting case reached its overall deadline without a failing operation in the log. The same revision passed all 422 unit tests and five focused Chromium cases locally. A loopback reproduction confirmed that the test server's close could remain pending with an active response. History test teardown now explicitly closes test-owned connections after initiating shutdown, and the test labels its History and teardown phases. Assertions and deadlines are intact. The Linux CI log does not establish whether teardown caused that timeout.
 
 The [full deterministic gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46814044213) on `33d22a3` passed typecheck, build, capability checks, 422 unit tests, 12 smoke tests and all 391 browser and runner cases. All five local History cases passed after the fixture correction. Live Groq was skipped. Suite-level summaries, portable report export and cross-run trends require separate scope decisions.
-
-- [ ] **Critical follow-up after reporting:** Complete maintainer manual acceptance of **Visible heading → Find text** as soon as the reporting work is finished, before starting another Discovery increment. Verify blank heading observation, the passing **Show details** case, the failing **Notify only** case, and heading scope in an approved saved-flow test. Record the outcomes here. Automated validation has passed. Manual acceptance and independent review remain pending. [Visible heading acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance).
 
 ## Discovery checkpoint — Find text in a visible heading (1 December 2026)
 
