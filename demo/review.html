@@ -177,6 +177,8 @@
     .run-share-preview { margin-top:12px; padding:12px; border:1px solid #d5dce3; border-radius:8px; background:#fff; }
     .run-share-preview textarea { resize:vertical; min-height:8em; font-family:ui-monospace,monospace; }
     .run-share-preview .result-actions { margin-bottom:0; }
+    #run-export { margin:12px 0; }
+    #run-export-frame { display:block; width:100%; height:440px; border:1px solid #d5dce3; border-radius:6px; background:#fff; }
     @media (max-width:540px) {
       .run-failure-fields { grid-template-columns:1fr; gap:3px; }
       .run-failure-fields dd { margin-bottom:6px; }
@@ -1063,6 +1065,20 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <div id="run-artifacts" class="artifact-links"></div>
         <div id="run-diagnosis" class="note"></div>
         <div id="result-actions" class="result-actions"></div>
+        <div id="run-export" hidden>
+          <button type="button" id="run-export-open" class="secondary" aria-expanded="false" aria-controls="run-export-preview">Download report</button>
+          <section id="run-export-preview" class="run-share-preview" aria-labelledby="run-export-heading" hidden>
+            <h3 id="run-export-heading">Review report before downloading</h3>
+            <label class="confirm-label"><input type="checkbox" id="run-export-names"> <span>Include test and step names</span></label>
+            <label class="confirm-label" id="run-export-failure-option"><input type="checkbox" id="run-export-failure"> <span>Include failure details</span></label>
+            <p id="run-export-status" role="status" class="muted"></p>
+            <iframe id="run-export-frame" title="HTML report preview" sandbox hidden></iframe>
+            <div class="result-actions">
+              <button type="button" id="run-export-download" disabled>Download HTML</button>
+              <button type="button" id="run-export-close" class="secondary">Close preview</button>
+            </div>
+          </section>
+        </div>
         <div id="run-learning" class="review-advisories" hidden></div>
         <div id="run-coverage-warnings" class="review-advisories" hidden></div>
         <div id="run-screenshot-panel" hidden>
@@ -3360,6 +3376,75 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     function validReportId(id) {
       return /^[a-f0-9-]{36}$/.test(id);
     }
+    let exportPreviewVersion = 0;
+    function prepareRunReportExport(result) {
+      const panel = $("run-export"), preview = $("run-export-preview"), open = $("run-export-open");
+      const names = $("run-export-names"), failure = $("run-export-failure");
+      const frame = $("run-export-frame"), status = $("run-export-status"), download = $("run-export-download");
+      let reportHtml = null;
+
+      function clearPreview() {
+        exportPreviewVersion++;
+        reportHtml = null;
+        download.disabled = true;
+        frame.hidden = true;
+        frame.removeAttribute("srcdoc");
+        status.textContent = "";
+      }
+      function closePreview() {
+        clearPreview();
+        preview.hidden = true;
+        open.setAttribute("aria-expanded", "false");
+        names.checked = failure.checked = false;
+      }
+      closePreview();
+      panel.hidden = result.state !== "finished" || !result.report || !validReportId(result.id);
+      if (panel.hidden) return;
+      $("run-export-failure-option").hidden = result.report.status === "passed";
+
+      async function refreshPreview() {
+        clearPreview();
+        const version = exportPreviewVersion;
+        const query = new URLSearchParams();
+        if (names.checked) query.set("names", "1");
+        if (failure.checked) query.set("failureDetails", "1");
+        status.textContent = "Preparing report preview…";
+        try {
+          const response = await fetch("/api/runs/" + encodeURIComponent(result.id) + "/export.html?" + query);
+          if (!response.ok) throw new Error("Report unavailable");
+          const document = await response.text();
+          if (version !== exportPreviewVersion) return;
+          reportHtml = document;
+          frame.srcdoc = document;
+          frame.hidden = false;
+          download.disabled = false;
+          status.textContent = "Preview ready.";
+        } catch {
+          if (version === exportPreviewVersion) status.textContent = "Preview unavailable. Close and reopen it to try again.";
+        }
+      }
+      open.onclick = () => {
+        if (!preview.hidden) return closePreview();
+        preview.hidden = false;
+        open.setAttribute("aria-expanded", "true");
+        names.focus();
+        void refreshPreview();
+      };
+      names.onchange = failure.onchange = refreshPreview;
+      $("run-export-close").onclick = () => {
+        closePreview();
+        open.focus();
+      };
+      download.onclick = () => {
+        if (reportHtml === null) return;
+        const url = URL.createObjectURL(new Blob([reportHtml], { type: "text/html;charset=utf-8" }));
+        const link = make("a");
+        link.href = url;
+        link.download = "run-report-" + result.id + ".html";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+    }
     function markdownReportText(value) {
       return value === "" ? '"" (empty string)' : value.replace(/[\\\x60*_{}\[\]<>()!#~|]/g, "\\$&");
     }
@@ -3551,6 +3636,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $("run-summary").classList.toggle("run-failed", !didPass);
       renderRunReportMeta(result, startedAt);
       renderRunFailure(result, reportedSteps, startedAt);
+      prepareRunReportExport(result);
       $("run-totals").textContent = report ? passed + " passed, " + skipped + (savedFlow ? " not executed; " : " skipped; ") +
         reportedSteps.length + " steps reported; " + (report.durationMs / 1000).toFixed(1) + " seconds" : "No steps recorded.";
       const metrics = $("run-metrics");

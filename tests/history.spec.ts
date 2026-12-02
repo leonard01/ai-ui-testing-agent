@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { pathToFileURL } from "node:url";
 import type { Browser } from "playwright";
 import type { RunReport, TestDefinition } from "../src/domain.js";
 
@@ -310,6 +311,7 @@ test("failure summaries review only shareable evidence and return to the filtere
       await expect(page.locator("#run-report-meta")).toContainText(setupId);
       await expect(page.locator("#run-steps .run-step")).toHaveCount(0);
       await expect(page.locator("#run-artifacts a")).toHaveCount(0);
+      await expect(button("Download report")).toBeHidden();
       expect(requests).toEqual([]);
     });
   } finally {
@@ -398,6 +400,106 @@ test("suite triage keeps execution order and reviews a safe summary from restore
       await button("Copy Markdown").click();
       await expect(page.getByText("Text selected. Use your keyboard to copy it.", { exact: true })).toBeVisible();
       expect(await readFile(join(batchDir, "report.json"), "utf8")).toBe(savedBatch);
+    });
+  } finally {
+    if (server) await stop(server);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("downloads the reviewed report for passing and failing historical runs and opens it offline @sanity", async ({ browser, page }) => {
+  const dir = await mkdtemp(join(tmpdir(), "ui-portable-report-"));
+  const passingId = randomUUID(), failingId = randomUUID();
+  const startedAt = "2026-11-21T01:00:00.000Z";
+  const pass: RunReport = {
+    schemaVersion: 1, testId: "portable-pass", title: "Review tasks", status: "passed",
+    startedAt, durationMs: 100, artifacts: {}, evidenceErrors: [],
+    steps: [{ id: "click", description: "Open task list", actionKind: "click", status: "passed", durationMs: 100 }],
+  };
+  const fail: RunReport = {
+    ...pass, testId: "portable-fail", title: "Check task outcome", status: "assertion-failed", durationMs: 510,
+    steps: [
+      { id: "fill", description: "Enter synthetic input value", actionKind: "fill", status: "passed", durationMs: 15 },
+      { id: "check", description: "Verify completed count", actionKind: "assert-text", status: "assertion-failed",
+        expected: "1 <completed>", observed: "0 <completed>", durationMs: 495,
+        error: "Raw diagnostic at C:\\synthetic\\private.txt" },
+      { id: "later", description: "Clear task list", actionKind: "click", status: "skipped", durationMs: 0 },
+    ],
+  };
+  let server: Server | undefined;
+  try {
+    for (const [id, report] of [[passingId, pass], [failingId, fail]] as const) {
+      const folder = join(dir, "run-results", id);
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, "report.json"), JSON.stringify(report));
+      await writeFile(join(folder, "run-metadata.json"), JSON.stringify({
+        state: "finished", startedAt, baseURL: "http://127.0.0.1:3000/",
+      }));
+    }
+    const session = await start(dir, browser);
+    server = session.server;
+    const invalid = await page.request.get(session.url + "/api/runs/" + failingId + "/export.html?names=0");
+    expect(invalid.status()).toBe(400);
+    const portable = await page.request.get(session.url + "/api/runs/" + failingId + "/export.html");
+    expect(portable.ok()).toBe(true);
+    expect(portable.headers()["content-security-policy"]).toContain("default-src 'none'");
+    expect(portable.headers()["cache-control"]).toBe("no-store");
+    await page.goto(session.url);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const frame = page.frameLocator("#run-export-frame");
+    const names = page.getByRole("checkbox", { name: "Include test and step names", exact: true });
+    const failure = page.getByRole("checkbox", { name: "Include failure details", exact: true });
+    const exportButton = button("Download HTML");
+    async function openPreview(title: string) {
+      await button("Test Execution History").click();
+      await page.getByRole("row").filter({ hasText: title }).getByRole("button", { name: "Open results", exact: true }).click();
+      await button("Download report").click();
+      await expect(names).not.toBeChecked();
+      await expect(frame.getByRole("heading", { name: "Test run", exact: true })).toBeVisible();
+    }
+    async function downloadReport(id: string, file: string) {
+      const htmlInPreview = await page.locator("#run-export-frame").getAttribute("srcdoc");
+      expect(htmlInPreview).toContain(id);
+      const [download] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
+      expect(download.suggestedFilename()).toBe("run-report-" + id + ".html");
+      await download.saveAs(file);
+      expect(await readFile(file, "utf8")).toBe(htmlInPreview);
+    }
+
+    const passFile = join(dir, "passed.html"), failFile = join(dir, "failed.html");
+    await test.step("Preview default passing output and verify the downloaded bytes", async () => {
+      await openPreview(pass.title!);
+      await expect(failure).toBeHidden();
+      await expect(frame.getByRole("cell", { name: "Passed", exact: true })).toBeVisible();
+      expect(await page.locator("#run-export-frame").getAttribute("srcdoc")).not.toMatch(/Review tasks|Open task list/);
+      await downloadReport(passingId, passFile);
+    });
+    await test.step("Review failure details and names independently before downloading", async () => {
+      await openPreview(fail.title!);
+      await expect(failure).not.toBeChecked();
+      await failure.check();
+      await expect(frame.getByText("0 <completed>", { exact: true })).toBeVisible();
+      await expect(frame.getByRole("heading", { name: "Test run", exact: true })).toBeVisible();
+      await names.check();
+      await expect(frame.getByRole("heading", { name: fail.title!, exact: true })).toBeVisible();
+      await expect(frame.locator("tbody th")).toHaveText(["Step 1", "Step 2 · Verify completed count", "Step 3 · Clear task list"]);
+      await expect(frame.locator("tbody tr").last()).toContainText("Not executed");
+      const body = await page.locator("#run-export-frame").getAttribute("srcdoc");
+      expect(body).toContain("0 &lt;completed&gt;");
+      expect(body).not.toMatch(/<script|synthetic input value|private\.txt|127\.0\.0\.1/);
+      await downloadReport(failingId, failFile);
+    });
+    await test.step("Open both reports as local HTML with the review server stopped", async () => {
+      await stop(server!);
+      server = undefined;
+      await page.context().setOffline(true);
+      await page.goto(pathToFileURL(passFile).href);
+      await expect(page.getByRole("heading", { name: "Test run", exact: true })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "Passed", exact: true })).toBeVisible();
+      await page.goto(pathToFileURL(failFile).href);
+      await expect(page.getByRole("heading", { name: fail.title!, exact: true })).toBeVisible();
+      await expect(page.getByText("0 <completed>", { exact: true })).toBeVisible();
+      await expect(page.locator("tbody tr")).toHaveCount(3);
     });
   } finally {
     if (server) await stop(server);

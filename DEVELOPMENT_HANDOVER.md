@@ -4,9 +4,13 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
-## Next proposal — Downloadable run report
+## Current priority — Downloadable run report
 
-The next proposed increment is a standalone HTML report for one completed test run. The mockup shows the export preview with separate opt-ins for names and failure details, followed by the same report as it would appear offline. The preview design is ready for maintainer review. [Portable report proposal](docs/design/reporting.md#next-decision).
+The maintainer approved reporting increment 3. **Download report** previews one completed run with a recorded report, including runs reopened from History. Names and first-failure details are independent opt-ins. The preview runs in a sandboxed frame and the download uses the exact HTML already shown. The report opens offline as static markup, with the existing sharing safeguards applied to optional text. Validation is in progress. [Run report manual acceptance](docs/design/reporting.md#downloadable-run-report-manual-acceptance).
+
+Historical reporting is the next proposal for scope review. Start in History with daily counts by verdict and drilldown into the runs behind each bar. Check the retained time range, stable test identity and version coverage before proposing comparisons. [Historical reporting proposal](docs/design/reporting.md#historical-reporting-proposal).
+
+Local typecheck and build passed. Four focused Chromium tests passed, covering History restart, single-run copying, suite triage, and default and optional HTML fields. The export case compared the downloaded bytes with the preview and opened both passing and failing files with the review server stopped and the browser offline. Full deterministic CI follows the implementation checkpoint.
 
 ## Reporting checkpoint — Increment 2 accepted (2 December 2026)
 

@@ -58,19 +58,23 @@ Validate a mixed batch with a pass before a failure, a reportable execution erro
 3. Choose **Failures only**. Confirm the failed test keeps its original number. Open its report, check the first failure, then use **Back to suite results**. Confirm the filter stays selected. Restore **All tests**.
 4. Choose **Copy suite summary**. Review the run reference, totals and failed test number. Try copying with and without the optional test name. In **Reports → Test Execution History**, reopen the batch and check its outcomes and member reports.
 
-## Later increments
+## Increment 3 · Download a run report
 
-- **Portable report.** Add a standalone HTML export if reviewers need a browsable report outside the app. Agree requirements for evidence redaction and attachment handling first.
-- **Trends and quality gates.** Add cross-run comparison by test revision and environment only when those identifiers are reliable. Scope CI output, flakiness and requirements reporting separately.
-
-## Next decision
-
-**Proposed increment 3 · Download a run report.** Let a reviewer open a completed run's report as a standalone HTML file in a regular browser. Start with one run, including reopened History results.
+Let a reviewer open a completed run's recorded report as a standalone HTML file in a regular browser. The maintainer approved the single-run preview and export, including reports reopened from History.
 
 - **Download report** opens a preview in Results. The default includes verdict, run reference, timestamp, timings and numbered step outcomes in execution order.
 - Two options start unchecked. **Include test and step names** adds eligible labels. **Include failure details** adds the first failure's eligible comparison and diagnostic text. Use the existing share safeguards and label unavailable observations only when the selected details need that context.
-- **Download HTML** saves the content in the preview. The file uses recorded data, embedded styles and static markup. Attachments and suite exports are later scope decisions.
+- **Download HTML** saves the exact HTML in the sandboxed preview. The file uses recorded data, embedded styles and static markup. The server escapes text and applies the existing comparison and diagnostic filters. Optional step names come from actions whose descriptions are eligible for sharing. Value-entry labels, raw runner diagnostics, artifact links and application URLs stay local.
 
-Acceptance example. Download a passing report and a failing report, close the review app, then open both files. Compare the run references, order and verdicts with the original reports. Confirm the downloaded files contain only the fields shown in the preview.
+### Downloadable run report manual acceptance
 
-Review the export preview and offline layout before implementation. [Handover](../../DEVELOPMENT_HANDOVER.md#next-proposal--downloadable-run-report).
+1. Start `npm run start:demo` and open the [review app](http://127.0.0.1:3100/). Use **Prewritten demonstration · no AI** to create a passing test and a test with an intentionally wrong expected task count.
+2. Run the passing test. In **Results → Download report**, check the verdict, run ID, timings and ordered steps. Click **Download HTML** with the default options.
+3. Run the failing test. Reopen it from **Reports → Test Execution History** and click **Download report**. Toggle names and failure details independently. Review each change and download the desired version.
+4. Stop the review app. Open both files in a browser. Compare the run IDs, verdicts and step order with the previews. Check that only the selected optional details appear.
+
+## Historical reporting proposal
+
+Start with a **Run trends** view in History. Filter by date range and website. Show daily counts of passed runs, assertion failures and execution errors as a stacked bar chart. Select a day to see its runs and open their reports. Count each test execution once, including suite members, and show the available history range so an empty date can be interpreted correctly.
+
+Add filtering by stable test identity where the records support it. Scope duration trends and version or environment comparisons once those identifiers can be verified. Keep suite exports, attachment handling, CI output and flakiness analysis as separate decisions.

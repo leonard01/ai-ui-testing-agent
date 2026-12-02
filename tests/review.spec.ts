@@ -496,6 +496,9 @@ test("failed UI run shows first assertion mismatch and screenshot/trace download
   await expect(page.locator("#run-failure")).toContainText("99 tasks, 0 completed");
   await expect(page.locator("#run-failure")).toContainText("0 tasks, 0 completed");
   await expect(page.getByRole("button", { name: "Copy failure summary", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Download report", exact: true }).click();
+  await expect(page.frameLocator("#run-export-frame").getByRole("heading", { name: "Test run", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close preview", exact: true }).click();
   await expect(page.locator("#run-diagnosis")).toContainText("expected result");
   await expect(page.locator("#run-steps")).toContainText("99 tasks, 0 completed");
   await expect(page.locator("#run-steps")).toContainText("0 tasks, 0 completed");

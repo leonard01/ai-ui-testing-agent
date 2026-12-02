@@ -43,6 +43,7 @@ import { readDiscoveryKnowledge, updateDiscoveryName, updateDiscoveryNames } fro
 import { getReconciledDiscoveryHints } from "./discovery-generation.js";
 import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import { runTest } from "./runner.js";
+import { renderRunReportHtml, runReportContentPolicy } from "./run-report-html.js";
 import {makeExecutionApproval,executionStepFingerprint} from "./execution-approval.js";
 import {makeGenerationMemoryTrace,saveGenerationMemoryTrace,readGenerationMemoryTrace,memoryTraceEntry,memoryTraceSource} from "./generation-memory-trace.js";
 import {readExecutionQuarantine,isExecutionQuarantined,quarantineExecutionStep} from "./execution-memory-quarantine.js";
@@ -173,7 +174,7 @@ function verifyNavigations(definition: TestDefinition, base: URL): void {
 
 function firstFailure(report: RunReport) {
   return report.steps.find((step) =>
-    step.status === "assertion-failed" || step.status === "execution-error",
+    step?.status === "assertion-failed" || step?.status === "execution-error",
   );
 }
 
@@ -223,6 +224,8 @@ export function diagnoseRun(report: RunReport): { kind: string; explanation: str
 const savedFlowDiagnostics = new Set<string>(Object.values(flowRunMessage));
 const sensitiveReportLabel = /\b(?:login|log in|sign[ -]?in|user[ -]?name|password|passcode|passphrase|credentials?|token|secret|api[ _-]?key|authorization|bearer)\b/iu;
 const privateReportText = /[A-Za-z][A-Za-z0-9+.-]*:\/\/|www\.|[\\/][A-Za-z0-9_.~-]+[\\/]|(?:^|\s)[/\\]\S|\b[A-Z]:[\\/]|@|[A-Za-z0-9_-]{30,}|[\u0000-\u001f\u007f]/iu;
+// Descriptions of value-entry actions can include their authored inputs.
+const portableStepNameKinds = new Set(["click", "hover", "check", "uncheck", "assert-text", "assert-visible", "assert-count"]);
 
 function containsPrivateReportText(value: unknown) {
   return typeof value === "string" && (sensitiveReportLabel.test(value) || privateReportText.test(value));
@@ -953,7 +956,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
-      const resultPath = /^\/api\/runs\/([a-f0-9-]{36})(?:\/(report\.json|failure\.png|trace\.zip))?$/.exec(path);
+      const resultPath = /^\/api\/runs\/([a-f0-9-]{36})(?:\/(report\.json|failure\.png|trace\.zip|export\.html))?$/.exec(path);
       if (req.method === "GET" && resultPath) {
         const id = resultPath[1];
         if (!RUN_ID.test(id) || !jobs.has(id)) {
@@ -974,6 +977,38 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         if (artifact === "report.json") {
           json(res, 200, job.report);
+          return;
+        }
+        if (artifact === "export.html") {
+          const query = new URL(req.url ?? "/", "http://127.0.0.1").searchParams;
+          if ([...query].some(([key, value]) =>
+            (key !== "names" && key !== "failureDetails") || value !== "1" || query.getAll(key).length !== 1)) {
+            json(res, 400, { error: "Invalid HTML report options" });
+            return;
+          }
+          const report = job.report;
+          const names = query.has("names");
+          const includeFailure = query.has("failureDetails");
+          const failed = names || includeFailure ? firstFailure(report) : undefined;
+          const details = (names || includeFailure) && report.status !== "passed"
+            ? failureShareDetails(report, diagnoseRun(report)) : undefined;
+          const document = renderRunReportHtml(report, id, job.startedAt, {
+            title: names ? (details ? details.testName : shareReportText(report.title)) : undefined,
+            stepNames: names ? report.steps.map(step => step && portableStepNameKinds.has(step.actionKind ?? "")
+              ? (step === failed ? details?.stepDescription : shareReportText(step.description)) : undefined) : undefined,
+            failure: includeFailure && details ? {
+              index: failed ? report.steps.indexOf(failed) : -1,
+              expected: details.expected, observed: details.observed, diagnostic: details.diagnostic,
+            } : undefined,
+          });
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Content-Security-Policy": runReportContentPolicy + "; frame-ancestors 'none'",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+          });
+          res.end(document);
           return;
         }
         try {
