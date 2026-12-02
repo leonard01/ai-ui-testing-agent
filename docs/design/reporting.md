@@ -36,13 +36,13 @@ The default Markdown uses structured metadata only. The optional comparison text
 2. In **New Test → Use saved flow**, generate, approve and save a test from each flow. Run both from **Run Tests**. The failure should show the heading check, the expectation and the recorded mismatch. Expand the passed click and inspect the other steps. Check the application, timestamp and run ID.
 3. Open **Copy failure summary**. Confirm the initial preview has the verdict, run ID, timestamp and failed step. Include the report details, review the preview and copy it. Paste into a local text editor and compare it with the preview.
 4. Open **Reports → Test Execution History**. Choose the fixture website, select **Failed** and search for the failed test. Reopen it and confirm the same run ID. Use **Back to history** and check the filters. Restart the review app and open that run again to confirm it is still available.
-5. For a report with attachments, generate a test using **Fixture** for the [task list demo](http://127.0.0.1:3000/). Edit an expected status to a deliberately wrong task count, approve and run. Confirm the failure report shows the expected and observed values and that its recorded screenshot, trace and JSON open successfully.
+5. For a report with attachments, generate a test using **Generate with → Prewritten demonstration · no AI** for the [task list demo](http://127.0.0.1:3000/). Edit an expected status to a deliberately wrong task count, approve and run. Confirm the failure report shows the expected and observed values and that its recorded screenshot, trace and JSON open successfully.
 
 ## Increment 2 · Suite failure triage
 
 **Objective** Let a tester identify which cases need attention after a batch and open or share the relevant results.
 
-**Status** Implemented with execution order as the default. Independent review and manual acceptance pending. [Full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46822617198).
+**Status** Accepted by the maintainer on 2 December 2026. Independent review pending. [Full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46822617198).
 
 1. Show all tests in their original execution order by default, with their execution numbers. After completion, **Failures only** shows assertion failures and execution errors at their original numbers and in the same relative order. **All tests** returns to the full list.
 2. Show separate counts for **Passed**, **Assertion failed**, and **Execution error**. Count either an execution-error verdict or a runner job error as an execution error, once per test. Use the existing batch snapshot as the source.
@@ -53,7 +53,7 @@ Validate a mixed batch with a pass before a failure, a reportable execution erro
 
 ### Suite triage manual acceptance
 
-1. Start `npm run start:demo`. In **New Test**, use **Fixture** to create two approved tests for the [task list demo](http://127.0.0.1:3000/). Give the second a deliberately wrong expected task count.
+1. Start `npm run start:demo`. In **New Test**, use **Generate with → Prewritten demonstration · no AI** to create two approved tests for the [task list demo](http://127.0.0.1:3000/). Give the second a deliberately wrong expected task count.
 2. In **Run Tests**, select both tests and click **Run selected suite**. When it completes, confirm one pass and one assertion failure. The original execution order is shown under **All tests**.
 3. Choose **Failures only**. Confirm the failed test keeps its original number. Open its report, check the first failure, then use **Back to suite results**. Confirm the filter stays selected. Restore **All tests**.
 4. Choose **Copy suite summary**. Review the run reference, totals and failed test number. Try copying with and without the optional test name. In **Reports → Test Execution History**, reopen the batch and check its outcomes and member reports.
@@ -65,4 +65,8 @@ Validate a mixed batch with a pass before a failure, a reportable execution erro
 
 ## Next decision
 
-The maintainer approved suite triage with execution order as the default. Review and accept the implementation before agreeing a further reporting increment. [Handover](../../DEVELOPMENT_HANDOVER.md#current-priority--suite-failure-triage).
+**Proposed increment 3 · Download a run report.** Let a reviewer open a completed run's report as a standalone HTML file in a regular browser. Start with one run, including reopened History results. Default to verdict, run reference, timestamp, timings and ordered step outcomes. Let the user preview and opt in to eligible test and step labels and failure details using the existing share safeguards. The first file is self-contained and uses the recorded run data. Attachment handling and suite exports are later scope decisions.
+
+Acceptance example. Download a passing report and a failing report, close the review app, then open both files. Compare the run references, order and verdicts with the original reports. Confirm the downloaded files contain only the fields shown in the preview.
+
+Agree the requirements and mockup before implementation. [Handover](../../DEVELOPMENT_HANDOVER.md#next-proposal--downloadable-run-report).
