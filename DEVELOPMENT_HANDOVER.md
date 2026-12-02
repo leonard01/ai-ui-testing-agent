@@ -1,10 +1,16 @@
-# Development handover · 1 December 2026
+# Development handover · 2 December 2026
 
 ## Start here
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
-## Active Codex handover — Find text in a visible heading (1 December 2026)
+## Current priority — Reporting (2 December 2026)
+
+The maintainer has prioritised reporting. Use the existing Results and History workflow as the starting point. Agree the reporting scope before implementation.
+
+- [ ] **Critical follow-up after reporting:** Complete maintainer manual acceptance of **Visible heading → Find text** as soon as the reporting work is finished, before starting another Discovery increment. Verify blank heading observation, the passing **Show details** case, the failing **Notify only** case, and heading scope in an approved saved-flow test. Record the outcomes here. Automated validation has passed. Manual acceptance and independent review remain pending. [Visible heading acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance).
+
+## Discovery checkpoint — Find text in a visible heading (1 December 2026)
 
 The maintainer approved the native heading slice of Find text. The existing flow editor now offers **Visible heading** in the Element column. The action runs in order and checks exact normalized text in visible native `h1` through `h6` elements. Inline text is grouped by heading. Blank values and mismatches expose the temporary heading capture in the editor. Selecting captured text fills the expected value for explicit save. The signed saved-flow test snapshot retains the heading target and requires a nonblank expectation before approval. The restricted runner reuses the existing visibility and protected-content checks. Observed text stays out of saved evidence and memory.
 
