@@ -491,6 +491,11 @@ test("failed UI run shows first assertion mismatch and screenshot/trace download
   const failureReport = await (await fetch(url + failureURL)).json();
   expect(failureReport.status, JSON.stringify(failureReport, null, 2)).toBe("assertion-failed");
   await expect(page.locator("#run-summary")).toContainText("FAILED");
+  await expect(page.locator("#run-report-meta")).toContainText(failureURL!.split("/")[3]);
+  await expect(page.locator("#run-failure")).toContainText("Step 2");
+  await expect(page.locator("#run-failure")).toContainText("99 tasks, 0 completed");
+  await expect(page.locator("#run-failure")).toContainText("0 tasks, 0 completed");
+  await expect(page.getByRole("button", { name: "Copy failure summary", exact: true })).toBeVisible();
   await expect(page.locator("#run-diagnosis")).toContainText("expected result");
   await expect(page.locator("#run-steps")).toContainText("99 tasks, 0 completed");
   await expect(page.locator("#run-steps")).toContainText("0 tasks, 0 completed");

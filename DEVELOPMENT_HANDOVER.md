@@ -6,7 +6,9 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 ## Current priority — Reporting (2 December 2026)
 
-The maintainer has prioritised reporting. Use the existing Results and History workflow as the starting point. Agree the reporting scope before implementation.
+The maintainer approved reporting increment 1 from the design mockup. Results now shows the run context, first failure or setup error, expected and observed values where recorded, and existing artifacts. The same view opens from History and suite drilldown. **Back to history** retains the filter and page. **Copy failure summary** provides a reviewable Markdown preview with optional, server-filtered comparison and diagnostic details. The report store and execution semantics are unchanged. Local and CI validation are in progress. Follow the [reporting design and manual acceptance checklist](docs/design/reporting.md#manual-acceptance).
+
+Local typecheck and build passed. The focused Chromium run passed the sharing, legacy report, fresh ordinary failure and approved heading-flow cases. The pre-existing History restart case returned an execution error for the normally passing suite member on Windows. The suite verdict assertion now reports the member's runner diagnostic if it fails. Investigation and the GitHub full deterministic gate are pending at this checkpoint.
 
 - [ ] **Critical follow-up after reporting:** Complete maintainer manual acceptance of **Visible heading → Find text** as soon as the reporting work is finished, before starting another Discovery increment. Verify blank heading observation, the passing **Show details** case, the failing **Notify only** case, and heading scope in an approved saved-flow test. Record the outcomes here. Automated validation has passed. Manual acceptance and independent review remain pending. [Visible heading acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance).
 

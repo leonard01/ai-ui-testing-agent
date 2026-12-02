@@ -1,0 +1,49 @@
+# Execution reporting
+
+**Status** Increment 1 approved on 2 December 2026. Independent review and manual acceptance pending.
+
+**Objective** Help a tester tell what ran, why it failed, and what evidence to share from the original execution.
+
+## Current foundation
+
+**Reports → Test Execution History** already lists saved executions with website, outcome and search filters. It can reopen a single run or a website suite and drill into a suite member. **Results** has step verdicts, timings, expected and observed values where recorded, and links to available JSON, screenshots and Playwright traces. Use these records and routes for the first increment.
+
+## Increment 1 · Run report and shareable summary
+
+1. **Open results** from History or land there after a run. The report header shows the test, verdict, application, timestamp, duration and step totals. Keep the run ID available for support and correlation.
+2. On failure, put the first failing step or setup error immediately below the headline. Show the verdict, the expected condition, the recorded observation when available and the runner's diagnostic. Keep assertion mismatches distinct from execution errors. Surface evidence links alongside the failure when they exist.
+3. Keep steps in execution order. Highlight the failed step and show which steps never ran. Keep a passing report focused on the outcome, steps and timings. Keep requirement coverage warnings visible separately from the run verdict.
+4. **Copy failure summary** opens a reviewable Markdown preview containing the run ID, timestamp, failing step number and verdict. The reviewer can opt in to available test and assertion descriptions, comparison values and a diagnostic. Copy from the preview with a selectable text fallback.
+5. **Back to history** restores the previous filters and page. Reopen the original report so later edits to an approved test cannot change the result being viewed.
+
+### Evidence and compatibility
+
+Build the view and summary deterministically from the current job snapshot and stored run report. Read legacy reports with missing optional fields. Label a missing observation **No observed value recorded** and keep diagnostic text separate. In a saved heading-flow test the report contains the expected heading and a mismatch reason. The temporary page capture, match counts, screenshot and trace are unavailable on that path. Suite members use the same run view from the existing suite drilldown.
+
+The default Markdown uses structured metadata only. The optional comparison text is limited to recorded text, count and visibility assertion mismatches. The server omits strings containing common private-data markers, such as credential labels, URLs and paths. The Markdown uses deterministic diagnostic summaries for ordinary failures and recognised fixed reasons for saved flows. Local artifact links, raw runner errors, action input values and captured DOM stay in their existing destinations. The opt-in preview gives the reviewer a chance to spot site-specific sensitive text before copying. No report files or stored expectations are changed.
+
+## Acceptance
+
+- Open a fresh result and the same run from History after restart. The run ID, verdict, test name, steps and available evidence agree.
+- Run the synthetic heading demo with **Show details** and **Notify only**. The first report passes. The second shows a passed click and a failed heading assertion, with the exact expectation and the recorded runner reason.
+- Open an ordinary failed test with a recorded expected and observed value and available screenshot or trace. Verify all three are accurately represented. Open a setup error with no failed step and a legacy report with missing fields.
+- Check that the copied summary matches its preview, omits unavailable or excluded material and offers a manual-copy fallback. Test that long values and user-supplied text remain readable and render as text.
+- Open a suite member, return to the suite and return to the original History page. Confirm report viewing and copying make no model calls and do not modify the test or its run.
+
+### Manual acceptance
+
+1. Restart `npm run start:demo` and open the [review app](http://127.0.0.1:3100/). Use the [heading fixture checklist](discovery.md#visible-heading-manual-acceptance) to prepare two flows with the same exact `Task details` heading check. Set the click to **Show details** in one and **Notify only** in the other.
+2. In **New Test → Use saved flow**, generate, approve and save a test from each flow. Run both from **Run Tests**. The failure should show the heading check, the expectation and the recorded mismatch. Expand the passed click and inspect the other steps. Check the application, timestamp and run ID.
+3. Open **Copy failure summary**. Confirm the initial preview has the verdict, run ID, timestamp and failed step. Include the report details, review the preview and copy it. Paste into a local text editor and compare it with the preview.
+4. Open **Reports → Test Execution History**. Choose the fixture website, select **Failed** and search for the failed test. Reopen it and confirm the same run ID. Use **Back to history** and check the filters. Restart the review app and open that run again to confirm it is still available.
+5. For a report with attachments, generate a test using **Fixture** for the [task list demo](http://127.0.0.1:3000/). Edit an expected status to a deliberately wrong task count, approve and run. Confirm the failure report shows the expected and observed values and that its recorded screenshot, trace and JSON open successfully.
+
+## Later increments
+
+- **Suite triage.** Bring failed and errored tests to the top of the existing suite summary and share one batch summary, retaining the original run order in the detailed view.
+- **Portable report.** Add a standalone HTML export if reviewers need a browsable report outside the app. Agree requirements for evidence redaction and attachment handling first.
+- **Trends and quality gates.** Add cross-run comparison by test revision and environment only when those identifiers are reliable. Scope CI output, flakiness and requirements reporting separately.
+
+## Next decision
+
+After accepting increment 1, decide whether suite-level summary or portable HTML export is next. The heading feature's critical manual acceptance follows the reporting work as recorded in the [handover](../../DEVELOPMENT_HANDOVER.md).

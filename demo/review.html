@@ -167,6 +167,20 @@
     #run-summary { font-weight:700; padding:9px 12px; border-radius:8px; border:1px solid transparent; }
     #run-summary.run-passed { color:#17613b; background:#e7f8ee; border-color:#a5dbbc; }
     #run-summary.run-failed { color:#9f2236; background:#feeaed; border-color:#eab3be; }
+    .run-report-meta { display:flex; flex-wrap:wrap; gap:8px 20px; margin:10px 0; }
+    .run-report-meta div { min-width:0; }
+    .run-report-meta dd { margin:0; overflow-wrap:anywhere; }
+    .run-report-failure { margin:16px 0 8px; padding:14px; border:1px solid #eab3be; border-left:4px solid #b42339; border-radius:8px; background:#fff6f7; }
+    .run-report-failure h3 { margin:0 0 8px; }
+    .run-failure-fields { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 12px; margin:10px 0; }
+    .run-failure-fields dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; max-height:12rem; overflow:auto; }
+    .run-share-preview { margin-top:12px; padding:12px; border:1px solid #d5dce3; border-radius:8px; background:#fff; }
+    .run-share-preview textarea { resize:vertical; min-height:8em; font-family:ui-monospace,monospace; }
+    .run-share-preview .result-actions { margin-bottom:0; }
+    @media (max-width:540px) {
+      .run-failure-fields { grid-template-columns:1fr; gap:3px; }
+      .run-failure-fields dd { margin-bottom:6px; }
+    }
     #draft[data-saved-flow] :is(#draft-review-feedback,#test-design-issues,#draft-preflight-panel,
       #traceability-panel,#expand-steps,#collapse-steps,#save-as-new,#save-draft,#save-and-run) { display:none; }
     .artifact-links { display:flex; gap:16px; flex-wrap:wrap; margin:12px 0; font-size:13px; }
@@ -1020,6 +1034,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       <h2 id="results-heading">Test Results</h2>
       <p class="sub">Review execution progress, outcomes and failure evidence. Return to Instructions, Draft or Run Tests using the navigation above.</p>
       <div id="suite-output">
+        <button type="button" id="suite-back-to-history" class="secondary">Back to history</button>
         <p id="suite-status" role="status" class="status"></p>
         <div id="suite-error" role="alert" class="error"></div>
         <div id="suite-summary" class="muted"></div>
@@ -1031,14 +1046,16 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       <div id="run-error" class="error" role="alert"></div>
       <div id="run-results" hidden>
         <h2 id="run-summary" style="margin-top:18px"></h2>
+        <dl id="run-report-meta" class="run-report-meta"></dl>
         <p id="run-totals" class="muted"></p>
         <div id="run-metrics" class="result-metrics" aria-label="Execution totals"></div>
         <div id="run-progress-bar" class="execution-progress" aria-hidden="true"></div>
+        <section id="run-failure" class="run-report-failure" aria-labelledby="run-failure-heading" hidden></section>
+        <div id="run-artifacts" class="artifact-links"></div>
+        <div id="run-diagnosis" class="note"></div>
         <div id="result-actions" class="result-actions"></div>
         <div id="run-learning" class="review-advisories" hidden></div>
-        <div id="run-diagnosis" class="note"></div>
         <div id="run-coverage-warnings" class="review-advisories" hidden></div>
-        <div id="run-artifacts" class="artifact-links"></div>
         <div id="run-screenshot-panel" hidden>
           <p style="font-weight:650">Failure screenshot</p>
           <img id="run-screenshot" alt="Screenshot captured when the test failed">
@@ -3269,6 +3286,129 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     function setResultKind(kind) {
       $("results-panel").dataset.resultKind = kind;
     }
+    function returnToHistory() {
+      showWorkspace("diagnostics");
+      $("history-search").focus();
+    }
+    $("suite-back-to-history").addEventListener("click", returnToHistory);
+    function renderRunReportMeta(result, startedAt) {
+      const meta = $("run-report-meta");
+      meta.replaceChildren();
+      const application = make("code", result.baseURL || "Unknown application");
+      const time = make("time", startedAt ? new Date(startedAt).toLocaleString() : "Unknown start time");
+      if (startedAt) time.dateTime = startedAt;
+      for (const [label, content] of [
+        ["Application", application], ["Started", time], ["Run ID", make("code", result.id || "Unavailable")],
+      ]) {
+        const group = make("div"), value = make("dd");
+        value.append(content);
+        group.append(make("dt", label, "muted"), value);
+        meta.append(group);
+      }
+    }
+    function renderRunFailure(result, steps, startedAt) {
+      const panel = $("run-failure");
+      panel.replaceChildren();
+      panel.hidden = result.report?.status === "passed";
+      if (panel.hidden) return;
+      const index = steps.findIndex(step => step.status === "assertion-failed" || step.status === "execution-error");
+      const step = steps[index];
+      const verdict = result.report?.status === "assertion-failed" ? "Assertion failed" : "Execution error";
+      const setupError = !step && result.report?.status === "execution-error" && !!result.report.error;
+      const heading = make("h3", step ? "Step " + (index + 1) + " · " + step.description : setupError ? "Run setup error" : "Run error");
+      heading.id = "run-failure-heading";
+      const fields = make("dl", null, "run-failure-fields");
+      const diagnostic = step?.error || (step?.observedIsDiagnostic && step.observed) ||
+        result.report?.error || result.error || result.diagnosis?.explanation;
+      for (const [label, value] of [
+        ["Verdict", verdict],
+        ...(step ? [
+          ["Expected", step.expected],
+          ["Observed", step.observedIsDiagnostic || step.observed === undefined ? "No observed value recorded" : step.observed],
+        ] : []),
+        ["Diagnostic", diagnostic || "No diagnostic recorded"],
+      ]) {
+        if (value === undefined) continue;
+        fields.append(make("dt", label), make("dd", value === "" ? '"" (empty string)' : value));
+      }
+      const share = make("button", "Copy failure summary", "secondary");
+      share.type = "button";
+      share.setAttribute("aria-expanded", "false");
+      share.setAttribute("aria-controls", "run-share-preview");
+      const preview = make("section", null, "run-share-preview");
+      preview.id = "run-share-preview";
+      preview.hidden = true;
+      const previewHeading = make("h4", "Review summary before copying");
+      previewHeading.id = "run-share-heading";
+      preview.setAttribute("aria-labelledby", previewHeading.id);
+      const output = make("textarea");
+      output.id = "run-share-text";
+      output.readOnly = true;
+      output.rows = 7;
+      output.setAttribute("aria-label", "Shareable Markdown summary");
+      const controls = make("div", null, "result-actions");
+      const copy = make("button", "Copy Markdown");
+      const close = make("button", "Close preview", "secondary");
+      copy.type = close.type = "button";
+      const feedback = make("span", "", "muted");
+      feedback.setAttribute("role", "status");
+      controls.append(copy, close, feedback);
+      preview.append(previewHeading);
+      const detailLabel = make("label", null, "confirm-label");
+      const include = make("input");
+      include.type = "checkbox";
+      const details = Object.entries({
+        Test: result.shareableFailure?.testName,
+        "Step description": result.shareableFailure?.stepDescription,
+        Expected: result.shareableFailure?.expected,
+        Observed: result.shareableFailure?.observed,
+        Diagnostic: result.shareableFailure?.diagnostic,
+      }).filter(([, value]) => typeof value === "string");
+      if (details.length) {
+        detailLabel.append(include, make("span", "Include available report details after reviewing them for sensitive information"));
+        preview.append(detailLabel);
+      }
+      preview.append(output, controls);
+      const renderSummary = () => {
+        const lines = ["## Test failure", "", "- Verdict: " + verdict];
+        if (/^[a-f0-9-]{36}$/.test(result.id)) lines.push("- Run ID: " + result.id);
+        if (startedAt) lines.push("- Started: " + new Date(startedAt).toISOString());
+        lines.push(index >= 0 ? "- Failed step: " + (index + 1) : setupError ? "- Failed during run setup" : "- No failing step recorded");
+        if (include.checked) for (const [label, value] of details) {
+          lines.push("- " + label + ": " + (value === "" ? '"" (empty string)' : value.replace(/[\\\x60*_{}\[\]<>()!#~|]/g, "\\$&")));
+        }
+        output.value = lines.join("\n");
+        feedback.textContent = "";
+      };
+      const closePreview = () => {
+        preview.hidden = true;
+        share.setAttribute("aria-expanded", "false");
+        include.checked = false;
+        output.value = "";
+        share.focus();
+      };
+      share.onclick = () => {
+        if (!preview.hidden) return closePreview();
+        renderSummary();
+        preview.hidden = false;
+        share.setAttribute("aria-expanded", "true");
+        output.focus();
+      };
+      include.onchange = renderSummary;
+      close.onclick = closePreview;
+      copy.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(output.value);
+          if (!preview.hidden && preview.isConnected) feedback.textContent = "Summary copied.";
+        } catch {
+          if (preview.hidden || !preview.isConnected) return;
+          output.focus();
+          output.select();
+          feedback.textContent = "Text selected. Use your keyboard to copy it.";
+        }
+      };
+      panel.append(heading, fields, share, preview);
+    }
     let renderedLearningRun=null;
     let learningRequestInProgress=false;
     function learningLabel(status){
@@ -3367,27 +3507,37 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     }
     function renderResult(result, fromSuite = false) {
       const report = result.report;
-      if (!report) return;
-      resultContext = {name:report.title, url:result.baseURL};
+      if (!report && result.state !== "error") return;
+      const reportedSteps = report?.steps ?? [];
+      const title = report?.title || "Test run";
+      const startedAt = [report?.startedAt, result.startedAt].find(value => typeof value === "string" && Number.isFinite(Date.parse(value)));
+      resultContext = {name:title, url:result.baseURL};
       setResultKind(fromSuite ? "suite-detail" : "single");
       $("run-results").hidden = false;
-      renderLearning(result,fromSuite);
+      if (report) renderLearning(result,fromSuite);
+      else {
+        renderedLearningRun = null;
+        $("run-learning").hidden = true;
+        $("run-learning").replaceChildren();
+      }
       hasResults = true;
       showWorkspace("results");
-      const passed = report.steps.filter((s) => s.status === "passed").length;
-      const skipped = report.steps.filter((s) => s.status === "skipped").length;
-      const didPass = report.status === "passed";
-      const savedFlow = report.executionKind === "saved-flow";
-      $("run-summary").textContent = (didPass ? "✓ PASSED — " : "✕ FAILED — ") + report.title +
-        (savedFlow ? " · " + (report.steps.some(step => step.actionKind === "assert-text") ? "Flow test with text checks" : "Interaction-only test") : "");
+      const passed = reportedSteps.filter((s) => s.status === "passed").length;
+      const skipped = reportedSteps.filter((s) => s.status === "skipped").length;
+      const didPass = report?.status === "passed";
+      const savedFlow = report?.executionKind === "saved-flow";
+      $("run-summary").textContent = (didPass ? "✓ PASSED — " : "✕ FAILED — ") + title +
+        (savedFlow ? " · " + (reportedSteps.some(step => step.actionKind === "assert-text") ? "Flow test with text checks" : "Interaction-only test") : "");
       $("run-summary").classList.toggle("run-passed", didPass);
       $("run-summary").classList.toggle("run-failed", !didPass);
-      $("run-totals").textContent = passed + " passed, " + skipped + (savedFlow ? " not executed; " : " skipped; ") +
-        report.steps.length + " steps reported; " + (report.durationMs / 1000).toFixed(1) + " seconds";
+      renderRunReportMeta(result, startedAt);
+      renderRunFailure(result, reportedSteps, startedAt);
+      $("run-totals").textContent = report ? passed + " passed, " + skipped + (savedFlow ? " not executed; " : " skipped; ") +
+        reportedSteps.length + " steps reported; " + (report.durationMs / 1000).toFixed(1) + " seconds" : "No steps recorded.";
       const metrics = $("run-metrics");
       metrics.replaceChildren();
-      const failed = report.steps.filter(s=>s.status==="execution-error" || s.status==="assertion-failed").length;
-      for (const [label,value] of [["Total",report.steps.length],["Passed",passed],["Failed",failed],[savedFlow ? "Not executed" : "Skipped",skipped]]) {
+      const failed = reportedSteps.filter(s=>s.status==="execution-error" || s.status==="assertion-failed").length;
+      for (const [label,value] of [["Total",reportedSteps.length],["Passed",passed],["Failed",failed],[savedFlow ? "Not executed" : "Skipped",skipped]]) {
         const metric = make("div",null,"result-metric");
         metric.dataset.kind = label.toLowerCase();
         metric.append(make("span",label,"muted"),make("strong",String(value)));
@@ -3401,7 +3551,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       }
       const actions = $("result-actions");
       actions.replaceChildren();
-      if (result.fileId && approvedCatalog.some(item=>item.id===result.fileId)) {
+      if (report && result.fileId && approvedCatalog.some(item=>item.id===result.fileId)) {
         const edit = make("button","Edit test draft","secondary");
         edit.type="button";
         edit.addEventListener("click",()=>void loadSavedForEditing(result.fileId));
@@ -3422,26 +3572,30 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         actions.append(rerun);
         if (!savedFlow) actions.append(edit,instructions);
       }
-      const diagnostics = make("button","Diagnostics","secondary");
-      diagnostics.type="button";
-      diagnostics.addEventListener("click",()=>showWorkspace("diagnostics"));
-      actions.append(diagnostics);
+      const history = make("button","Back to history","secondary");
+      history.type="button";
+      history.addEventListener("click",returnToHistory);
+      actions.append(history);
       if (fromSuite) {
         const back = make("button","Back to suite results","secondary");
         back.type="button";
-        back.addEventListener("click",()=>setResultKind("suite"));
+        back.addEventListener("click",()=>{
+          setResultKind("suite");
+          $("suite-back-to-history").focus();
+        });
         actions.append(back);
       }
       const coverageNotice = $("run-coverage-warnings");
       coverageNotice.replaceChildren();
-      const coverage = Array.isArray(report.coverageWarnings) ? report.coverageWarnings : [];
+      const coverage = Array.isArray(report?.coverageWarnings) ? report.coverageWarnings : [];
       coverageNotice.hidden = coverage.length === 0;
       if (coverage.length) {
         coverageNotice.append(make("h3", "Requirement coverage incomplete or unverified"), make("p", "Execution verdict applies only to executed steps."));
         for (const row of coverage) coverageNotice.append(make("p", row.id + " — " + row.text + ": " + row.issue));
       }
-      $("run-diagnosis").hidden = didPass;
-      $("run-diagnosis").textContent = didPass ? "" : diagnosticText(result);
+      const diagnosis = didPass ? "" : diagnosticText(result);
+      $("run-diagnosis").hidden = !diagnosis;
+      $("run-diagnosis").textContent = diagnosis;
       const links = $("run-artifacts");
       links.replaceChildren();
       for (const [key, label] of [
@@ -3449,7 +3603,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         ["trace", "Download Playwright trace"],
         ["screenshot", "Open failure screenshot"],
       ]) {
-        if (!result.artifacts[key]) continue;
+        if (!result.artifacts?.[key]) continue;
         const link = make("a", label);
         link.href = result.artifacts[key];
         link.target = "_blank";
@@ -3457,7 +3611,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if (key === "trace") link.download = "trace.zip";
         links.append(link);
       }
-      const screenshot = result.artifacts.screenshot;
+      const screenshot = result.artifacts?.screenshot;
       $("run-screenshot-panel").hidden = !screenshot;
       if (screenshot) $("run-screenshot").src = screenshot;
       else $("run-screenshot").removeAttribute("src");
@@ -3465,8 +3619,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       container.replaceChildren();
       document.querySelector('input[name="run-step-filter"][value="all"]').checked = true;
       $("run-step-empty").hidden = true;
-      if (report.error) container.append(make("pre", (savedFlow ? "Page setup: " : "") + report.error, "error"));
-      for (const [index, step] of report.steps.entries()) {
+      for (const [index, step] of reportedSteps.entries()) {
         const card = make("details", null, "run-step");
         card.dataset.status = step.status;
         card.open = step.status === "execution-error" || step.status === "assertion-failed";
@@ -3487,7 +3640,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         summary.append(head);
         card.append(summary);
         if (step.expected !== undefined) card.append(make("p", "Expected: " + step.expected));
-        if (step.observed !== undefined) card.append(make("p", "Observed: " + step.observed));
+        if (step.observed !== undefined) card.append(make("p", (step.observedIsDiagnostic ? "Diagnostic: " : "Observed: ") + step.observed));
         if (step.resolution) {
           const e = step.resolution;
           card.append(make("p", "Live DOM match: <" + e.tag + "> " + e.role +
@@ -4174,6 +4327,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     let historyPage = 1;
     let historySite = "__all__";
     let historyVersion = 0;
+    let historyOpenVersion = 0;
     async function refreshHistory() {
       if ($("history-panel").hidden) return;
       const version = ++historyVersion;
@@ -4223,24 +4377,25 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           const button = make("button", "Open results", "secondary");
           button.type = "button";
           button.addEventListener("click", async () => {
-            $("suite-error").textContent = "";
-            $("run-error").textContent = "";
+            const openVersion = ++historyOpenVersion;
+            const isCurrent = () => openVersion === historyOpenVersion && currentWorkspace === "diagnostics";
             try {
-              if (entry.kind === "batch") {
-                const suite = await requestJSON("/api/suites/" + encodeURIComponent(entry.id));
-                renderSuite(suite);
+              const isSuite = entry.kind === "batch";
+              const previous = await requestJSON((isSuite ? "/api/suites/" : "/api/runs/") + encodeURIComponent(entry.id));
+              if (!isCurrent()) return;
+              $("suite-error").textContent = "";
+              $("run-error").textContent = "";
+              if (isSuite) {
+                renderSuite(previous);
                 $("results-panel").scrollIntoView({ behavior: "smooth", block: "start" });
               } else {
-                const previous = await requestJSON("/api/runs/" + encodeURIComponent(entry.id));
-                if (previous.state === "error") {
-                  throw new Error(previous.error || "Historical browser runner failed");
-                }
                 renderResult(previous);
                 $("run-status").textContent = "Viewing recorded result for " +
                   siteName + ". No test was rerun.";
                 $("run-results").scrollIntoView({ behavior: "smooth", block: "start" });
               }
             } catch (error) {
+              if (!isCurrent()) return;
               status.textContent = "Could not open saved result: " +
                 (error.message || String(error));
             }
@@ -4335,9 +4490,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         await new Promise((done) => setTimeout(done, 600));
         const result = await requestJSON("/api/runs/" + encodeURIComponent(id));
         if (result.state === "running") continue;
-        if (result.state === "error") throw new Error(result.error || "Runner failed unexpectedly");
         renderResult(result);
-        $("run-status").textContent = result.report.status === "passed"
+        $("run-status").textContent = result.state === "error" ? "Run could not complete." : result.report.status === "passed"
           ? "Run complete: all reported steps passed."
           : "Run complete: " + result.report.status + ". Review the failed step below.";
         void refreshHistory();
@@ -4367,7 +4521,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           card.append(make("span", " · " + (item.durationMs / 1000).toFixed(1) + "s", "muted"));
         }
         if (item.error) card.append(make("div", item.error, "error"));
-        if (item.detailAvailable && item.state === "finished") {
+        if (item.detailAvailable && (item.state === "finished" || item.state === "error")) {
           const details = make("button", "View details for " + item.title, "secondary");
           details.type = "button";
           details.addEventListener("click", async () => {

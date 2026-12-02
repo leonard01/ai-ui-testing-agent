@@ -27,6 +27,7 @@ import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, disco
 import { canonicalDiscoveryPageURL, createDiscoveryElementStore, DiscoveryElementStoreError } from "./discovery-element-store.js";
 import { createManualDiscoveryFlowStore } from "./manual-discovery-flow-store.js";
 import { runMappedManualFlow, verifyManualDiscoveryFlow } from "./manual-discovery-flow-verification.js";
+import { flowRunMessage } from "./discovery-flow-run-policy.js";
 import { createSavedFlowTests, isSavedFlowTest, savedFlowTestView } from "./saved-flow-tests.js";
 import { createDiscoveryScanHistory } from "./discovery-scan-history.js";
 import { createGuidedDiscovery } from "./guided-discovery.js";
@@ -214,6 +215,34 @@ export function diagnoseRun(report: RunReport): { kind: string; explanation: str
     kind: "execution-error",
     explanation: "The runner encountered an execution error that needs investigation.",
     suggestion: "Review the first failed step, the captured error, screenshot, and Playwright trace.",
+  };
+}
+
+// Share only a small projection of a report. Arbitrary runner messages can
+// contain entered values, local paths, or URLs even when the target is ordinary.
+const savedFlowDiagnostics = new Set<string>(Object.values(flowRunMessage));
+const sensitiveReportLabel = /\b(?:login|log in|sign[ -]?in|user[ -]?name|password|passcode|passphrase|credentials?|token|secret|api[ _-]?key|authorization|bearer)\b/iu;
+const privateReportText = /[A-Za-z][A-Za-z0-9+.-]*:\/\/|www\.|[\\/][A-Za-z0-9_.~-]+[\\/]|(?:^|\s)[/\\]\S|\b[A-Z]:[\\/]|@|[A-Za-z0-9_-]{30,}|[\u0000-\u001f\u007f]/iu;
+
+function failureShareDetails(report: RunReport, diagnosis: ReturnType<typeof diagnoseRun>) {
+  const step = firstFailure(report);
+  const comparable = step?.status === "assertion-failed" &&
+    (step.actionKind === "assert-text" || step.actionKind === "assert-count" || step.actionKind === "assert-visible");
+  const sensitive = [report.title, step?.description, step?.expected, step?.observed]
+    .some(value => typeof value === "string" && (sensitiveReportLabel.test(value) || privateReportText.test(value)));
+  const shareText = (value: unknown) => typeof value === "string" && value.length <= 500 ? value : undefined;
+  const rawError = step?.error ?? report.error;
+  const diagnostic = report.executionKind === "saved-flow"
+    ? rawError && savedFlowDiagnostics.has(rawError) ? rawError : undefined
+    : diagnosis.kind === "assertion-mismatch" && step?.observedIsDiagnostic
+      ? "The runner could not record a comparison value for this assertion."
+      : diagnosis.explanation;
+  return {
+    testName: !sensitive ? shareText(report.title) : undefined,
+    stepDescription: comparable && !sensitive ? shareText(step.description) : undefined,
+    expected: comparable && !sensitive ? shareText(step.expected) : undefined,
+    observed: comparable && !sensitive && !step.observedIsDiagnostic ? shareText(step.observed) : undefined,
+    diagnostic,
   };
 }
 
@@ -731,12 +760,15 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
   }
 
   async function snapshot(job: RunJob) {
+    const diagnosis = job.report ? diagnoseRun(job.report) : undefined;
     return {
       id: job.id, fileId: job.fileId, state: job.state, startedAt: job.startedAt, baseURL: job.baseURL,
       report: job.report, error: job.error,
       learningCandidates: await learningSummary(job),
       learningQuarantine: await learningQuarantineSummary(job),
-      diagnosis: job.report ? diagnoseRun(job.report) : undefined,
+      diagnosis,
+      shareableFailure: job.report && job.report.status !== "passed" && diagnosis
+        ? failureShareDetails(job.report, diagnosis) : undefined,
       artifacts: job.report ? {
         report: "/api/runs/" + job.id + "/report.json",
         ...(job.report.artifacts.screenshot ? {

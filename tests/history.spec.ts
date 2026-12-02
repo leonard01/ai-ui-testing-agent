@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { createReviewServer } from "../src/review-server.js";
 import { mkdtemp, readFile, readdir, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -6,7 +7,7 @@ import { tmpdir } from "node:os";
 import { type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Browser } from "playwright";
-import type { TestDefinition } from "../src/domain.js";
+import type { RunReport, TestDefinition } from "../src/domain.js";
 
 test.use({ trace: "off" });
 
@@ -86,7 +87,10 @@ test("run/suite reports and failure evidence survive a full review-server restar
     });
     expect(suiteStarted.status).toBe(202);
     const suite = await completion(url, "/api/suites/" + suiteStarted.data.id);
-    expect(suite.summary).toMatchObject({
+    const passingReport = suite.tests[0].verdict === "passed" ? undefined :
+      await (await fetch(url + "/api/runs/" + suite.tests[0].runId)).json();
+    expect(suite.summary, JSON.stringify(passingReport?.report?.steps.find((step: { status: string }) => step.status === "execution-error") ??
+      passingReport?.report?.error ?? suite.tests)).toMatchObject({
       total: 2, completed: 2, passed: 1, failed: 1,
     });
 
@@ -163,11 +167,21 @@ test("run/suite reports and failure evidence survive a full review-server restar
       name: "Open results",
     }).first().click();
     await expect(page.locator("#suite-results .run-step")).toHaveCount(2);
-    await page.locator("#nav-diagnostics").click();
+    await page.getByRole("button", { name: "View details for Known failing history case", exact: true }).click();
+    await expect(page.locator("#run-failure")).toContainText("Assertion failed");
+    await expect(page.locator("#run-artifacts")).toContainText("Open failure screenshot");
+    await expect(page.locator("#run-artifacts")).toContainText("Download Playwright trace");
+    await page.getByRole("button", { name: "Back to suite results", exact: true }).click();
+    await expect(page.locator("#suite-results .run-step")).toHaveCount(2);
+    await page.getByRole("button", { name: "Back to history", exact: true }).click();
+    await expect(page.locator("#history-site")).toHaveValue("http://127.0.0.1:3000");
     await page.locator("#history-suite-list").getByRole("button", {
       name: "Open results",
     }).nth(1).click();
     await expect(page.locator("#run-results")).toBeVisible();
+    await expect(page.locator("#run-report-meta")).toContainText(failed.id);
+    await expect(page.locator("#run-failure")).toContainText("999 tasks, 0 completed");
+    await expect(page.locator("#run-failure")).toContainText("0 tasks, 0 completed");
     await expect(page.locator("#run-status")).toContainText("No test was rerun");
     await page.locator("#nav-run").click();
     await expect(page.locator("#history-panel")).toBeHidden();
@@ -177,7 +191,126 @@ test("run/suite reports and failure evidence survive a full review-server restar
   }
 });
 
-test("restoration ignores incomplete, corrupt and unrecognized directories", async ({ browser }) => {
+test("failure summaries review only shareable evidence and return to the filtered history page @sanity", async ({ browser, page }) => {
+  const dir = await mkdtemp(join(tmpdir(), "ui-report-share-"));
+  const baseURL = "http://127.0.0.1:3000";
+  const failedId = randomUUID(), setupId = randomUUID(), restrictedId = randomUUID();
+  const fixture: RunReport = {
+    schemaVersion: 1, testId: "reporting-case", title: "Reporting comparison",
+    status: "assertion-failed", startedAt: "2026-11-21T01:00:00.000Z", durationMs: 760,
+    artifacts: {}, evidenceErrors: [],
+    steps: [
+      { id: "click", description: "Open details", status: "passed", durationMs: 10 },
+      { id: "check", description: "Check displayed details", status: "assertion-failed", durationMs: 700, actionKind: "assert-text",
+        expected: "Ready <details>", observed: "Loading <review>", error: "Runner detail C:\\synthetic\\private.txt with entered value dummy-input" },
+      { id: "later", description: "Continue", status: "skipped", durationMs: 0 },
+    ],
+  };
+  async function saveResult(id: string, report?: RunReport, error?: string) {
+    const folder = join(dir, "run-results", id);
+    await mkdir(folder, { recursive: true });
+    if (report) await writeFile(join(folder, "report.json"), JSON.stringify(report));
+    await writeFile(join(folder, "run-metadata.json"), JSON.stringify({
+      startedAt: report?.startedAt ?? "2026-11-21T02:00:00.000Z", baseURL,
+      state: error ? "error" : "finished", error,
+    }));
+  }
+  let server: Server | undefined;
+  try {
+    await Promise.all([
+      saveResult(failedId, fixture),
+      saveResult(setupId, undefined, "Runner stopped before any step was recorded"),
+      saveResult(restrictedId, { ...fixture, title: "Reporting restricted comparison", startedAt: "2026-11-21T03:00:00.000Z",
+        steps: [{ ...fixture.steps[1], expected: "Password: synthetic-only", observed: "Sensitive diagnostic",
+          observedIsDiagnostic: true, error: undefined }] }),
+      ...Array.from({ length: 10 }, (_, index) => saveResult(randomUUID(), {
+        ...fixture, title: "Reporting case " + index, startedAt: new Date(Date.UTC(2026, 10, 22, index)).toISOString(),
+      })),
+    ]);
+    const session = await start(dir, browser);
+    server = session.server;
+    const writes: string[] = [];
+    await page.exposeFunction("recordReportCopy", (value: string) => { writes.push(value); });
+    await page.addInitScript(() => {
+      const record = (window as Window & { recordReportCopy?: (value: string) => Promise<void> }).recordReportCopy;
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: record }, configurable: true });
+    });
+    const requests: string[] = [];
+    page.on("request", request => {
+      if (request.method() === "POST" && new URL(request.url()).pathname !== "/api/discovery-elements/history") requests.push(request.url());
+    });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const open = (name: string) => page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Open results", exact: true });
+
+    await page.goto(session.url);
+    await button("Test Execution History").click();
+    await page.locator("#history-site").selectOption(baseURL);
+    await page.getByRole("radio", { name: "Failed", exact: true }).check();
+    await page.locator("#history-search").fill("Reporting");
+    await expect(page.locator("#history-status")).toContainText("12 of 13");
+    await button("Next").click();
+    await expect(page.locator("#history-page-info")).toContainText("Page 2 of 2");
+    await open("Reporting comparison").click();
+    const failure = page.locator("#run-failure");
+    await expect(failure).toContainText("Step 2 · Check displayed details");
+    await expect(failure.getByText("Ready <details>", { exact: true })).toBeVisible();
+    await expect(failure.getByText("Loading <review>", { exact: true })).toBeVisible();
+    await expect(failure.locator("details, review")).toHaveCount(0);
+    await expect(page.locator("#run-steps .run-step[data-status=skipped]")).toContainText("Continue");
+
+    await button("Copy failure summary").click();
+    const summary = page.getByRole("textbox", { name: "Shareable Markdown summary" });
+    const optIn = page.getByRole("checkbox", { name: /Include available report details/ });
+    await expect(summary).toHaveValue(new RegExp(failedId));
+    expect(await summary.inputValue()).not.toMatch(/Ready|Loading|dummy-input|private\.txt|127\.0\.0\.1/);
+    await optIn.check();
+    await expect(summary).toHaveValue(/Test: Reporting comparison/);
+    await expect(summary).toHaveValue(/Expected: Ready \\<details\\>/);
+    await expect(summary).toHaveValue(/Observed: Loading \\<review\\>/);
+    expect(await summary.inputValue()).not.toMatch(/dummy-input|private\.txt|127\.0\.0\.1/);
+    await button("Copy Markdown").click();
+    await expect(page.getByText("Summary copied.", { exact: true })).toBeVisible();
+    expect(writes).toEqual([await summary.inputValue()]);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async () => { throw new Error("Clipboard unavailable"); } }, configurable: true,
+      });
+    });
+    await button("Copy Markdown").click();
+    await expect(page.getByText("Text selected. Use your keyboard to copy it.", { exact: true })).toBeVisible();
+    await expect(summary).toBeFocused();
+    await button("Close preview").click();
+    await button("Back to history").click();
+    await expect(page.locator("#history-page-info")).toContainText("Page 2 of 2");
+    await expect(page.locator("#history-search")).toHaveValue("Reporting");
+    await expect(page.locator("#history-site")).toHaveValue(baseURL);
+    await expect(page.getByRole("radio", { name: "Failed", exact: true })).toBeChecked();
+    await open("Reporting restricted comparison").click();
+    await expect(failure).toContainText("No observed value recorded");
+    await expect(failure).toContainText("Sensitive diagnostic");
+    await button("Copy failure summary").click();
+    await optIn.check();
+    expect(await summary.inputValue()).not.toMatch(/synthetic-only|Sensitive diagnostic/);
+
+    await button("Back to history").click();
+    await page.locator("#history-search").fill("");
+    await expect(page.locator("#history-status")).toContainText("13 of 13");
+    await button("Next").click();
+    await expect(page.locator("#history-page-info")).toContainText("Page 2 of 2");
+    await open("One test script").click();
+    await expect(failure.getByRole("heading", { name: "Run error", exact: true })).toBeVisible();
+    await expect(failure).toContainText("Runner stopped before any step was recorded");
+    await expect(page.locator("#run-report-meta")).toContainText(setupId);
+    await expect(page.locator("#run-steps .run-step")).toHaveCount(0);
+    await expect(page.locator("#run-artifacts a")).toHaveCount(0);
+    expect(requests).toEqual([]);
+  } finally {
+    if (server) await stop(server);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("restoration ignores incomplete, corrupt and unrecognized directories", async ({ browser, page }) => {
   const dir = await mkdtemp(join(tmpdir(), "ui-history-bad-"));
   const ignored = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
   const legacy = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
@@ -215,6 +348,12 @@ test("restoration ignores incomplete, corrupt and unrecognized directories", asy
     expect(unavailable.status).toBe(404);
     const legacyResponse = await fetch(instance.url + "/api/runs/" + legacy);
     expect(legacyResponse.status).toBe(200);
+    await page.goto(instance.url);
+    await page.getByRole("button", { name: "Test Execution History", exact: true }).click();
+    await page.getByRole("button", { name: "Open results", exact: true }).click();
+    await expect(page.locator("#run-summary")).toContainText("PASSED");
+    await expect(page.locator("#run-report-meta")).toContainText("Unknown application");
+    await expect(page.locator("#run-failure")).toBeHidden();
   } finally {
     if (current) await stop(current);
     await rm(dir, { recursive: true, force: true });

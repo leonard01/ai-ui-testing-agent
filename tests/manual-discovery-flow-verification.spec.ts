@@ -219,7 +219,14 @@ test("find exact visible native heading text in a flow and an approved saved tes
     expect((await f.post("manual-discovery-flows/save", { url: f.url, name: "Conflicting scopes", expectedRevision: observedFlow.revision,
       steps: [{ ...check, region: { alias: "Other scope", locator: { by: "id", kind: "region", value: "any" } } }] })).status()).toBe(400);
 
-    await button("Verify with test run").click();
+    async function verifyInEditor() {
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/verify")),
+        button("Verify with test run").click(),
+      ]);
+      expect(response.ok()).toBe(true);
+    }
+    await verifyInEditor();
     await expect(page.locator("#manual-flow-verdict")).toContainText("Observation ready");
     await expect(page.locator("#manual-flow-text-heading")).toHaveText("Visible headings at step 2");
     const results = page.locator("#manual-flow-text-results");
@@ -235,7 +242,7 @@ test("find exact visible native heading text in a flow and an approved saved tes
     const finalFlow = await saveFlow();
     selection.expectedRevision = finalFlow.revision;
     await expect(target).toHaveValue("heading-text");
-    await button("Verify with test run").click();
+    await verifyInEditor();
     await expect(page.locator("#manual-flow-verdict")).toContainText("Passed");
 
     f.variant("non-heading");
@@ -275,6 +282,21 @@ test("find exact visible native heading text in a flow and an approved saved tes
       expect(result!.report.steps[1]).toMatchObject({ status: verdict, expected: "Task details" });
       expect(result!.report.steps[1]).not.toHaveProperty("domWideAssertion");
       expect(JSON.stringify(result)).not.toMatch(/Task list|Project task details|textObservation/);
+      await button("Test Execution History").click();
+      await page.locator(".history-entry").filter({ hasText: "Approved heading outcome" })
+        .filter({ has: page.locator(".verdict").filter({ hasText: verdict === "passed" ? /^PASSED$/ : /^FAILED$/ }) })
+        .getByRole("button", { name: "Open results", exact: true }).click();
+      await expect(page.locator("#run-report-meta")).toContainText(job.id);
+      if (verdict === "passed") {
+        await expect(page.locator("#run-failure")).toBeHidden();
+        await expect(page.locator("#run-summary")).toContainText("PASSED");
+      } else {
+        await expect(page.locator("#run-failure")).toContainText("Task details");
+        await expect(page.locator("#run-failure")).toContainText("No observed value recorded");
+        await expect(page.locator("#run-failure")).toContainText("did not match any visible heading");
+        await expect(page.locator("#run-steps .run-step[data-status=passed]")).toContainText("Click");
+        await expect(page.locator("#run-artifacts a")).toHaveCount(1);
+      }
     }
     expect(f.counts().providerCalls).toBe(0);
   } finally { await f.close(); }
