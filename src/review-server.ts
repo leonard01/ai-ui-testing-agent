@@ -44,6 +44,7 @@ import { getReconciledDiscoveryHints } from "./discovery-generation.js";
 import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import { runTest } from "./runner.js";
 import { renderRunReportHtml, runReportContentPolicy } from "./run-report-html.js";
+import { historySiteOf, runTrends } from "./run-trends.js";
 import {makeExecutionApproval,executionStepFingerprint} from "./execution-approval.js";
 import {makeGenerationMemoryTrace,saveGenerationMemoryTrace,readGenerationMemoryTrace,memoryTraceEntry,memoryTraceSource} from "./generation-memory-trace.js";
 import {readExecutionQuarantine,isExecutionQuarantined,quarantineExecutionStep} from "./execution-memory-quarantine.js";
@@ -573,16 +574,11 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       title: string;
       summary: { total: number; passed: number; failed: number; errors: number };
     };
-    const siteOf = (base?: string) => {
-      if (!base) return "__legacy__";
-      try { return websiteOrigin(base); }
-      catch { return "__legacy__"; }
-    };
     const entries: HistoryEntry[] = [];
     for (const suite of suites.values()) {
       if (suite.state !== "finished") continue;
       const data = suiteSnapshot(suite);
-      const siteUrl = siteOf(suite.baseURL);
+      const siteUrl = historySiteOf(suite.baseURL);
       entries.push({
         kind: "batch", id: suite.id, siteUrl,
         startedAt: suite.startedAt, verdict: data.verdict === "passed" ? "passed" : "failed",
@@ -595,7 +591,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     for (const run of jobs.values()) {
       // Batch members are counted exclusively under their suite execution.
       if (run.suiteId || run.state === "running") continue;
-      const siteUrl = siteOf(run.baseURL);
+      const siteUrl = historySiteOf(run.baseURL);
       const passed = run.report?.status === "passed";
       entries.push({
         kind: "single", id: run.id, siteUrl,
@@ -850,6 +846,13 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           return;
         }
         json(res, 200, historySnapshot(siteUrl, page, verdict, search));
+        return;
+      }
+      if (req.method === "GET" && path === "/api/history/trends") {
+        const query = new URL(req.url ?? "/", "http://127.0.0.1").searchParams;
+        const trends = runTrends(jobs.values(), query);
+        if (!trends) json(res, 400, { error: "Invalid trends date range, time zone or website filter" });
+        else json(res, 200, trends);
         return;
       }
       const suitePath = /^\/api\/suites\/([a-f0-9-]{36})(?:\/(report\.json))?$/.exec(path);

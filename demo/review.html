@@ -160,6 +160,39 @@
     .history-table .history-entry { display:table-row; }
     .history-table-wrap { overflow-x:auto; }
     .history-table td:last-child { white-space:nowrap; }
+    .run-trends { margin:16px 0 22px; }
+    .trend-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)); gap:0 12px; }
+    .trend-filters input[type=date] { width:100%; padding:10px 11px; color:#1c304b; border:1px solid #bfcbd8; border-radius:7px; font:inherit; font-size:14px; background:white; }
+    .trend-calendar { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
+    .trend-weekday { font-size:12px; text-align:center; }
+    .trend-calendar button { display:grid; place-content:center; gap:2px; min-width:0; min-height:52px; padding:4px 0; color:#334e68; background:#f3f6fa; border:1px solid transparent; font-variant-numeric:tabular-nums; }
+    .trend-calendar button span { font-size:11px; }
+    .trend-calendar button strong { font-size:16px; }
+    .trend-heatmap[data-outcome=passed] { --tone-1:#e2f4e8; --tone-2:#6bc590; --tone-3:#17613b; }
+    .trend-heatmap[data-outcome=failed] { --tone-1:#fce5e8; --tone-2:#ef9ca6; --tone-3:#9f2236; }
+    .trend-heatmap [data-level="0"] { background:#f3f6fa; color:#334e68; }
+    .trend-heatmap [data-level="1"] { background:var(--tone-1); color:#203349; }
+    .trend-heatmap [data-level="2"] { background:var(--tone-2); color:#142c44; }
+    .trend-heatmap [data-level="3"] { background:var(--tone-3); color:#fff; }
+    .trend-calendar button[data-empty=true] { border-color:#dce3ed; border-style:dashed; background:#fff; }
+    .trend-calendar button[aria-pressed=true], .trend-calendar button:focus-visible { outline:2px solid #205e86; outline-offset:1px; }
+    .trend-legend { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:12px 0; font-size:12px; }
+    .trend-legend span { display:inline-flex; align-items:center; gap:4px; }
+    .trend-legend i { display:inline-grid; place-content:center; min-width:23px; min-height:21px; border-radius:4px; font-style:normal; }
+    .trend-series-passed { color:#18774a; }
+    .trend-series-assertion-failed { color:#b42339; }
+    .trend-series-execution-error { color:#885000; }
+    .trend-plot { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 8px; font-size:12px; }
+    .trend-plot svg { width:100%; height:180px; }
+    .trend-plot .trend-gridline { stroke:#dce3ed; stroke-width:1; vector-effect:non-scaling-stroke; }
+    .trend-plot .trend-marker { stroke:#52667c; stroke-dasharray:4 4; vector-effect:non-scaling-stroke; }
+    .trend-plot polyline { stroke:currentColor; stroke-width:2; fill:none; vector-effect:non-scaling-stroke; }
+    .trend-plot polyline.trend-series-assertion-failed { stroke-dasharray:7 3; }
+    .trend-plot polyline.trend-series-execution-error { stroke-dasharray:2 3; }
+    .trend-plot rect { fill:currentColor; }
+    .trend-y-axis { display:flex; flex-direction:column; justify-content:space-between; text-align:right; }
+    .trend-x-axis { display:flex; justify-content:space-between; grid-column:2; }
+    .trend-drilldown { margin-top:14px; }
     .result-detail-toggle { margin-left:8px; font-size:12px; }
     .repair-scope { border:1px solid #d7e0ea; padding:10px; margin:10px 0; border-radius:8px; }
     .result-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -1095,7 +1128,38 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     <section id="diagnostics-panel" aria-labelledby="diagnostics-heading">
       <h2 id="diagnostics-heading">Test Execution History</h2>
       <section id="history-panel" hidden aria-labelledby="history-heading">
-        <div class="catalog-heading" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px"><h3 id="history-heading">Execution history</h3><button type="button" id="refresh-history" class="secondary">Refresh</button></div>
+        <div class="catalog-heading" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <h3 id="history-heading">Execution history</h3>
+          <div class="result-actions">
+            <button type="button" id="history-trends-open" class="secondary" aria-controls="history-trends" aria-expanded="false">Run trends</button>
+            <button type="button" id="refresh-history" class="secondary">Refresh</button>
+          </div>
+        </div>
+        <section id="history-trends" class="run-trends" aria-labelledby="history-trends-heading" hidden>
+          <h3 id="history-trends-heading">Run trends</h3>
+          <div class="trend-filters">
+            <div><label for="history-trend-site">Website</label><select id="history-trend-site"><option value="__all__">All websites</option></select></div>
+            <div><label for="history-trend-range">Date range</label><select id="history-trend-range"><option value="7">7 days</option><option value="30">30 days</option></select></div>
+            <div><label for="history-trend-through">Through</label><input type="date" id="history-trend-through"></div>
+            <div><label for="history-trend-type">Chart type</label><select id="history-trend-type"><option value="heatmap">Heatmap</option><option value="bars">Stacked bars</option><option value="line">Line chart</option></select></div>
+          </div>
+          <fieldset id="history-trend-outcome" class="catalog-status">
+            <legend>Heatmap outcome</legend>
+            <div class="catalog-status-options">
+              <label><input type="radio" name="history-trend-outcome" value="passed" checked>Passed</label>
+              <label><input type="radio" name="history-trend-outcome" value="failed">Failed</label>
+            </div>
+          </fieldset>
+          <p id="history-trend-coverage" class="muted" role="status"></p>
+          <div id="history-trend-chart"></div>
+          <div class="trend-drilldown">
+            <label for="history-trend-day">Inspect day</label><select id="history-trend-day" disabled></select>
+            <p id="history-trend-status" class="muted" role="status"></p>
+            <div id="history-trend-runs" class="history-table-wrap" hidden>
+              <table class="history-table" aria-label="Runs on the selected day"><thead><tr><th scope="col">Test / start time</th><th scope="col">Result</th><th scope="col">Action</th></tr></thead><tbody id="history-trend-list"></tbody></table>
+            </div>
+          </div>
+        </section>
         <div id="history-metrics" class="result-metrics" aria-label="Filtered execution totals"></div>
         <label for="history-site">History filter — website test suite</label>
         <select id="history-site"><option value="__all__">All suites</option></select>
@@ -1257,6 +1321,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         $("toggle-history").textContent = "Hide History";
         $("toggle-history").setAttribute("aria-expanded","true");
         void refreshHistory();
+        void refreshHistoryTrends();
       }
       const navView = view === "draft" ? "instructions" : view === "results" ? "run" : view;
       for (const button of document.querySelectorAll(".app-nav [data-view]")) {
@@ -3313,7 +3378,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     }
     function returnToHistory() {
       showWorkspace("diagnostics");
-      $("history-search").focus();
+      $("history-trends").hidden ? $("history-search").focus() : $("history-trend-type").focus();
     }
     $("suite-back-to-history").addEventListener("click", returnToHistory);
     function renderRunReportMeta(result, startedAt) {
@@ -4433,6 +4498,26 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     let historySite = "__all__";
     let historyVersion = 0;
     let historyOpenVersion = 0;
+    async function openHistoryResult(id, isSuite, siteName, status) {
+      const openVersion = ++historyOpenVersion;
+      const isCurrent = () => openVersion === historyOpenVersion && currentWorkspace === "diagnostics";
+      try {
+        const previous = await requestJSON((isSuite ? "/api/suites/" : "/api/runs/") + encodeURIComponent(id));
+        if (!isCurrent()) return;
+        $("suite-error").textContent = "";
+        $("run-error").textContent = "";
+        if (isSuite) {
+          renderSuite(previous);
+          $("results-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          renderResult(previous);
+          $("run-status").textContent = "Viewing recorded result for " + siteName + ". No test was rerun.";
+          $("run-results").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      } catch (error) {
+        if (isCurrent()) status.textContent = "Could not open saved result: " + (error.message || String(error));
+      }
+    }
     async function refreshHistory() {
       if ($("history-panel").hidden) return;
       const version = ++historyVersion;
@@ -4481,30 +4566,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           card.append(content,verdict,totals,action);
           const button = make("button", "Open results", "secondary");
           button.type = "button";
-          button.addEventListener("click", async () => {
-            const openVersion = ++historyOpenVersion;
-            const isCurrent = () => openVersion === historyOpenVersion && currentWorkspace === "diagnostics";
-            try {
-              const isSuite = entry.kind === "batch";
-              const previous = await requestJSON((isSuite ? "/api/suites/" : "/api/runs/") + encodeURIComponent(entry.id));
-              if (!isCurrent()) return;
-              $("suite-error").textContent = "";
-              $("run-error").textContent = "";
-              if (isSuite) {
-                renderSuite(previous);
-                $("results-panel").scrollIntoView({ behavior: "smooth", block: "start" });
-              } else {
-                renderResult(previous);
-                $("run-status").textContent = "Viewing recorded result for " +
-                  siteName + ". No test was rerun.";
-                $("run-results").scrollIntoView({ behavior: "smooth", block: "start" });
-              }
-            } catch (error) {
-              if (!isCurrent()) return;
-              status.textContent = "Could not open saved result: " +
-                (error.message || String(error));
-            }
-          });
+          button.addEventListener("click", () => void openHistoryResult(entry.id, entry.kind === "batch", siteName, status));
           action.append(button);
           list.append(card);
         }
@@ -4525,6 +4587,195 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         status.textContent = "History unavailable: " + (error.message || String(error));
       }
     }
+    let trendVersion = 0;
+    let trendData;
+    let trendDay = "";
+    const trendLabels = { passed: "Passed", "assertion-failed": "Assertion failed", "execution-error": "Execution error" };
+    const trendDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
+    const trendShortDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+    const formatTrendDate = (date, formatter = trendDate) => formatter.format(new Date(date + "T00:00:00Z"));
+    const trendSiteName = site => site === "__legacy__" ? "Older / unknown website" : site;
+
+    function renderHeatmap(outcome) {
+      const chart = make("div", null, "trend-heatmap");
+      chart.dataset.outcome = outcome;
+      const calendar = make("div", null, "trend-calendar");
+      for (const name of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) {
+        const header = make("span", name, "trend-weekday muted");
+        header.setAttribute("aria-hidden", "true");
+        calendar.append(header);
+      }
+      const firstWeekday = new Date(trendData.days[0].date + "T00:00:00Z").getUTCDay();
+      for (let pad = 0; pad < (firstWeekday + 6) % 7; pad++) calendar.append(make("span"));
+      for (const day of trendData.days) {
+        const count = outcome === "passed" ? day.counts.passed : day.counts["assertion-failed"] + day.counts["execution-error"];
+        const hasRuns = day.runs.length > 0;
+        const cell = make("button");
+        cell.type = "button";
+        cell.dataset.date = day.date;
+        cell.dataset.count = String(count);
+        cell.dataset.empty = String(!hasRuns);
+        cell.dataset.level = String(count >= 4 ? 3 : count >= 2 ? 2 : count);
+        cell.setAttribute("aria-pressed", String(day.date === trendDay));
+        cell.setAttribute("aria-label", formatTrendDate(day.date) + " · " +
+          (hasRuns ? count + " " + outcome + (count === 1 ? " run" : " runs") : "No retained runs"));
+        cell.append(make("span", String(Number(day.date.slice(-2)))), make("strong", hasRuns ? String(count) : "–"));
+        cell.addEventListener("click", () => {
+          trendDay = day.date;
+          renderHistoryTrends();
+          $("history-trend-chart").querySelector('[aria-pressed="true"]')?.focus();
+        });
+        calendar.append(cell);
+      }
+      const legend = make("div", null, "trend-legend muted");
+      legend.append(make("span", outcome === "passed" ? "Passed runs" : "Failed runs"));
+      for (const [level, range] of ["0", "1", "2–3", "4+"].entries()) {
+        const label = make("i", range);
+        label.dataset.level = String(level);
+        legend.append(label);
+      }
+      legend.append(make("span", "– No retained runs"));
+      chart.append(calendar, legend);
+      return chart;
+    }
+
+    function renderTrendPlot(type) {
+      const days = trendData.days;
+      const series = Object.keys(trendLabels);
+      const width = 1000, height = 180, step = width / days.length;
+      const peak = Math.max(...days.map(day => day.runs.length));
+      const ceiling = Math.max(2, Math.ceil(peak / 2) * 2);
+      const y = count => height * (1 - count / ceiling);
+      const x = index => step * (index + 0.5);
+      const svgNode = (tag, attributes) => {
+        const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+        return node;
+      };
+      const plot = make("div", null, "trend-plot");
+      const svg = svgNode("svg", { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none", role: "img",
+        "aria-label": (type === "bars" ? "Stacked bars" : "Line chart") + " of test runs per day. Choose Inspect day for exact counts." });
+      const axis = make("div", null, "trend-y-axis muted");
+      for (const tick of [ceiling, ceiling / 2, 0]) {
+        axis.append(make("span", String(tick)));
+        svg.append(svgNode("line", { x1: 0, x2: width, y1: y(tick), y2: y(tick), class: "trend-gridline" }));
+      }
+      if (type === "bars") {
+        days.forEach((day, index) => {
+          let total = 0;
+          for (const verdict of series) {
+            const count = day.counts[verdict];
+            if (!count) continue;
+            total += count;
+            svg.append(svgNode("rect", { x: x(index) - step * 0.32, y: y(total), width: step * 0.64,
+              height: y(0) - y(count), class: "trend-series-" + verdict }));
+          }
+        });
+      } else {
+        for (const verdict of series) {
+          const points = days.map((day, index) => x(index) + "," + y(day.counts[verdict])).join(" ");
+          svg.append(svgNode("polyline", { points, class: "trend-series-" + verdict }));
+        }
+      }
+      const marker = x(days.findIndex(day => day.date === trendDay));
+      svg.append(svgNode("line", { x1: marker, x2: marker, y1: 0, y2: height, class: "trend-marker" }));
+      const dates = make("div", null, "trend-x-axis muted");
+      dates.append(make("span", formatTrendDate(days[0].date, trendShortDate)), make("span", formatTrendDate(days.at(-1).date, trendShortDate)));
+      plot.append(axis, svg, dates);
+      const chart = make("div");
+      const legend = make("div", null, "trend-legend");
+      legend.append(make("span", "Test runs", "muted"));
+      for (const verdict of series) legend.append(make("span", "● " + trendLabels[verdict], "trend-series-" + verdict));
+      chart.append(plot, legend);
+      return chart;
+    }
+
+    function renderHistoryTrends() {
+      const type = $("history-trend-type").value;
+      const isHeatmap = type === "heatmap";
+      $("history-trend-outcome").hidden = !isHeatmap;
+      if (!trendData) return;
+      const day = trendData.days.find(item => item.date === trendDay);
+      const outcome = document.querySelector('input[name="history-trend-outcome"]:checked').value;
+      $("history-trend-chart").replaceChildren(isHeatmap ? renderHeatmap(outcome) : renderTrendPlot(type));
+      $("history-trend-day").value = trendDay;
+      const status = $("history-trend-status");
+      const runs = isHeatmap ? day.runs.filter(run => (run.verdict === "passed") === (outcome === "passed")) : day.runs;
+      const counts = Object.entries(trendLabels).filter(([verdict]) => !isHeatmap || (verdict === "passed") === (outcome === "passed"));
+      const totals = counts.map(([verdict, label]) => day.counts[verdict] + " " + label.toLowerCase()).join(" · ");
+      status.textContent = !day.runs.length ? "No retained runs on this day." : !runs.length ? "No " + outcome + " runs on this day." : totals;
+      const list = $("history-trend-list");
+      list.replaceChildren();
+      $("history-trend-runs").hidden = !runs.length;
+      for (const run of runs) {
+        const row = make("tr");
+        const name = make("td", null, "history-entry-content");
+        const time = new Date(run.startedAt).toLocaleTimeString(undefined, { timeZone: trendData.timeZone });
+        name.append(make("strong", run.title), make("span", trendSiteName(run.siteUrl) + " · " + time, "muted"));
+        const verdict = make("td");
+        verdict.append(make("span", trendLabels[run.verdict], "verdict " + run.verdict));
+        const action = make("td");
+        const button = make("button", "Open run", "secondary");
+        button.type = "button";
+        button.addEventListener("click", () => void openHistoryResult(run.id, false, trendSiteName(run.siteUrl), status));
+        action.append(button);
+        row.append(name, verdict, action);
+        list.append(row);
+      }
+    }
+
+    async function refreshHistoryTrends() {
+      if ($("history-trends").hidden || currentWorkspace !== "diagnostics") return;
+      const version = ++trendVersion;
+      const site = $("history-trend-site");
+      const through = $("history-trend-through");
+      const inspect = $("history-trend-day");
+      const coverage = $("history-trend-coverage");
+      const siteUrl = site.value;
+      coverage.textContent = "Loading retained test runs…";
+      trendData = undefined;
+      inspect.disabled = true;
+      $("history-trend-chart").replaceChildren();
+      $("history-trend-status").textContent = "";
+      $("history-trend-runs").hidden = true;
+      $("history-trend-list").replaceChildren();
+      try {
+        const query = new URLSearchParams({ siteUrl, days: $("history-trend-range").value,
+          through: through.value, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+        const data = await requestJSON("/api/history/trends?" + query);
+        if (version !== trendVersion || $("history-trends").hidden || currentWorkspace !== "diagnostics") return;
+        trendData = data;
+        const sites = ["__all__", ...data.sites];
+        if (!sites.includes(siteUrl)) sites.push(siteUrl);
+        site.replaceChildren(...sites.map(value => new Option(value === "__all__" ? "All websites" : trendSiteName(value), value)));
+        site.value = siteUrl;
+        through.value = data.through;
+        coverage.textContent = data.timeZone + " · " + (data.available
+          ? "Retained runs from " + formatTrendDate(data.available.first) + " to " + formatTrendDate(data.available.last)
+          : "No retained runs for this website");
+        if (!data.days.some(day => day.date === trendDay)) trendDay = (data.days.findLast(day => day.runs.length) || data.days.at(-1)).date;
+        inspect.replaceChildren(...data.days.map(day => new Option(formatTrendDate(day.date), day.date)));
+        inspect.disabled = false;
+        renderHistoryTrends();
+      } catch (error) {
+        if (version === trendVersion) coverage.textContent = "Run trends unavailable: " + (error.message || String(error));
+      }
+    }
+    $("history-trends-open").addEventListener("click", () => {
+      const panel = $("history-trends");
+      panel.hidden = !panel.hidden;
+      $("history-trends-open").setAttribute("aria-expanded", String(!panel.hidden));
+      if (!panel.hidden) void refreshHistoryTrends();
+    });
+    for (const id of ["history-trend-site", "history-trend-range", "history-trend-through"]) {
+      $(id).addEventListener("change", () => void refreshHistoryTrends());
+    }
+    $("history-trend-type").addEventListener("change", renderHistoryTrends);
+    $("history-trend-outcome").addEventListener("change", renderHistoryTrends);
+    $("history-trend-day").addEventListener("change", event => {
+      trendDay = event.target.value;
+      renderHistoryTrends();
+    });
     $("toggle-history").addEventListener("click", () => {
       const panel = $("history-panel");
       panel.hidden = !panel.hidden;
@@ -4550,7 +4801,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       historyPage++;
       void refreshHistory();
     });
-    $("refresh-history").addEventListener("click", () => { void refreshHistory(); });
+    $("refresh-history").addEventListener("click", () => { void refreshHistory(); void refreshHistoryTrends(); });
     $("delete-all-history").addEventListener("click", async () => {
       if (running) {
         $("history-status").textContent = "Finish the current test before deleting history.";
@@ -4573,6 +4824,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         });
         historyPage = 1;
         historySite = "__all__";
+        $("history-trend-site").value = "__all__";
+        trendDay = "";
         $("history-search").value = "";
         document.querySelector('input[name="history-verdict"][value=""]').checked = true;
         $("run-results").hidden = true;
@@ -4582,7 +4835,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         $("run-status").textContent = response.message;
         hasResults = false;
         syncWorkspaceNavigation();
-        await refreshHistory();
+        await Promise.all([refreshHistory(), refreshHistoryTrends()]);
       } catch (error) {
         $("history-status").textContent = "Could not delete history: " +
           (error.message || String(error));

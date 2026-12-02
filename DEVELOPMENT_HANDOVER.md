@@ -4,11 +4,19 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
-## Current priority — Downloadable run report
+## Current priority — Historical run trends
+
+The maintainer approved the historical charts with a **Passed** / **Failed** switch for the heatmap. Open **Reports → Test Execution History → Run trends**. The calendar shows passes in green and failures in red. Failures include assertions and execution errors, which remain separate in the detail list and in the stacked bar and line views. The website, time window, chart settings and selected day survive opening a run and returning to History. [Run trends design and manual acceptance](docs/design/reporting.md#run-trends-manual-acceptance).
+
+The read-only `/api/history/trends` endpoint projects the existing individual run map, with one record per run ID. It uses the browser time zone to bucket recorded start times and returns only the small run summaries needed for the graph and drilldown. Suite wrapper rows, running jobs and unavailable older run records add no counts. The view states the date range of retained records. No reporting aggregate is stored separately.
+
+Local typecheck and build passed. Chromium verified the green/red switch and exact pass/fail selections, both alternate charts, return from a run, website scoping, the local-midnight boundary, restart, and clearing the trends after confirmed History deletion.
+
+Independent review and manual acceptance are pending. Version-aware comparisons and longer retention remain separate proposals.
+
+## Reporting checkpoint — Downloadable run report
 
 The maintainer approved reporting increment 3. **Download report** previews one completed run with a recorded report, including runs reopened from History. Names and first-failure details are independent opt-ins. The preview runs in a sandboxed frame and the download uses the exact HTML already shown. The report opens offline as static markup, with the existing sharing safeguards applied to optional text. Ready for independent review and maintainer acceptance. [Run report manual acceptance](docs/design/reporting.md#downloadable-run-report-manual-acceptance).
-
-Historical reporting is the next proposal for scope review. Start in History with daily counts by verdict and drilldown into the runs behind each bar. Check the retained time range, stable test identity and version coverage before proposing comparisons. [Historical reporting proposal](docs/design/reporting.md#historical-reporting-proposal).
 
 Local typecheck, build, 422 unit tests and five focused Chromium tests passed. They covered History restart, single-run copying, suite triage, HTML preview from a fresh failing run, and downloads from historical reports. The export case compared the downloaded bytes with the preview and opened both passing and failing files with the review server stopped and the browser offline.
 

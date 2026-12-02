@@ -75,18 +75,25 @@ Let a reviewer open a completed run's recorded report as a standalone HTML file 
 3. Run the failing test. Reopen it from **Reports → Test Execution History** and click **Download report**. Toggle names and failure details independently. Review each change and download the desired version.
 4. Stop the review app. Open both files in a browser. Compare the run IDs, verdicts and step order with the previews. Check that only the selected optional details appear.
 
-## Historical reporting proposal
+## Historical reporting
 
 **Objective** See when failures started, where they occurred and which reports explain them.
 
-### First increment · Run trends
+### First increment · Run trends (approved)
 
-- Open **Run trends** in **Reports → Test Execution History**. Choose a website and date range. A stacked bar shows the number of **Passed**, **Assertion failed** and **Execution error** test executions per day. State the chart's time zone and the available history range.
-- Select a day to see its contributing runs and open their existing reports. Keep the website, date range and selected day on return. The same filtered records drive the bars and the drilldown.
+- Open **Run trends** in **Reports → Test Execution History**. Choose a website, a seven- or 30-day window and its end date. Show the browser time zone and the retained date range for the selected website. Group runs by their recorded start time in that time zone.
+- The default **Heatmap** shows one number per calendar day. Switch between **Passed** (green) and **Failed** (red). Failed combines assertion failures and execution errors. Show both verdicts separately in the drilldown. Darker shades represent higher counts. A dash marks a day without retained runs, while zero marks an observed day with no runs of the chosen outcome.
+- **Stacked bars** and **Line chart** show daily counts for **Passed**, **Assertion failed** and **Execution error**. Changing charts preserves the website, time window and selected day.
+- Select a day in the heatmap or with **Inspect day** to see its contributing runs and open the existing results. Keep the chart, outcome, website, date range and selected day on return. The heatmap drilldown matches the selected outcome. The other charts show all outcomes for that day.
 - Build the counts from retained completed run records. Count each execution by run ID, including suite members. A suite's aggregate result adds no extra count. Include runner errors even when they have no step report. Leave running or interrupted jobs out of the outcome totals. An empty day means the selected scope has no retained runs on that day.
 - Use the existing History store. It currently restores up to 1,000 individual run records and 1,000 suite records. Older files can still be on disk, and previously replaced or deleted records may be absent. The chart's label describes the available records. [History retention](../persistent-history.md#local-storage-and-restart).
 
-**Acceptance example.** Run one passing test alone, then a suite on the same website with one pass, one assertion failure and one execution error. The day shows two passed runs, one assertion failure and one execution error. All four open through drilldown. Record a run for a second website and confirm the first website's filter excludes it. Also check an empty day, a run near midnight in the displayed time zone and the same counts after restart.
+### Run trends manual acceptance
+
+1. Start the review app and local fixtures with `npm run start:demo`. Run a known passing test on a fixture, then run a suite with a passing test, an intentional assertion failure and an execution error on the same website. Reuse existing recorded runs if they include these outcomes.
+2. Open **Reports → Test Execution History → Run trends**. Select the fixture website, set **Through** to the run date if needed, and select the day. On **Passed**, expect a green cell with `2` and two passing runs. Switch to **Failed**, expect a red cell with `2` and two runs labelled **Assertion failed** and **Execution error**. A suite's own result adds no count.
+3. Open one of the failures and confirm the run ID matches the recorded result. Use **Back to history** and confirm the same day, filters and red heatmap. Switch to **Stacked bars**, then **Line chart**, and confirm the selected day lists two passes, one assertion failure and one execution error.
+4. Record or select a run from a second website and confirm the first website's filter excludes it. Select an empty day and check the empty message. On a day with runs but none of the selected outcome, expect zero. Restart the server and confirm the counts can be reproduced with the same filters.
 
 ### Later choices
 

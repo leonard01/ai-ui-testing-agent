@@ -34,6 +34,8 @@ Our upcoming architecture is **discovery → persistent application knowledge �
 
 **Execution reporting.** Results puts the first failing step and its available evidence near the top. **Download report** previews a standalone HTML file for one completed test. Suite results show tests in execution order, with a **Failures only** filter and a **Copy suite summary** preview. Reopen either report from **Reports → Test Execution History**. [Reporting acceptance](docs/design/reporting.md#downloadable-run-report-manual-acceptance).
 
+**Run trends.** In **Reports → Test Execution History → Run trends**, switch the calendar heatmap between green passes and red failures, or view daily counts as stacked bars or lines. Select a day to open the recorded test runs behind it. [Manual acceptance](docs/design/reporting.md#run-trends-manual-acceptance).
+
 **Use saved flow.** New Test creates an interaction-only draft from one ordinary saved flow. Review and approve its fixed snapshot, save it to the website catalog, then execute it from Run Tests and inspect its History entry. [Increment 5 manual acceptance](docs/design/discovery.md#increment-5-manual-acceptance).
 
 **Verify with test run (Discovery increment 4).** Run an unchanged saved flow with the deterministic runner and see transient per-step results in Discovery. Correct failures in the editor, save, and run again from step one. [Manual acceptance checklist](docs/design/discovery.md#increment-4-manual-acceptance).
