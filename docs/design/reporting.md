@@ -1,6 +1,6 @@
 # Execution reporting
 
-**Status** Increment 1 approved on 2 December 2026. Independent review and manual acceptance pending.
+**Status** Increment 1 approved on 2 December 2026 and implemented. Independent review and manual acceptance pending. [Full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46814044213).
 
 **Objective** Help a tester tell what ran, why it failed, and what evidence to share from the original execution.
 
