@@ -42,6 +42,8 @@ The default Markdown uses structured metadata only. The optional comparison text
 
 **Objective** Let a tester identify which cases need attention after a batch and open or share the relevant results.
 
+**Status** Implemented with execution order as the default. Independent review and manual acceptance pending. [Full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46822617198).
+
 1. Show all tests in their original execution order by default, with their execution numbers. After completion, **Failures only** shows assertion failures and execution errors at their original numbers and in the same relative order. **All tests** returns to the full list.
 2. Show separate counts for **Passed**, **Assertion failed**, and **Execution error**. Count either an execution-error verdict or a runner job error as an execution error, once per test. Use the existing batch snapshot as the source.
 3. Open the existing member report directly from its row. Returning from a member keeps the selected filter. If an older member report is unavailable, show that on its row while retaining the recorded outcome.
