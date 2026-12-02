@@ -6,11 +6,13 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 ## Current priority — Downloadable run report
 
-The maintainer approved reporting increment 3. **Download report** previews one completed run with a recorded report, including runs reopened from History. Names and first-failure details are independent opt-ins. The preview runs in a sandboxed frame and the download uses the exact HTML already shown. The report opens offline as static markup, with the existing sharing safeguards applied to optional text. Validation is in progress. [Run report manual acceptance](docs/design/reporting.md#downloadable-run-report-manual-acceptance).
+The maintainer approved reporting increment 3. **Download report** previews one completed run with a recorded report, including runs reopened from History. Names and first-failure details are independent opt-ins. The preview runs in a sandboxed frame and the download uses the exact HTML already shown. The report opens offline as static markup, with the existing sharing safeguards applied to optional text. Ready for independent review and maintainer acceptance. [Run report manual acceptance](docs/design/reporting.md#downloadable-run-report-manual-acceptance).
 
 Historical reporting is the next proposal for scope review. Start in History with daily counts by verdict and drilldown into the runs behind each bar. Check the retained time range, stable test identity and version coverage before proposing comparisons. [Historical reporting proposal](docs/design/reporting.md#historical-reporting-proposal).
 
-Local typecheck and build passed. Four focused Chromium tests passed, covering History restart, single-run copying, suite triage, and default and optional HTML fields. The export case compared the downloaded bytes with the preview and opened both passing and failing files with the review server stopped and the browser offline. Full deterministic CI follows the implementation checkpoint.
+Local typecheck, build, 422 unit tests and five focused Chromium tests passed. They covered History restart, single-run copying, suite triage, HTML preview from a fresh failing run, and downloads from historical reports. The export case compared the downloaded bytes with the preview and opened both passing and failing files with the review server stopped and the browser offline.
+
+Implementation `e4942f4` is published on the feature branch. The [full deterministic gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46828299175) passed typecheck, build, capability checks, 422 unit tests, all 12 smoke tests and all 393 browser and runner cases. Live Groq was skipped.
 
 ## Reporting checkpoint — Increment 2 accepted (2 December 2026)
 

@@ -62,6 +62,8 @@ Validate a mixed batch with a pass before a failure, a reportable execution erro
 
 Let a reviewer open a completed run's recorded report as a standalone HTML file in a regular browser. The maintainer approved the single-run preview and export, including reports reopened from History.
 
+**Status** Implemented and validated. Independent review and maintainer acceptance pending. [Full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46828299175).
+
 - **Download report** opens a preview in Results. The default includes verdict, run reference, timestamp, timings and numbered step outcomes in execution order.
 - Two options start unchecked. **Include test and step names** adds eligible labels. **Include failure details** adds the first failure's eligible comparison and diagnostic text. Use the existing share safeguards and label unavailable observations only when the selected details need that context.
 - **Download HTML** saves the exact HTML in the sandboxed preview. The file uses recorded data, embedded styles and static markup. The server escapes text and applies the existing comparison and diagnostic filters. Optional step names come from actions whose descriptions are eligible for sharing. Value-entry labels, raw runner diagnostics, artifact links and application URLs stay local.
