@@ -37,7 +37,7 @@
 
     @media(max-width:520px) { .app-header { align-items:center; } .help-inner { padding:18px; } }
     main { max-width:1060px; margin:24px auto 50px; padding:0 20px; display:grid; gap:20px; grid-template-columns:minmax(290px, 390px) minmax(420px,1fr); align-items:start; }
-    section { background:white; border:1px solid #dce3ed; border-radius:13px; padding:23px; box-shadow:0 4px 18px #16304e08; }
+    section, .run-trends { background:white; border:1px solid #dce3ed; border-radius:13px; padding:23px; box-shadow:0 4px 18px #16304e08; }
     h2 { font-size:17px; margin:0 0 6px; }
     .sub { margin:0 0 22px; font-size:13px; color:#596d83; line-height:1.55; }
     label { display:block; font-size:13px; font-weight:650; margin:14px 0 6px; }
@@ -388,7 +388,7 @@
     .workspace .error:empty,.workspace .success:empty,.workspace .note:empty { display:none; }
     .workspace .empty-state { padding:14px; border:1px dashed #bfcbd8; border-radius:var(--ui-radius); background:#f8fafc; color:#52667c; }
     .workspace .run-timeout-wrap select { min-height:0; border-radius:0; padding:9px 8px; }
-    @media(max-width:620px) { .workspace section { padding:16px; } .workspace .catalog-heading { gap:8px; } }
+    @media(max-width:620px) { .workspace :is(section,.run-trends) { padding:16px; } .workspace .catalog-heading { gap:8px; } }
   </style>
 </head>
 <body>
@@ -1135,7 +1135,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             <button type="button" id="refresh-history" class="secondary">Refresh</button>
           </div>
         </div>
-        <section id="history-trends" class="run-trends" aria-labelledby="history-trends-heading" hidden>
+        <div id="history-trends" class="run-trends" role="region" aria-labelledby="history-trends-heading" hidden>
           <h3 id="history-trends-heading">Run trends</h3>
           <div class="trend-filters">
             <div><label for="history-trend-site">Website</label><select id="history-trend-site"><option value="__all__">All websites</option></select></div>
@@ -1159,7 +1159,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
               <table class="history-table" aria-label="Runs on the selected day"><thead><tr><th scope="col">Test / start time</th><th scope="col">Result</th><th scope="col">Action</th></tr></thead><tbody id="history-trend-list"></tbody></table>
             </div>
           </div>
-        </section>
+        </div>
         <div id="history-metrics" class="result-metrics" aria-label="Filtered execution totals"></div>
         <label for="history-site">History filter — website test suite</label>
         <select id="history-site"><option value="__all__">All suites</option></select>

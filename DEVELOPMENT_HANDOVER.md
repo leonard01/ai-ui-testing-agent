@@ -12,6 +12,8 @@ The read-only `/api/history/trends` endpoint projects the existing individual ru
 
 Local typecheck and build passed. Chromium verified the green/red switch and exact pass/fail selections, both alternate charts, return from a run, website scoping, the local-midnight boundary, restart, and clearing the trends after confirmed History deletion.
 
+The first wider History run on `c15a5f0` passed ten cases and found one markup regression. The trends panel registered as another section under Diagnostics, where the restart test expects History to be the last section. Trends now uses a named region inside History with the same styling and accessible controls. The existing restart assertion is intact.
+
 Independent review and manual acceptance are pending. Version-aware comparisons and longer retention remain separate proposals.
 
 ## Reporting checkpoint — Downloadable run report
