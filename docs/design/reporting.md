@@ -38,12 +38,22 @@ The default Markdown uses structured metadata only. The optional comparison text
 4. Open **Reports → Test Execution History**. Choose the fixture website, select **Failed** and search for the failed test. Reopen it and confirm the same run ID. Use **Back to history** and check the filters. Restart the review app and open that run again to confirm it is still available.
 5. For a report with attachments, generate a test using **Fixture** for the [task list demo](http://127.0.0.1:3000/). Edit an expected status to a deliberately wrong task count, approve and run. Confirm the failure report shows the expected and observed values and that its recorded screenshot, trace and JSON open successfully.
 
+## Increment 2 · Suite failure triage (proposal)
+
+**Objective** Let a tester identify which cases need attention after a batch and open or share the relevant results.
+
+1. When a suite finishes, put assertion failures and execution errors ahead of passed tests. Give every row its original execution number and provide **Show execution order** to see the original sequence. Show queued and running tests in execution order while the suite is in progress.
+2. Show separate counts for **Passed**, **Assertion failed**, and **Execution error**. Count either an execution-error verdict or a runner job error as an execution error, once per test. Use the existing batch snapshot as the source.
+3. Open the existing member report directly from its row. Returning from a member keeps the selected order. If an older member report is unavailable, show that on its row while retaining the recorded outcome.
+4. **Copy suite summary** opens a Markdown preview for a completed suite. Include suite run ID, timestamp, outcome totals and member run references for failures where available. Allow the reviewer to opt in to eligible test names. Reuse the single-run sharing safeguards and clipboard fallback. Keep the existing suite JSON available for local inspection.
+
+Validate a mixed batch with a pass before a failure, a reportable execution error, and a runner error without a step report. Check the separate counts, the original execution sequence, drilldown and return, copy preview, and reopening the batch from History after restart. Also check a running batch, an all-pass batch, and an older batch with an unavailable member report.
+
 ## Later increments
 
-- **Suite triage.** Bring failed and errored tests to the top of the existing suite summary and share one batch summary, retaining the original run order in the detailed view.
 - **Portable report.** Add a standalone HTML export if reviewers need a browsable report outside the app. Agree requirements for evidence redaction and attachment handling first.
 - **Trends and quality gates.** Add cross-run comparison by test revision and environment only when those identifiers are reliable. Scope CI output, flakiness and requirements reporting separately.
 
 ## Next decision
 
-Complete the critical heading manual acceptance first. Suite failure triage is the recommended next reporting increment for scope review. [Handover](../../DEVELOPMENT_HANDOVER.md#next-priority--visible-heading-manual-acceptance).
+The maintainer accepted visible heading checks on 2 December 2026. Review the suite triage requirements and mockup to agree the next implementation. [Handover](../../DEVELOPMENT_HANDOVER.md#next-proposal--suite-failure-triage).

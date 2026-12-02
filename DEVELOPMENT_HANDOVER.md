@@ -4,11 +4,11 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
-## Next priority — Visible heading manual acceptance
+## Next proposal — Suite failure triage
 
-- [ ] **Critical:** Complete maintainer manual acceptance of **Visible heading → Find text** before starting the next increment. Verify blank heading observation, the passing **Show details** case, the failing **Notify only** case, and heading scope in an approved saved-flow test. Record the outcomes here. Automated validation has passed. Manual acceptance and independent review remain pending. [Visible heading acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance).
+The maintainer accepted **Visible heading → Find text** on 2 December 2026. This closes the critical manual follow-up after reporting. Independent review remains pending. [Visible heading acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance).
 
-After heading acceptance, suite failure triage is the recommended next reporting increment for scope review. Use the existing suite report to surface failed tests, open their existing reports and prepare a single shareable batch summary. [Reporting design](docs/design/reporting.md#later-increments).
+Suite failure triage is the next reporting proposal for scope review. Use the existing suite report to surface failed tests, open their existing reports and prepare a single reviewable batch summary. [Increment 2 proposal](docs/design/reporting.md#increment-2--suite-failure-triage-proposal).
 
 ## Reporting checkpoint — Increment 1 accepted (2 December 2026)
 
@@ -30,7 +30,7 @@ Baseline remote HEAD was `973aeee`. Local typecheck, build, all 13 flow verifica
 
 The [first full CI run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46660759125) passed 422 unit tests, 12 smoke tests and 389 browser and runner cases, including the new heading case. The flow authoring test expected three element choices and received four after adding Visible heading. Its assertion now checks the full list of intended labels and that both text targets are enabled. Both authoring spec cases passed locally after the test correction.
 
-The implementation `130549a` and authoring test correction `705f415` are on the feature branch. The corrected [full deterministic CI run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46662685258) passed typecheck, build, capability checks, 422 unit tests, 12 smoke tests and all 390 browser and runner cases. Live Groq was skipped. The increment is ready for independent review and maintainer testing. Follow the [visible heading manual acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance).
+The implementation `130549a` and authoring test correction `705f415` are on the feature branch. The corrected [full deterministic CI run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46662685258) passed typecheck, build, capability checks, 422 unit tests, 12 smoke tests and all 390 browser and runner cases. Live Groq was skipped. The maintainer accepted the increment on 2 December 2026. Independent review remains pending. [Visible heading manual acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance).
 
 The maintainer deferred the results-area editor usability issue. Applying a text suggestion keeps the existing area selection, which can be confusing for suggestions associated with a different scope. Reproduce and agree the expected interaction before changing that UI. Broader heading targets, new interactions and authentication remain outside the approved increment.
 

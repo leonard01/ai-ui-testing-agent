@@ -10,7 +10,7 @@ The standalone correction passed full deterministic CI. [Find text CI](https://g
 
 The maintainer accepted the standalone workflow. Results-area scoping passed full deterministic CI, including matching results and a toast-only failure through both flow execution paths. [Results area manual steps](discovery.md#results-area-manual-acceptance) · [Results area CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46655539985).
 
-Native heading checks passed full deterministic CI. The Chromium case covers headings rendered during the flow, blank observation, exact matching, non-heading text and approval and execution of a saved test. Independent review and maintainer acceptance are pending. [Heading manual steps](discovery.md#visible-heading-manual-acceptance) · [Heading CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46662685258).
+Native heading checks passed full deterministic CI. The Chromium case covers headings rendered during the flow, blank observation, exact matching, non-heading text and approval and execution of a saved test. The maintainer accepted this increment on 2 December 2026. Independent review remains pending. [Heading manual steps](discovery.md#visible-heading-manual-acceptance) · [Heading CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46662685258).
 
 ## Completion checks for every approved pair
 
