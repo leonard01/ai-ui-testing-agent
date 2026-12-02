@@ -20,8 +20,10 @@ async function start(dir: string, browser: Browser) {
   };
 }
 async function stop(server: Server) {
-  await new Promise<void>((done, reject) =>
-    server.close((error) => error ? reject(error) : done()));
+  await new Promise<void>((done, reject) => {
+    server.close((error) => error ? reject(error) : done());
+    server.closeAllConnections();
+  });
 }
 async function post(url: string, path: string, body: unknown) {
   const response = await fetch(url + path, {
@@ -242,71 +244,79 @@ test("failure summaries review only shareable evidence and return to the filtere
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const open = (name: string) => page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Open results", exact: true });
 
-    await page.goto(session.url);
-    await button("Test Execution History").click();
-    await page.locator("#history-site").selectOption(baseURL);
-    await page.getByRole("radio", { name: "Failed", exact: true }).check();
-    await page.locator("#history-search").fill("Reporting");
-    await expect(page.locator("#history-status")).toContainText("12 of 13");
-    await button("Next").click();
-    await expect(page.locator("#history-page-info")).toContainText("Page 2 of 2");
-    await open("Reporting comparison").click();
     const failure = page.locator("#run-failure");
-    await expect(failure).toContainText("Step 2 · Check displayed details");
-    await expect(failure.getByText("Ready <details>", { exact: true })).toBeVisible();
-    await expect(failure.getByText("Loading <review>", { exact: true })).toBeVisible();
-    await expect(failure.locator("details, review")).toHaveCount(0);
-    await expect(page.locator("#run-steps .run-step[data-status=skipped]")).toContainText("Continue");
+    await test.step("Open the original failure on the second History page", async () => {
+      await page.goto(session.url);
+      await button("Test Execution History").click();
+      await page.locator("#history-site").selectOption(baseURL);
+      await page.getByRole("radio", { name: "Failed", exact: true }).check();
+      await page.locator("#history-search").fill("Reporting");
+      await expect(page.locator("#history-status")).toContainText("12 of 13");
+      await button("Next").click();
+      await expect(page.locator("#history-page-info")).toContainText("Page 2 of 2");
+      await open("Reporting comparison").click();
+      await expect(failure).toContainText("Step 2 · Check displayed details");
+      await expect(failure.getByText("Ready <details>", { exact: true })).toBeVisible();
+      await expect(failure.getByText("Loading <review>", { exact: true })).toBeVisible();
+      await expect(failure.locator("details, review")).toHaveCount(0);
+      await expect(page.locator("#run-steps .run-step[data-status=skipped]")).toContainText("Continue");
+    });
 
-    await button("Copy failure summary").click();
     const summary = page.getByRole("textbox", { name: "Shareable Markdown summary" });
     const optIn = page.getByRole("checkbox", { name: /Include available report details/ });
-    await expect(summary).toHaveValue(new RegExp(failedId));
-    expect(await summary.inputValue()).not.toMatch(/Ready|Loading|dummy-input|private\.txt|127\.0\.0\.1/);
-    await optIn.check();
-    await expect(summary).toHaveValue(/Test: Reporting comparison/);
-    await expect(summary).toHaveValue(/Expected: Ready \\<details\\>/);
-    await expect(summary).toHaveValue(/Observed: Loading \\<review\\>/);
-    expect(await summary.inputValue()).not.toMatch(/dummy-input|private\.txt|127\.0\.0\.1/);
-    await button("Copy Markdown").click();
-    await expect(page.getByText("Summary copied.", { exact: true })).toBeVisible();
-    expect(writes).toEqual([await summary.inputValue()]);
-    await page.evaluate(() => {
-      Object.defineProperty(navigator, "clipboard", {
-        value: { writeText: async () => { throw new Error("Clipboard unavailable"); } }, configurable: true,
+    await test.step("Review Markdown and verify clipboard success and fallback", async () => {
+      await button("Copy failure summary").click();
+      await expect(summary).toHaveValue(new RegExp(failedId));
+      expect(await summary.inputValue()).not.toMatch(/Ready|Loading|dummy-input|private\.txt|127\.0\.0\.1/);
+      await optIn.check();
+      await expect(summary).toHaveValue(/Test: Reporting comparison/);
+      await expect(summary).toHaveValue(/Expected: Ready \\<details\\>/);
+      await expect(summary).toHaveValue(/Observed: Loading \\<review\\>/);
+      expect(await summary.inputValue()).not.toMatch(/dummy-input|private\.txt|127\.0\.0\.1/);
+      await button("Copy Markdown").click();
+      await expect(page.getByText("Summary copied.", { exact: true })).toBeVisible();
+      expect(writes).toEqual([await summary.inputValue()]);
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          value: { writeText: async () => { throw new Error("Clipboard unavailable"); } }, configurable: true,
+        });
       });
+      await button("Copy Markdown").click();
+      await expect(page.getByText("Text selected. Use your keyboard to copy it.", { exact: true })).toBeVisible();
+      await expect(summary).toBeFocused();
+      await button("Close preview").click();
     });
-    await button("Copy Markdown").click();
-    await expect(page.getByText("Text selected. Use your keyboard to copy it.", { exact: true })).toBeVisible();
-    await expect(summary).toBeFocused();
-    await button("Close preview").click();
-    await button("Back to history").click();
-    await expect(page.locator("#history-page-info")).toContainText("Page 2 of 2");
-    await expect(page.locator("#history-search")).toHaveValue("Reporting");
-    await expect(page.locator("#history-site")).toHaveValue(baseURL);
-    await expect(page.getByRole("radio", { name: "Failed", exact: true })).toBeChecked();
-    await open("Reporting restricted comparison").click();
-    await expect(failure).toContainText("No observed value recorded");
-    await expect(failure).toContainText("Sensitive diagnostic");
-    await button("Copy failure summary").click();
-    await optIn.check();
-    expect(await summary.inputValue()).not.toMatch(/synthetic-only|Sensitive diagnostic/);
+    await test.step("Return to the filtered page and open the restricted and reportless failures", async () => {
+      await button("Back to history").click();
+      await expect(page.locator("#history-page-info")).toContainText("Page 2 of 2");
+      await expect(page.locator("#history-search")).toHaveValue("Reporting");
+      await expect(page.locator("#history-site")).toHaveValue(baseURL);
+      await expect(page.getByRole("radio", { name: "Failed", exact: true })).toBeChecked();
+      await open("Reporting restricted comparison").click();
+      await expect(failure).toContainText("No observed value recorded");
+      await expect(failure).toContainText("Sensitive diagnostic");
+      await button("Copy failure summary").click();
+      await optIn.check();
+      expect(await summary.inputValue()).not.toMatch(/synthetic-only|Sensitive diagnostic/);
 
-    await button("Back to history").click();
-    await page.locator("#history-search").fill("");
-    await expect(page.locator("#history-status")).toContainText("13 of 13");
-    await button("Next").click();
-    await expect(page.locator("#history-page-info")).toContainText("Page 2 of 2");
-    await open("One test script").click();
-    await expect(failure.getByRole("heading", { name: "Run error", exact: true })).toBeVisible();
-    await expect(failure).toContainText("Runner stopped before any step was recorded");
-    await expect(page.locator("#run-report-meta")).toContainText(setupId);
-    await expect(page.locator("#run-steps .run-step")).toHaveCount(0);
-    await expect(page.locator("#run-artifacts a")).toHaveCount(0);
-    expect(requests).toEqual([]);
+      await button("Back to history").click();
+      await page.locator("#history-search").fill("");
+      await expect(page.locator("#history-status")).toContainText("13 of 13");
+      await button("Next").click();
+      await expect(page.locator("#history-page-info")).toContainText("Page 2 of 2");
+      await open("One test script").click();
+      await expect(failure.getByRole("heading", { name: "Run error", exact: true })).toBeVisible();
+      await expect(failure).toContainText("Runner stopped before any step was recorded");
+      await expect(page.locator("#run-report-meta")).toContainText(setupId);
+      await expect(page.locator("#run-steps .run-step")).toHaveCount(0);
+      await expect(page.locator("#run-artifacts a")).toHaveCount(0);
+      expect(requests).toEqual([]);
+    });
   } finally {
-    if (server) await stop(server);
-    await rm(dir, { recursive: true, force: true });
+    await test.step("Close the History fixture and remove its synthetic reports", async () => {
+      if (server) await stop(server);
+      await rm(dir, { recursive: true, force: true });
+    });
   }
 });
 
