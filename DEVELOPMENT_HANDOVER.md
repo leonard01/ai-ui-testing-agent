@@ -6,7 +6,7 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 ## Next proposal — Downloadable run report
 
-Start with a standalone HTML report for one completed test run. Use the existing Results and History workflow and agree the export content and mockup before implementation. [Portable report proposal](docs/design/reporting.md#next-decision).
+The next proposed increment is a standalone HTML report for one completed test run. The mockup shows the export preview with separate opt-ins for names and failure details, followed by the same report as it would appear offline. The preview design is ready for maintainer review. [Portable report proposal](docs/design/reporting.md#next-decision).
 
 ## Reporting checkpoint — Increment 2 accepted (2 December 2026)
 

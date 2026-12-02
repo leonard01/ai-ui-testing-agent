@@ -65,8 +65,12 @@ Validate a mixed batch with a pass before a failure, a reportable execution erro
 
 ## Next decision
 
-**Proposed increment 3 · Download a run report.** Let a reviewer open a completed run's report as a standalone HTML file in a regular browser. Start with one run, including reopened History results. Default to verdict, run reference, timestamp, timings and ordered step outcomes. Let the user preview and opt in to eligible test and step labels and failure details using the existing share safeguards. The first file is self-contained and uses the recorded run data. Attachment handling and suite exports are later scope decisions.
+**Proposed increment 3 · Download a run report.** Let a reviewer open a completed run's report as a standalone HTML file in a regular browser. Start with one run, including reopened History results.
+
+- **Download report** opens a preview in Results. The default includes verdict, run reference, timestamp, timings and numbered step outcomes in execution order.
+- Two options start unchecked. **Include test and step names** adds eligible labels. **Include failure details** adds the first failure's eligible comparison and diagnostic text. Use the existing share safeguards and label unavailable observations only when the selected details need that context.
+- **Download HTML** saves the content in the preview. The file uses recorded data, embedded styles and static markup. Attachments and suite exports are later scope decisions.
 
 Acceptance example. Download a passing report and a failing report, close the review app, then open both files. Compare the run references, order and verdicts with the original reports. Confirm the downloaded files contain only the fields shown in the preview.
 
-Agree the requirements and mockup before implementation. [Handover](../../DEVELOPMENT_HANDOVER.md#next-proposal--downloadable-run-report).
+Review the export preview and offline layout before implementation. [Handover](../../DEVELOPMENT_HANDOVER.md#next-proposal--downloadable-run-report).
