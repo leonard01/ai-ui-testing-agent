@@ -224,13 +224,20 @@ const savedFlowDiagnostics = new Set<string>(Object.values(flowRunMessage));
 const sensitiveReportLabel = /\b(?:login|log in|sign[ -]?in|user[ -]?name|password|passcode|passphrase|credentials?|token|secret|api[ _-]?key|authorization|bearer)\b/iu;
 const privateReportText = /[A-Za-z][A-Za-z0-9+.-]*:\/\/|www\.|[\\/][A-Za-z0-9_.~-]+[\\/]|(?:^|\s)[/\\]\S|\b[A-Z]:[\\/]|@|[A-Za-z0-9_-]{30,}|[\u0000-\u001f\u007f]/iu;
 
+function containsPrivateReportText(value: unknown) {
+  return typeof value === "string" && (sensitiveReportLabel.test(value) || privateReportText.test(value));
+}
+
+function shareReportText(value: unknown) {
+  return typeof value === "string" && value.length <= 500 && !containsPrivateReportText(value) ? value : undefined;
+}
+
 function failureShareDetails(report: RunReport, diagnosis: ReturnType<typeof diagnoseRun>) {
   const step = firstFailure(report);
   const comparable = step?.status === "assertion-failed" &&
     (step.actionKind === "assert-text" || step.actionKind === "assert-count" || step.actionKind === "assert-visible");
   const sensitive = [report.title, step?.description, step?.expected, step?.observed]
-    .some(value => typeof value === "string" && (sensitiveReportLabel.test(value) || privateReportText.test(value)));
-  const shareText = (value: unknown) => typeof value === "string" && value.length <= 500 ? value : undefined;
+    .some(containsPrivateReportText);
   const rawError = step?.error ?? report.error;
   const diagnostic = report.executionKind === "saved-flow"
     ? rawError && savedFlowDiagnostics.has(rawError) ? rawError : undefined
@@ -238,10 +245,10 @@ function failureShareDetails(report: RunReport, diagnosis: ReturnType<typeof dia
       ? "The runner could not record a comparison value for this assertion."
       : diagnosis.explanation;
   return {
-    testName: !sensitive ? shareText(report.title) : undefined,
-    stepDescription: comparable && !sensitive ? shareText(step.description) : undefined,
-    expected: comparable && !sensitive ? shareText(step.expected) : undefined,
-    observed: comparable && !sensitive && !step.observedIsDiagnostic ? shareText(step.observed) : undefined,
+    testName: !sensitive ? shareReportText(report.title) : undefined,
+    stepDescription: comparable && !sensitive ? shareReportText(step.description) : undefined,
+    expected: comparable && !sensitive ? shareReportText(step.expected) : undefined,
+    observed: comparable && !sensitive && !step.observedIsDiagnostic ? shareReportText(step.observed) : undefined,
     diagnostic,
   };
 }
@@ -850,7 +857,10 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         } else if (suitePath[2] && suite.state !== "finished") {
           json(res, 409, { error: "Test suite is still running" });
         } else {
-          json(res, 200, suiteSnapshot(suite));
+          const snapshot = suiteSnapshot(suite);
+          json(res, 200, !suitePath[2] && suite.state === "finished" ? {
+            ...snapshot, shareableTestNames: suite.entries.map(entry => shareReportText(entry.title) ?? null),
+          } : snapshot);
         }
         return;
       }

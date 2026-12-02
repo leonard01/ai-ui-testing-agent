@@ -32,7 +32,7 @@ Our upcoming architecture is **discovery → persistent application knowledge �
 
 **Latest Discovery checkpoint.** **Visible heading → Find text** checks exact text in a native HTML heading at that flow step. Leave the value blank to search the headings captured during verification. Page-wide and selected-area text checks are also available. Approved saved-flow tests retain the chosen scope. [Manual acceptance](docs/design/discovery.md#visible-heading-manual-acceptance) · [Interaction checklist](docs/design/discovery-interaction-checklist.md).
 
-**Execution reporting.** Results puts the first failing step and its available evidence near the top. Reopen a report from **Reports → Test Execution History**, or use **Copy failure summary** to review a Markdown summary before sharing. [Reporting acceptance](docs/design/reporting.md#manual-acceptance).
+**Execution reporting.** Results puts the first failing step and its available evidence near the top. Suite results show tests in execution order, with a **Failures only** filter and a **Copy suite summary** preview. Reopen either report from **Reports → Test Execution History**. [Reporting acceptance](docs/design/reporting.md#suite-triage-manual-acceptance).
 
 **Use saved flow.** New Test creates an interaction-only draft from one ordinary saved flow. Review and approve its fixed snapshot, save it to the website catalog, then execute it from Run Tests and inspect its History entry. [Increment 5 manual acceptance](docs/design/discovery.md#increment-5-manual-acceptance).
 

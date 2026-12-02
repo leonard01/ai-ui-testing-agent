@@ -4,11 +4,13 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
-## Next proposal — Suite failure triage
+## Current priority — Suite failure triage
 
 The maintainer accepted **Visible heading → Find text** on 2 December 2026. This closes the critical manual follow-up after reporting. Independent review remains pending. [Visible heading acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance).
 
-Suite failure triage is the next reporting proposal for scope review. Use the existing suite report to surface failed tests, open their existing reports and prepare a single reviewable batch summary. [Increment 2 proposal](docs/design/reporting.md#increment-2--suite-failure-triage-proposal).
+The maintainer approved reporting increment 2 with original execution order as the default. **Failures only** preserves test numbers and order, and drilldown returns to that filter. The suite report displays separate assertion-failure and execution-error counts and offers a reviewable Markdown batch summary. The optional test names use the existing private-data checks. Validation is in progress. [Suite triage manual acceptance](docs/design/reporting.md#suite-triage-manual-acceptance).
+
+Local typecheck, build and five focused Chromium regressions passed. Tests covered live progress, an all-pass suite, a restored mixed suite with an unavailable report, drilldown and filter return, safe summary preview, and the single-run reporting regression. Full deterministic CI follows the implementation checkpoint.
 
 ## Reporting checkpoint — Increment 1 accepted (2 December 2026)
 

@@ -1038,6 +1038,15 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <p id="suite-status" role="status" class="status"></p>
         <div id="suite-error" role="alert" class="error"></div>
         <div id="suite-summary" class="muted"></div>
+        <div id="suite-share"></div>
+        <fieldset id="suite-result-filter" class="catalog-status" hidden>
+          <legend>Show suite tests</legend>
+          <div class="catalog-status-options">
+            <label><input type="radio" name="suite-result-filter" value="all" checked>All tests</label>
+            <label><input type="radio" name="suite-result-filter" value="failed">Failures only</label>
+          </div>
+        </fieldset>
+        <p id="suite-result-empty" class="muted empty-state" role="status" hidden>No failed tests or execution errors.</p>
         <div id="suite-results"></div>
         <div id="suite-artifacts" class="artifact-links"></div>
       </div>
@@ -3331,21 +3340,45 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if (value === undefined) continue;
         fields.append(make("dt", label), make("dd", value === "" ? '"" (empty string)' : value));
       }
-      const share = make("button", "Copy failure summary", "secondary");
+      const details = Object.entries({
+        Test: result.shareableFailure?.testName,
+        "Step description": result.shareableFailure?.stepDescription,
+        Expected: result.shareableFailure?.expected,
+        Observed: result.shareableFailure?.observed,
+        Diagnostic: result.shareableFailure?.diagnostic,
+      }).filter(([, value]) => typeof value === "string");
+      const includeLabel = details.length ? "Include available report details after reviewing them for sensitive information" : "";
+      panel.append(heading, fields, ...reportShareControls("run", "Copy failure summary", "Shareable Markdown summary", includeLabel, include => {
+        const lines = ["## Test failure", "", "- Verdict: " + verdict];
+        if (validReportId(result.id)) lines.push("- Run ID: " + result.id);
+        if (startedAt) lines.push("- Started: " + new Date(startedAt).toISOString());
+        lines.push(index >= 0 ? "- Failed step: " + (index + 1) : setupError ? "- Failed during run setup" : "- No failing step recorded");
+        if (include) for (const [label, value] of details) lines.push("- " + label + ": " + markdownReportText(value));
+        return lines;
+      }));
+    }
+    function validReportId(id) {
+      return /^[a-f0-9-]{36}$/.test(id);
+    }
+    function markdownReportText(value) {
+      return value === "" ? '"" (empty string)' : value.replace(/[\\\x60*_{}\[\]<>()!#~|]/g, "\\$&");
+    }
+    function reportShareControls(key, label, outputLabel, includeLabel, summaryLines) {
+      const share = make("button", label, "secondary");
       share.type = "button";
       share.setAttribute("aria-expanded", "false");
-      share.setAttribute("aria-controls", "run-share-preview");
+      share.setAttribute("aria-controls", key + "-share-preview");
       const preview = make("section", null, "run-share-preview");
-      preview.id = "run-share-preview";
+      preview.id = key + "-share-preview";
       preview.hidden = true;
       const previewHeading = make("h4", "Review summary before copying");
-      previewHeading.id = "run-share-heading";
+      previewHeading.id = key + "-share-heading";
       preview.setAttribute("aria-labelledby", previewHeading.id);
       const output = make("textarea");
-      output.id = "run-share-text";
+      output.id = key + "-share-text";
       output.readOnly = true;
       output.rows = 7;
-      output.setAttribute("aria-label", "Shareable Markdown summary");
+      output.setAttribute("aria-label", outputLabel);
       const controls = make("div", null, "result-actions");
       const copy = make("button", "Copy Markdown");
       const close = make("button", "Close preview", "secondary");
@@ -3357,27 +3390,13 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const detailLabel = make("label", null, "confirm-label");
       const include = make("input");
       include.type = "checkbox";
-      const details = Object.entries({
-        Test: result.shareableFailure?.testName,
-        "Step description": result.shareableFailure?.stepDescription,
-        Expected: result.shareableFailure?.expected,
-        Observed: result.shareableFailure?.observed,
-        Diagnostic: result.shareableFailure?.diagnostic,
-      }).filter(([, value]) => typeof value === "string");
-      if (details.length) {
-        detailLabel.append(include, make("span", "Include available report details after reviewing them for sensitive information"));
+      if (includeLabel) {
+        detailLabel.append(include, make("span", includeLabel));
         preview.append(detailLabel);
       }
       preview.append(output, controls);
       const renderSummary = () => {
-        const lines = ["## Test failure", "", "- Verdict: " + verdict];
-        if (/^[a-f0-9-]{36}$/.test(result.id)) lines.push("- Run ID: " + result.id);
-        if (startedAt) lines.push("- Started: " + new Date(startedAt).toISOString());
-        lines.push(index >= 0 ? "- Failed step: " + (index + 1) : setupError ? "- Failed during run setup" : "- No failing step recorded");
-        if (include.checked) for (const [label, value] of details) {
-          lines.push("- " + label + ": " + (value === "" ? '"" (empty string)' : value.replace(/[\\\x60*_{}\[\]<>()!#~|]/g, "\\$&")));
-        }
-        output.value = lines.join("\n");
+        output.value = summaryLines(include.checked).join("\n");
         feedback.textContent = "";
       };
       const closePreview = () => {
@@ -3407,7 +3426,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           feedback.textContent = "Text selected. Use your keyboard to copy it.";
         }
       };
-      panel.append(heading, fields, share, preview);
+      return [share, preview];
     }
     let renderedLearningRun=null;
     let learningRequestInProgress=false;
@@ -3580,6 +3599,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         const back = make("button","Back to suite results","secondary");
         back.type="button";
         back.addEventListener("click",()=>{
+          suiteDetailRequest++;
           setResultKind("suite");
           $("suite-back-to-history").focus();
         });
@@ -4497,47 +4517,111 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         break;
       }
     }
-    function renderSuite(suite) {
-      resultContext = {name:"Website suite", url:suite.baseURL || resultContext?.url};
-      setResultKind("suite");
+    let renderedSuiteId;
+    let suiteDetailRequest = 0;
+    const suiteTestLabels = {
+      passed: "Passed", "assertion-failed": "Assertion failed", "execution-error": "Execution error",
+      queued: "Queued", running: "Running", unavailable: "Outcome unavailable",
+    };
+    function suiteTestStatus(item) {
+      if (item.state === "error") return "execution-error";
+      if (item.state === "queued" || item.state === "running") return item.state;
+      return item.verdict || "unavailable";
+    }
+    function renderSuite(suite, polling = false) {
+      const sameSuite = renderedSuiteId === suite.id;
+      const viewingMember = polling && sameSuite && currentWorkspace === "results" &&
+        $("results-panel").dataset.resultKind === "suite-detail";
+      renderedSuiteId = suite.id;
+      if (!viewingMember) {
+        resultContext = {name:"Website suite", url:suite.baseURL || resultContext?.url};
+        setResultKind("suite");
+      }
       hasResults = true;
       showWorkspace("results");
+      const finished = suite.state === "finished";
       const totals = suite.summary;
-      $("suite-status").textContent = suite.state === "running"
-        ? "Suite running — " + totals.completed + " of " + totals.total + " completed"
-        : "Suite complete — " + suite.verdict.toUpperCase();
-      $("suite-summary").textContent = totals.passed + " passed, " + totals.failed +
-        " failed, " + totals.errors + " runner errors; " + totals.completed +
+      $("suite-status").textContent = finished
+        ? "Suite complete — " + suite.verdict.toUpperCase()
+        : "Suite running — " + totals.completed + " of " + totals.total + " completed";
+      const tests = suite.tests.map((item, index) => ({
+        item, number: index + 1, status: suiteTestStatus(item), shareableName: suite.shareableTestNames?.[index],
+      }));
+      const passed = tests.filter(test => test.status === "passed").length;
+      const failed = tests.filter(test => test.status === "assertion-failed");
+      const errors = tests.filter(test => test.status === "execution-error");
+      $("suite-summary").textContent = passed + " passed, " + failed.length + " assertion failed, " +
+        errors.length + (errors.length === 1 ? " execution error; " : " execution errors; ") + totals.completed +
         " of " + totals.total + " completed";
+      const needsAttention = test => test.status === "assertion-failed" || test.status === "execution-error";
+      const issueTests = tests.filter(needsAttention);
+      const share = $("suite-share");
+      share.replaceChildren();
+      if (finished) {
+        const includeLabel = issueTests.some(test => test.shareableName) ? "Include available test names after reviewing them for sensitive information" : "";
+        share.append(...reportShareControls("suite", "Copy suite summary", "Suite summary Markdown", includeLabel, include => {
+          const lines = ["## Suite results", "", "- Verdict: " + (suite.verdict === "passed" ? "Passed" : "Failed")];
+          if (validReportId(suite.id)) lines.push("- Suite run ID: " + suite.id);
+          if (Number.isFinite(Date.parse(suite.startedAt))) lines.push("- Started: " + new Date(suite.startedAt).toISOString());
+          lines.push("- Passed: " + passed, "- Assertion failed: " + failed.length, "- Execution errors: " + errors.length);
+          if (issueTests.length) lines.push("", "### Failures");
+          for (const { item, number, status, shareableName } of issueTests) {
+            const name = include && shareableName ? " " + markdownReportText(shareableName) : "";
+            const ref = validReportId(item.runId) ? " · Run ID: " + item.runId : "";
+            lines.push("- Test #" + number + name + " · " + suiteTestLabels[status] + ref);
+          }
+          return lines;
+        }));
+      }
+      const filter = $("suite-result-filter");
+      filter.hidden = !finished;
+      if (!sameSuite || !polling || !finished) filter.querySelector('[value="all"]').checked = true;
       const list = $("suite-results");
       list.replaceChildren();
-      for (const item of suite.tests) {
+      for (const { item, number, status } of tests) {
         const card = make("div", null, "run-step");
-        card.style.marginTop = "8px";
-        const verdict = item.verdict || (item.state === "error" ? "runner error" : item.state);
-        card.append(make("strong", item.title + " — " + verdict.toUpperCase()));
+        card.dataset.status = status;
+        const head = make("div", null, "result-head");
+        const label = make("div");
+        label.append(make("strong", "#" + number + " · " + item.title),
+          make("span", suiteTestLabels[status], "verdict " + status));
+        head.append(label);
         if (item.durationMs !== undefined) {
-          card.append(make("span", " · " + (item.durationMs / 1000).toFixed(1) + "s", "muted"));
+          head.append(make("span", (item.durationMs / 1000).toFixed(1) + " s", "muted"));
         }
+        card.append(head);
         if (item.error) card.append(make("div", item.error, "error"));
-        if (item.detailAvailable && (item.state === "finished" || item.state === "error")) {
-          const details = make("button", "View details for " + item.title, "secondary");
-          details.type = "button";
-          details.addEventListener("click", async () => {
-            $("run-error").textContent = "";
-            try {
-              const result = await requestJSON("/api/runs/" + encodeURIComponent(item.runId));
-              renderResult(result, true);
-              $("run-status").textContent = "Viewing suite result: " + item.title;
-              $("run-results").scrollIntoView({ behavior: "smooth", block: "start" });
-            } catch (error) {
-              $("suite-error").textContent = error.message || String(error);
-            }
-          });
-          card.append(details);
+        if (item.state === "finished" || item.state === "error") {
+          if (item.detailAvailable && validReportId(item.runId)) {
+            const details = make("button", "View details for " + item.title, "secondary");
+            details.type = "button";
+            details.addEventListener("click", async () => {
+              const requested = ++suiteDetailRequest;
+              const isCurrent = () => requested === suiteDetailRequest && renderedSuiteId === suite.id &&
+                currentWorkspace === "results" && ["suite", "suite-detail"].includes($("results-panel").dataset.resultKind);
+              $("suite-error").textContent = "";
+              try {
+                const result = await requestJSON("/api/runs/" + encodeURIComponent(item.runId));
+                if (!isCurrent()) return;
+                $("run-error").textContent = "";
+                renderResult(result, true);
+                $("run-status").textContent = "Viewing suite result: " + item.title;
+                $("run-results").scrollIntoView({ behavior: "smooth", block: "start" });
+              } catch (error) {
+                if (isCurrent()) $("suite-error").textContent = error.message || String(error);
+              }
+            });
+            card.append(details);
+          } else card.append(make("p", "Report unavailable for this test.", "muted"));
         }
         list.append(card);
       }
+      filter.onchange = () => {
+        const failedOnly = finished && filter.querySelector('[value="failed"]').checked;
+        for (const [index, card] of [...list.children].entries()) card.hidden = failedOnly && !needsAttention(tests[index]);
+        $("suite-result-empty").hidden = !failedOnly || issueTests.length > 0;
+      };
+      filter.onchange();
       const links = $("suite-artifacts");
       links.replaceChildren();
       if (suite.report) {
@@ -4552,7 +4636,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       while (true) {
         await new Promise((done) => setTimeout(done, 500));
         const suite = await requestJSON("/api/suites/" + encodeURIComponent(id));
-        renderSuite(suite);
+        renderSuite(suite, true);
         if (suite.state === "finished") {
           void refreshHistory();
           break;
@@ -4566,6 +4650,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       updateRunButton();
       $("suite-error").textContent = "";
       $("suite-summary").textContent = "";
+      $("suite-share").replaceChildren();
+      $("suite-result-filter").hidden = true;
+      $("suite-result-empty").hidden = true;
       $("suite-results").replaceChildren();
       $("suite-artifacts").replaceChildren();
       $("suite-status").textContent = "Starting sequential test suite...";

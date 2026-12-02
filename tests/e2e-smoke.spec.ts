@@ -485,7 +485,11 @@ test.describe("@e2e-smoke application smoke", () => {
     await expect(page.locator("#suite-status")).toContainText(
       "Suite complete", { timeout: 45_000 });
     await expect(page.locator("#suite-status")).toContainText("PASSED");
-    await expect(page.locator("#suite-summary")).toContainText("2 passed, 0 failed");
+    await expect(page.locator("#suite-summary")).toContainText("2 passed, 0 assertion failed, 0 execution errors");
+    await page.getByRole("radio", { name: "Failures only", exact: true }).check();
+    await expect(page.locator("#suite-result-empty")).toBeVisible();
+    await expect(page.locator("#suite-results .run-step:visible")).toHaveCount(0);
+    await page.getByRole("radio", { name: "All tests", exact: true }).check();
     await expect(page.locator("#execution-panel")).toBeHidden();
     await expect(page.locator("#suite-output")).toBeVisible();
     await expect(page.locator("#single-output")).toBeHidden();

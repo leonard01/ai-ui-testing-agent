@@ -168,11 +168,22 @@ test("suite UI selects saved cases and drills into failure evidence", async ({ p
   await list.nth(1).check();
   await expect(page.locator("#suite-selection-status")).toContainText("2 tests selected");
   await expect(page.getByRole("button", { name: "Run selected suite" })).toBeEnabled();
-  await page.getByRole("button", { name: "Run selected suite" }).click();
+  let releasePolling!: () => void;
+  const polling = new Promise<void>(resolve => { releasePolling = resolve; });
+  await page.route(/\/api\/suites\/[a-f0-9-]{36}$/, async route => {
+    await polling;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await page.getByRole("button", { name: "Run selected suite" }).click();
+    await expect(page.locator("#suite-status")).toContainText("Suite running");
+    await expect(page.locator("#suite-result-filter")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Copy suite summary" })).toHaveCount(0);
+  } finally { releasePolling(); }
   await expect(page.locator("#suite-status")).toContainText("Suite complete", { timeout: 30000 });
-  await expect(page.locator("#suite-summary")).toContainText("1 passed, 1 failed");
+  await expect(page.locator("#suite-summary")).toContainText("1 passed, 1 assertion failed, 0 execution errors");
   await expect(page.locator("#suite-results .run-step")).toHaveCount(2);
-  await expect(page.locator("#suite-results")).toContainText("ASSERTION-FAILED");
+  await expect(page.locator("#suite-results")).toContainText("Assertion failed");
   await expect(page.getByRole("link", { name: "Open suite JSON report" })).toBeVisible();
   const button = page.getByRole("button", { name: "View details for Expected failure" });
   await button.click();

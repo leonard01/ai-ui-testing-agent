@@ -320,6 +320,91 @@ test("failure summaries review only shareable evidence and return to the filtere
   }
 });
 
+test("suite triage keeps execution order and reviews a safe summary from restored History @sanity", async ({ browser, page }) => {
+  const dir = await mkdtemp(join(tmpdir(), "ui-suite-triage-"));
+  const id = randomUUID();
+  const startedAt = "2026-11-21T01:00:00.000Z";
+  const names = ["Open task list", "Verify <completed> count", "Open blocked page", "Password: synthetic-only", "Legacy check"];
+  const verdicts = ["passed", "assertion-failed", "execution-error", undefined, "passed"] as const;
+  const tests = names.map((title, index) => ({
+    title, fileId: "reviewed-1795222800000-" + String(index).padStart(8, "0") + ".json",
+    state: index === 3 ? "error" : "finished", verdict: verdicts[index], runId: randomUUID(),
+    ...(index === 3 && { error: "Synthetic local runner diagnostic" }),
+  }));
+  let server: Server | undefined;
+  try {
+    const batchDir = join(dir, "run-results", "suites", id);
+    await mkdir(batchDir, { recursive: true });
+    const savedBatch = JSON.stringify({
+      id, state: "finished", startedAt, finishedAt: "2026-11-21T01:00:05.000Z", baseURL: "http://127.0.0.1:3000", tests,
+    });
+    await writeFile(join(batchDir, "report.json"), savedBatch);
+    for (const item of tests.slice(0, 4)) {
+      const runDir = join(dir, "run-results", item.runId);
+      await mkdir(runDir, { recursive: true });
+      await writeFile(join(runDir, "run-metadata.json"), JSON.stringify({ ...item, startedAt, suiteId: id }));
+      if (item.verdict) {
+        const report: RunReport = {
+          schemaVersion: 1, testId: item.fileId, title: item.title, status: item.verdict,
+          startedAt, durationMs: 10, artifacts: {}, evidenceErrors: [],
+          steps: item.verdict === "assertion-failed" ? [{
+            id: "check", description: "Check completed count", actionKind: "assert-text", status: "assertion-failed",
+            durationMs: 10, expected: "1 completed", observed: "0 completed",
+          }] : [],
+        };
+        await writeFile(join(runDir, "report.json"), JSON.stringify(report));
+      }
+    }
+    const session = await start(dir, browser);
+    server = session.server;
+    await page.goto(session.url);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("Test Execution History").click();
+    await button("Open results").click();
+    const titles = page.locator("#suite-results .run-step:visible strong");
+    const title = (index: number) => "#" + (index + 1) + " · " + names[index];
+    await test.step("Filter in place and drill into reports with original execution numbers", async () => {
+      await expect(page.locator("#suite-summary")).toHaveText("2 passed, 1 assertion failed, 2 execution errors; 5 of 5 completed");
+      await expect(titles).toHaveText(names.map((_, index) => title(index)));
+      await expect(page.locator("#suite-results .run-step").last()).toContainText("Report unavailable for this test.");
+      await page.getByRole("radio", { name: "Failures only", exact: true }).check();
+      await expect(titles).toHaveText([title(1), title(2), title(3)]);
+      await button("View details for " + names[1]).click();
+      await expect(page.locator("#run-failure")).toContainText("1 completed");
+      await button("View details for " + names[2]).click();
+      await expect(page.locator("#run-summary")).toContainText(names[2]);
+      await button("Back to suite results").click();
+      await expect(titles).toHaveText([title(1), title(2), title(3)]);
+      await expect(page.getByRole("radio", { name: "Failures only", exact: true })).toBeChecked();
+      await button("View details for " + names[3]).click();
+      await expect(page.locator("#run-failure")).toContainText("Synthetic local runner diagnostic");
+      await button("Back to suite results").click();
+      await page.getByRole("radio", { name: "All tests", exact: true }).check();
+      await expect(titles).toHaveText(names.map((_, index) => title(index)));
+    });
+    await test.step("Share recorded outcomes and safe opt-in names without rewriting the suite", async () => {
+      await button("Copy suite summary").click();
+      const preview = page.getByRole("textbox", { name: "Suite summary Markdown" });
+      await expect(preview).toHaveValue(new RegExp(id));
+      await expect(preview).toHaveValue(/Execution errors: 2/);
+      await expect(preview).toHaveValue(new RegExp(tests[3].runId));
+      expect(await preview.inputValue()).not.toMatch(/Verify|synthetic-only|127\.0\.0\.1|local runner diagnostic/);
+      await page.getByRole("checkbox", { name: /Include available test names/ }).check();
+      await expect(preview).toHaveValue(/Verify \\<completed\\> count/);
+      expect(await preview.inputValue()).not.toMatch(/synthetic-only|127\.0\.0\.1|local runner diagnostic/);
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async () => { throw new Error("Clipboard unavailable"); } }, configurable: true,
+      }));
+      await button("Copy Markdown").click();
+      await expect(page.getByText("Text selected. Use your keyboard to copy it.", { exact: true })).toBeVisible();
+      expect(await readFile(join(batchDir, "report.json"), "utf8")).toBe(savedBatch);
+    });
+  } finally {
+    if (server) await stop(server);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("restoration ignores incomplete, corrupt and unrecognized directories", async ({ browser, page }) => {
   const dir = await mkdtemp(join(tmpdir(), "ui-history-bad-"));
   const ignored = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
