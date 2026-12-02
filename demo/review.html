@@ -3593,9 +3593,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         coverageNotice.append(make("h3", "Requirement coverage incomplete or unverified"), make("p", "Execution verdict applies only to executed steps."));
         for (const row of coverage) coverageNotice.append(make("p", row.id + " — " + row.text + ": " + row.issue));
       }
-      const diagnosis = didPass ? "" : diagnosticText(result);
-      $("run-diagnosis").hidden = !diagnosis;
-      $("run-diagnosis").textContent = diagnosis;
+      $("run-diagnosis").hidden = didPass || !result.diagnosis;
+      $("run-diagnosis").textContent = didPass ? "" : diagnosticText(result);
       const links = $("run-artifacts");
       links.replaceChildren();
       for (const [key, label] of [
