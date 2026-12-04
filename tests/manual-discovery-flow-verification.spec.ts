@@ -328,7 +328,15 @@ test("choose a dynamically rendered results area and reject the same text in a t
     await expect(scope).toHaveCSS("font-weight", "700");
     await expect(checkRow.getByText("Expected text", { exact: true })).toBeVisible();
     await expect(checkRow).toContainText("Leave blank to inspect captured text during verification.");
-    await button("Verify with test run").click();
+    async function verifyFlow() {
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/verify")),
+        button("Verify with test run").click(),
+      ]);
+      expect(response.ok()).toBe(true);
+      return response.json();
+    }
+    await verifyFlow();
     const results = page.locator("#manual-flow-text-results");
     const search = page.getByLabel("Search captured text", { exact: true });
     await search.fill("Review report");
@@ -355,7 +363,7 @@ test("choose a dynamically rendered results area and reject the same text in a t
       return response.json();
     }
     await saveFlow();
-    await button("Verify with test run").click();
+    await verifyFlow();
     await expect(page.locator("#manual-flow-verdict")).toContainText("Observation ready");
     const observationScope = page.locator("#manual-flow-text-scope");
     await expect(observationScope).toHaveText("Search scope · Saved area · Task list");
@@ -379,11 +387,7 @@ test("choose a dynamically rendered results area and reject the same text in a t
     await expect(scope.locator("option:checked")).toHaveText("Saved area · Task list");
     await expect(expectedText).toHaveValue("Review report");
     f.variant("toast-only");
-    const [toastResponse] = await Promise.all([
-      page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/verify")),
-      button("Verify with test run").click(),
-    ]);
-    const toastOnly = await toastResponse.json();
+    const toastOnly = await verifyFlow();
     expect(toastOnly).toMatchObject({ status: "failed", failed: 1, textObservation: { entries: [], expectation: { after: 0 } } });
     const resultScope = page.locator("#manual-flow-run-steps li").nth(2).getByText("Search scope · Saved area · Task list", { exact: true });
     await expect(resultScope).toBeVisible();
