@@ -4,13 +4,13 @@
 
 Product name approved 4 December 2026. [#166 — Branding and public project website](https://github.com/leonard01/ai-ui-testing-agent/issues/166) tracks visible rebranding and a static project website for the v0.3 launch, subject to release readiness and design approval. No repository/package rename or deployment without separate approval. The core platform is deterministic; AI assistance is an optional architectural layer.
 
-Updated 29 November 2026 · Directional milestones, not fixed delivery dates.
+Updated 4 December 2026 · Directional milestones, not fixed delivery dates.
 
 ## Vision
 
 A unified environment for designing, reviewing, executing and maintaining tests across application layers, with AI assistance and human-controlled expectations. The platform should remain useful without an AI connection: approved tests, manual editing, deterministic execution, reporting and CI/CD must not depend on model availability.
 
-The current focus is browser-based UI testing. We intend to reach a stable, useful UI milestone at v0.5 before shifting the main development focus to REST API testing. UI testing will continue to evolve; individual testing disciplines do not need to reach v1.0 before we develop another.
+The current focus is browser-based UI testing. We intend to establish reusable UI components, dynamic deterministic execution and then optional application intelligence before expanding into REST API testing. UI testing will continue to evolve; individual testing disciplines do not need to reach v1.0 before we develop another.
 
 ## Release roadmap
 
@@ -18,10 +18,11 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 | --- | --- | --- |
 | v0.1–v0.2 | Natural-language browser tests, human review, Playwright execution, incremental editing, early site memory | Existing prototype |
 | v0.3 | Reliable UI test lifecycle, deterministic Discovery and flow reuse, reporting, TestLattice visual refresh | Feature freeze · presentation and release validation |
-| v0.4 | Independent application discovery, persistent evidence-based knowledge, state-aware generation and learning | Planned — next engineering priority |
-| v0.5 | Professional test workspace, reporting, CI/CD and multi-module foundations | Planned — UI milestone |
-| v0.6 | Initial REST API testing and shared platform integration | Planned |
-| Beyond v0.6 | Mixed-protocol execution, repository intelligence, broader integration and testing disciplines | Exploratory |
+| v0.4 | Versioned reusable components, test composition, typed static parameters, initial linear visual builder | Planned — next primary release |
+| v0.5 | Runtime data, dynamic assertions, conditional flows and branch coverage | Provisional |
+| v0.6 | Application intelligence, optional AI and memory reactivation gates | Provisional |
+| v0.7 | Initial REST API testing and shared platform integration | Provisional |
+| Beyond v0.7 | Mixed-protocol execution, repository intelligence, broader integration and testing disciplines | Exploratory |
 
 ### v0.3 — Reliable UI test lifecycle
 - Optimise model context and completion budgets; expose measured token consumption and rate-limit diagnostics.
@@ -44,7 +45,22 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 | 4 | Deliver the TestLattice visual refresh [#168](https://github.com/leonard01/ai-ui-testing-agent/issues/168) | Capture the baseline, then refresh the theme, branding, workspace, existing screens and reports. Verify responsive and accessible presentation and preserve workflow behaviour. [Visual acceptance checklist](docs/manual-testing/testlattice-ui-refresh.md). |
 | 5 | Validate the release candidate | Run full deterministic regression on the candidate and reconcile applicable safety and quality gates. Obtain explicit maintainer approval before merging, tagging or publishing. |
 
-### v0.4 — Application discovery and intelligence
+### v0.4 — Component-based test construction (next primary release)
+
+**Maintainer decision, 4 December 2026:** component composition takes priority over intelligent memory and nondeterministic generation. See the [v0.4 release plan](docs/design/v0.4-component-release.md) and [#164](https://github.com/leonard01/ai-ui-testing-agent/issues/164). Deliver extraction and revisioned library, deterministic sequential composition, typed author-supplied parameters, an initial linear graphical builder, dependency protections and component-aware reporting. Explicit approved snapshots stay immutable. Agree each increment before implementation; begin only after v0.3 release and next-sprint approval.
+
+Deterministic knowledge (element identity, component revisions and explicit dependencies) remains a foundation. Automatic memory retrieval, learning and AI-assisted recommendations stay disabled under #163. [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) remains open and blocks reactivation, not the isolated component release once isolation is verified. Authentication remains paused.
+
+**Secondary candidate:** [#165](https://github.com/leonard01/ai-ui-testing-agent/issues/165) A/B per-step screenshots and local visual playback if stable; no AI review yet, no delay to core component release. Saved element type in flow picker and smaller UX improvements may be scoped separately.
+
+### v0.5 — Dynamic deterministic automation (provisional)
+- Remaining #164 runtime capture, typed outputs, arithmetic and dynamic assertions, bounded observation, IF/ELSE, AND/OR/NOT and additional Boolean operators as useful.
+- Extend the same visual editor to branches/joins; explicit state contracts, selected-path evidence and branch coverage.
+- Synthetic price-feed and auction acceptance with independent expectations, controlled concurrency/fault fixtures and no real transactions. Conditions must not hide assertion failures; no arbitrary code or unbounded loops.
+
+### v0.6 — Application intelligence and optional AI (provisional)
+- Resume #104/#129/#130 only after explicit approval and #159 mutation acceptance; build on verified components rather than inventing individual interactions. #165 C optional AI execution audit and provider work/benchmarks remain separate staged scope.
+- Preserve memory code, evidence, tests and earlier targets; no automatic reactivation. The following historical plan is retained as design context and does not override the component-first decision.
 
 The next memory release retains [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) as a reactivation gate. Backlog design work includes [page labels for scanned controls](docs/design/discovery.md#backlog--identify-scanned-controls-before-saving), [suite naming and the Run Tests redesign](docs/website-test-suites.md#backlog--refactor-run-tests-and-add-suite-management), and further reporting expansion.
 
@@ -58,7 +74,7 @@ The next memory release retains [#159](https://github.com/leonard01/ai-ui-testin
 
 **Earlier prototypes (paused):** Authentication and advanced discovery are inactive in the default workspace. Their code, stored data and regression coverage are preserved. Ordinary test generation and execution continue.
 
-Development order:
+Historical memory design sequence (not active v0.4 work):
 
 1. **Discovery architecture and contracts.** Define independent discovery boundaries, an evidence/provenance model, application/environment scope, stable identities and page/state representations. Establish migration or coexistence with the existing prerequisite and control-memory prototypes.
 2. **Read-only discovery.** Build a dedicated discovery entry point independent of test generation; catalogue supported HTML elements, semantics, interactions, hierarchy, containers, links and known navigation. Bound depth, page count, time and scope. Represent incomplete, blocked and ambiguous discovery explicitly; never claim comprehensive coverage from a partial crawl.
@@ -75,7 +91,7 @@ A persistent requirements repository with stable IDs, test links, coverage gaps 
 
 Acceptance for the current Discovery release requires the deterministic Discovery and reporting lifecycle, verified memory isolation (#163), correction of DISC-R02 and all applicable existing safety/quality gates. The following memory release requires conservative state/transition learning, generation consuming relevant evidence without overriding tester intent and measured comparisons against the existing baseline.
 
-**v0.4 proposed release quality gates (29 November 2026).** The maintainer prioritizes a measurable generation-success target rather than requiring perfect nondeterministic output. Adopt a target of at least 95% first-model-pass generation fidelity on supported scenarios, after deterministic validation/correction but without model retry or manual edits; at least 98% final fidelity after bounded automatic recovery; and at least 99% final structured-schema acceptance. Report clean unrepaired first-pass fidelity separately. These are engineering targets, not measured results or a claim about arbitrary sites. Use a frozen representative acceptance suite of at least 100 distinct scenarios, including held-out workflows, multi-state interactions, negative requirements and ambiguous targets; repeat cases to measure variability and report coverage and uncertainty. The final release gate remains subject to maintainer acceptance.
+**Historical memory-release quality targets (29 November 2026; retained for v0.6 planning).** The maintainer prioritizes a measurable generation-success target rather than requiring perfect nondeterministic output. Adopt a target of at least 95% first-model-pass generation fidelity on supported scenarios, after deterministic validation/correction but without model retry or manual edits; at least 98% final fidelity after bounded automatic recovery; and at least 99% final structured-schema acceptance. Report clean unrepaired first-pass fidelity separately. These are engineering targets, not measured results or a claim about arbitrary sites. Use a frozen representative acceptance suite of at least 100 distinct scenarios, including held-out workflows, multi-state interactions, negative requirements and ambiguous targets; repeat cases to measure variability and report coverage and uncertainty. The final release gate remains subject to maintainer acceptance.
 
 **Next memory-release blocker, conditional deferral — application mutation testing ([#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159)).** #159 is not resolved. It may move out of this release only after #163 proves learning/retrieval/recovery are disabled in the shipped default workspace. Acquire and explicitly approve valid site memory, freeze it, then change data, control identity/availability and navigation or workflow structure at the same origin and URL. Compare memory off, empty and populated using independent expectations and real execution. Verify valid knowledge remains useful, current evidence takes priority, false positives and unintended actions are prevented, and invalid evidence can be quarantined and replaced only with explicit approval. All deterministic mutation cases and relevant controlled live comparisons must be evaluated before memory is released or reactivated; later-state uncertainty must be reported rather than assumed away.
 
@@ -83,14 +99,9 @@ Acceptance for the current Discovery release requires the deterministic Discover
 
 Require all deterministic regressions and critical safety/requirement-preservation checks to pass, and actionable recovery guidance for all supported failure categories exercised by the acceptance suite. Distinguish generation fidelity from runtime execution and human review. Do not count incomplete runs, quota errors or unavailable sites as passes; report them separately and require completion of the planned acceptance evaluation before declaring the target met. Do not retune on the held-out acceptance set. Preserve independent expectations and report results by workflow/site family as well as aggregate rates. No release readiness claim from a six-case exploratory memory benchmark.
 
-**Next-release priority (after v0.3):** [#164 — Reusable components, visual test composition and dynamic deterministic flows](https://github.com/leonard01/ai-ui-testing-agent/issues/164). Deliver incrementally: (A) component extraction/library and revisioning; (B) sequential test composition; (C) typed parameters and runtime data capture; (D) dynamic assertions and bounded observations; (E) IF/ELSE and compound Boolean conditions; (F) graphical test designer over the same execution model; (G) verified state contracts and component/branch reporting; (H) controlled dynamic-site acceptance (price feed and auction scenarios). Agree and validate each increment independently; A–B are the initial next-release priority, later slices subject to acceptance and release planning. No AI dependency, no v0.3 implementation. Dynamic tests complement rather than replace mocks for reproducible faults and rare states. Preserve required assertions, fail closed on ambiguous evidence, and coordinate #130, Discovery and deterministic application memory.
 
-**Next-release Discovery usability backlog:** [show the saved element type beside its name in the Flows picker](docs/design/discovery.md#next-release-backlog--show-saved-element-type-in-flows). Review how both fields fit at narrow widths.
-
-**Next-release reporting enhancement (after v0.3):** [#165 — Per-step execution screenshots, visual replay and optional AI evidence review](https://github.com/leonard01/ai-ui-testing-agent/issues/165). Capture actual browser evidence for every attempted step when full capture is selected, preserve immutable run/step association and inspect it in Results/History. Deliver deterministic capture and replay before explicit opt-in vision-capable AI audit of selected results and screenshots. AI findings remain advisory, never alter execution verdicts or expectations; apply privacy, redaction, storage and provider-cost controls. No v0.3 scope change.
-
-### v0.5 — Professional test workspace and platform foundations
-- Consistent design system, dark/light themes, optional alternative dark theme and system preference; persist selection and validate accessibility contrast.
+### Cross-release backlog — professional workspace and platform foundations
+- Build on v0.3 #168 design system and themes; refine consistency and accessibility incrementally.
 - Refine test explorer, editor, test organisation, evidence and failure investigation. Consider visual element inspection and scoped DOM assertions based on backlog priority.
 - Review a page selector within website suites in Run Tests and move suite deletion into dedicated Suite Management. [Run Tests backlog](docs/website-test-suites.md#backlog--refactor-run-tests-and-add-suite-management).
 - Review daily run trends and their History drilldown, then scope version-aware comparisons separately. Continue improving requirement coverage, AI usage and reproducibility. [Reporting design](docs/design/reporting.md).
@@ -98,12 +109,14 @@ Require all deterministic regressions and critical safety/requirement-preservati
 - Prepare a modular architecture with shared lifecycle, reporting, memory and AI services; extract boundaries through real reuse rather than speculative rewriting.
 - Revisit repository and product naming. UI milestone, not completion of all UI features.
 
-### v0.6 — REST API testing prototype
+
+### v0.7 — REST API testing prototype (provisional)
 - Deterministic HTTP runner, request/response editor, methods, headers, authentication through secure references, environment variables and assertions.
 - OpenAPI import/discovery, natural-language generation and explicit review of expected responses.
 - Shared requirements, memory, reporting, test organisation and CI/CD.
 - Begin with manually authored and executable API tests without AI, then add AI assistance.
 - Establish foundations for mixed UI/API workflows, shared variables, data setup/cleanup and later protocol adapters.
+
 
 ## Longer-term workstreams (not committed to release numbers)
 
