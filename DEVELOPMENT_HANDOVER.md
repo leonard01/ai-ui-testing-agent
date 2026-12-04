@@ -28,6 +28,8 @@ The maintainer approved the [saved-element presentation mockup](docs/design/disc
 
 The new Chromium case reproduced the missing all-saved summary on the baseline. It passed after the change, including an overlapping replacement control, a saved alias, unchanged stored records and a failed saved-list read. The mixed scan test passed with whole-scan counts, keyboard focus, preserved selections and explicit confirmation for a new control. The existing bulk-selection assertions now check the status and absence of a selection control on each overlap. The scanner, save API and locator matching are intact. The wrong-target execution finding in DISC-R02 has its own open correction decision.
 
+The Windows scanner rerun returned `unavailable` during its first direct API call. Its trace reported incomplete navigation or DOM inspection. This exposed a display edge case in the new summary logic. An unavailable scan now shows its failure reason, and the no-controls message is reserved for scans that completed at least partially. The HTTP-error regression checks both messages.
+
 Follow the [saved positions manual checklist](docs/manual-testing/discovery-saved-positions.md). Independent review and maintainer acceptance are pending.
 
 ## Current Discovery correction · New Flow

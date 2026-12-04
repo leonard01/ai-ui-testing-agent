@@ -137,6 +137,7 @@ test("the scanner reports partial coverage and clears found results after an HTT
     await expect(table.getByRole("textbox")).toHaveCount(1);
     await scan("/missing");
     await expect(status).toContainText("HTTP error");
+    await expect(status).not.toContainText("No standard interactive elements found");
     await expect(table).toBeHidden();
     expect(await readdir(root)).toEqual(["discovery-scan-history.json"]);
   } finally {

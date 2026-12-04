@@ -6516,10 +6516,11 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             await loadSaved(scan.url);
           }
           foundElements = report.elements;
+          const scanned = report.status === "observed" || report.status === "partial";
           const message = report.status === "observed" ? "" : report.status === "partial" ? "Partial scan." : "Could not scan the page.";
-          const empty = report.status !== "failed" && !foundElements.length ? "No standard interactive elements found." : "";
+          const empty = scanned && !foundElements.length ? "No standard interactive elements found." : "";
           scanStatus.textContent = [message, empty, ...report.limitations, report.saveUnavailable, report.historyWarning].filter(Boolean).join(" ");
-          if (report.status === "observed" || report.status === "partial") void loadHistory();
+          if (scanned) void loadHistory();
         } catch (error) {
           scanStatus.textContent = error.message || "Could not scan the page.";
         } finally {
