@@ -30,11 +30,17 @@ The loopback review server takes a constructor-only `experimentalMemory` opt-in 
 
 The new default-server regression failed on the previous code at a retained locator hint in the provider request. After the change, the first Windows run reached its deadline during generation after restart. The opted-in execution case reached a local fixture navigation deadline. The isolated default-server rerun passed with the original assertions and deadline, covering empty/populated provider request and estimate equality, ordinary execution, blocked routes, restart and unchanged memory files. See the [manual memory isolation checklist](docs/manual-testing/release-memory-isolation.md) and [release sequence](ROADMAP.md#current-release-sequence).
 
-Implementation `4b35ad9` passed [full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47343214592) with typecheck, build, capability checks, 423 unit tests, 12 smoke cases and all 401 browser and structured runner cases. Both the default isolation and explicit opt-in regressions passed. Live Groq was skipped. The next code blocker is DISC-R02. Its open decision is how to recover existing position-only records and signed test snapshots when identity cannot be confirmed.
+Implementation `4b35ad9` passed [full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47343214592) with typecheck, build, capability checks, 423 unit tests, 12 smoke cases and all 401 browser and structured runner cases. Both the default isolation and explicit opt-in regressions passed. Live Groq was skipped. See the DISC-R02 checkpoint for the saved-control identity correction.
 
 ## Run Tests backlog
 
 The maintainer requested a [Run Tests and Suite Management redesign](docs/website-test-suites.md#backlog--refactor-run-tests-and-add-suite-management). Consider replacing **Execution URL** with a page selector inside the selected website suite, remove suite deletion from the run screen, and provide a dedicated management screen. Review URL overrides, older unassigned scripts and multi-page batches in the design. Implementation is pending mockup review.
+
+## Current Discovery checkpoint · DISC-R02 saved target identity
+
+The maintainer approved blocking a flow action when identity is uncertain and requiring explicit reselection and fresh test approval. The shared flow runner now requires a matching, unique page-scoped identity fingerprint on the pinned live element. New scans capture bounded DOM identifiers and labels without recording raw label text or editable values. Older position-only records remain readable and their interactions stop with recovery guidance.
+
+**Review as new target** in Elements uses a fresh scan and explicit confirmation to save a distinct record at an overlapping position. Existing records, flow references and signed snapshots stay intact. Edit the flow to select the new record, then approve a fresh test. See the [engineering finding](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) and [manual acceptance checklist](docs/manual-testing/discovery-target-identity.md).
 
 ## Current Discovery checkpoint · Find text scope
 

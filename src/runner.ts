@@ -84,7 +84,7 @@ export async function runTest(
   return executeTest(input, options, suppliedBrowser);
 }
 
-type FlowTargets = ReadonlyMap<string, SavedDiscoveryElement["type"]>;
+type FlowTargets = ReadonlyMap<string, Pick<SavedDiscoveryElement, "type" | "identityFingerprint">>;
 type FlowTextCapture = {
   afterStepId?: string;
   findSteps?: ReadonlySet<string>;
@@ -371,7 +371,7 @@ async function executeTest(
                 controlObservation = candidate;
             } catch { /* Learning must never change execution. */ }
           }
-          if (pinned && discovery?.get(step.id) === "file") await attachFlowDemoFile(pinned);
+          if (pinned && discovery?.get(step.id)?.type === "file") await attachFlowDemoFile(pinned);
           else if (action.kind === "click") {
             let before:ApplicationDiscovery|undefined,observedName:string|undefined;
             if(options.onVerifiedTransition&&transitionAttempts<4){
@@ -400,14 +400,14 @@ async function executeTest(
           }
           else if (action.kind === "hover") await target.hover();
           else if (action.kind === "fill") {
-            const type = discovery?.get(step.id);
+            const type = discovery?.get(step.id)?.type;
             if (pinned && type && isFlowNativeValueType(type)) await fillNativeFlowValue(pinned, type, action.value);
             else {
               if (pinned && type === "number") await validateFlowNumber(pinned, action.value);
               await (pinned ?? target).fill(action.value);
             }
           }
-          else if (pinned && discovery?.get(step.id) === "disclosure" && (action.kind === "check" || action.kind === "uncheck"))
+          else if (pinned && discovery?.get(step.id)?.type === "disclosure" && (action.kind === "check" || action.kind === "uncheck"))
             await setFlowDisclosure(pinned, action.kind === "check");
           else if (action.kind === "check") await (pinned ?? target).check();
           else if (action.kind === "uncheck") await (pinned ?? target).uncheck();

@@ -76,10 +76,10 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
         ${variant === "credential-form" ? '<input type="text" autocomplete="one-time-code">' : ""}
       </form>
       <section>${variant === "missing" ? "<p>Removed</p>" : `<button ${variant === "disabled" ? "disabled" : ""} onclick="${action}">Middle</button>`}</section>
-      <input type="checkbox" onchange="record('check:' + this.checked)">
+      <input id="complete-task" type="checkbox" onchange="record('check:' + this.checked)">
       <aside><button onclick="record('alternative:' + document.getElementById('field').value)">Alternative</button></aside>
       ${nativeControls ? `<section>
-        <select ${nativeVariant === "multiple-select" ? "multiple" : ""} onchange="record('delivery:' + this.value)">
+        <select id="delivery" ${nativeVariant === "multiple-select" ? "multiple" : ""} onchange="record('delivery:' + this.value)">
           <option value="regular">Standard</option><option value="quick">Express</option>
           <optgroup label="Disabled group" disabled><option>Unavailable</option></optgroup>
           ${nativeVariant === "duplicate-option" ? '<option value="duplicate">Express</option>' : ""}
@@ -87,7 +87,7 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
         <input type="radio" name="packing" value="box" checked>
         <input type="radio" name="packing" value="bag" ${nativeVariant === "disabled-radio" ? "disabled" : ""}
           onchange="record('packing:' + this.value + ':' + this.checked)">
-        <input type="number" min="-5" max="${nativeVariant === "tight-range" ? "2" : "10"}" step="0.5" value="1"
+        <input id="quantity" type="number" min="-5" max="${nativeVariant === "tight-range" ? "2" : "10"}" step="0.5" value="1"
           oninput="record('quantity:' + this.value)">
         <div role="combobox" aria-label="Custom delivery" aria-expanded="false" tabindex="0"></div>
         <select multiple><option>Multiple</option></select>
@@ -103,10 +103,10 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
         <p hidden id="paragraph">Task details</p><div hidden role="status" id="toast">Task details</div>
         <div role="heading" aria-level="2">Task details</div>` : ""}
       ${variant === "deferred" ? `<div>
-        <input data-deferred disabled oninput="record('new1:' + this.value)">
-        <input data-deferred readonly oninput="record('new2:' + this.value)">
-        <textarea data-deferred disabled oninput="record('new3:' + this.value)"></textarea>
-        <input data-deferred type="checkbox" disabled onchange="record('newcheck:' + this.checked)">
+        <input id="deferred-first" data-deferred disabled oninput="record('new1:' + this.value)">
+        <input id="deferred-second" data-deferred readonly oninput="record('new2:' + this.value)">
+        <textarea id="deferred-notes" data-deferred disabled oninput="record('new3:' + this.value)"></textarea>
+        <input id="deferred-check" data-deferred type="checkbox" disabled onchange="record('newcheck:' + this.checked)">
       </div>` : ""}
       </main><script>
         function showDetails() {
@@ -859,7 +859,7 @@ test("the shared runner refuses multiple live matches without interacting", asyn
         { id: "setup", description: "Open", action: { kind: "navigate", url: f.url } },
         { id: "click", description: "Click", action: { kind: "click", target: { by: "css", value: "button" } } },
       ],
-    }, f.url, new Map([["click", "button"]]), browser);
+    }, f.url, new Map([["click", { type: "button" }]]), browser);
     expect(result.steps[1]).toMatchObject({ status: "execution-error", error: "The saved target matched more than one element." });
     expect(result.artifacts).toEqual({});
     expect(f.events).toEqual([]);

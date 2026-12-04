@@ -177,7 +177,7 @@ test("demo attachment rejects another page and a multiple-file input", async ({ 
         steps: [
           { id: "navigate", description: "Open fixture", action: { kind: "navigate", url } },
           { id: "attach", description: "Attach demo file", action: { kind: "click", target: { by: "css", value: "#demo-attachment" } } },
-        ] }, url, new Map([["attach", "file"]]), browser);
+        ] }, url, new Map([["attach", { type: "file" }]]), browser);
       expect(report.status).toBe("execution-error");
       expect(report.steps[0].status).toBe("passed");
       expect(report.steps[1].error).toContain(message);

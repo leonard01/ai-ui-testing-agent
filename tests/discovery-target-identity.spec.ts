@@ -1,0 +1,164 @@
+import { expect, test } from "@playwright/test";
+import { createHmac, randomUUID } from "node:crypto";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createReviewServer } from "../src/review-server.js";
+import { websiteDirectory } from "../src/site-storage.js";
+
+async function listen(server: Server) {
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+async function close(server: Server) {
+  server.closeAllConnections();
+  await new Promise<void>(resolve => server.close(() => resolve()));
+}
+
+test("saved flow and approved test reject a replacement at the saved position @sanity", async ({ browser, request, page }) => {
+  test.setTimeout(90_000);
+  const root = await mkdtemp(join(tmpdir(), "flow-target-identity-"));
+  const effects: string[] = [];
+  let rendering = "original";
+  let onContextClosed: (() => void) | undefined;
+  const trackedBrowser = new Proxy(browser, {
+    get(target, key, receiver) {
+      if (key !== "newContext") return Reflect.get(target, key, receiver);
+      return async (...args: Parameters<typeof browser.newContext>) => {
+        const context = await target.newContext(...args);
+        if (onContextClosed) {
+          context.once("close", onContextClosed);
+          onContextClosed = undefined;
+        }
+        return context;
+      };
+    },
+  });
+  const app = createServer((req, res) => {
+    const address = new URL(req.url!, "http://fixture.local");
+    if (address.pathname === "/effect") {
+      effects.push(address.searchParams.get("kind")!);
+      res.writeHead(204).end();
+      return;
+    }
+    // The replacement deliberately reuses the original DOM id and position.
+    const intended = '<button id="primary" onclick="act(\'intent\')">Save draft</button>';
+    const replacement = '<button id="primary" onclick="act(\'replacement\')">Archive draft</button>';
+    const controls = rendering === "moved" ? replacement + intended : rendering === "duplicate" ? intended + intended :
+      rendering === "replacement" ? replacement : intended;
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.end(`<!doctype html><main><section>${controls}</section></main><script>
+      function act(kind) {
+        const req = new XMLHttpRequest();
+        req.open('GET', '/effect?kind=' + kind, false);
+        req.send();
+      }
+    </script>`);
+  });
+  const review = await createReviewServer(root, trackedBrowser, async () => { throw Error("Unexpected model call"); });
+  try {
+    const url = await listen(app) + "/fixture";
+    const reviewURL = await listen(review);
+    const post = async (action: string, data: object, status = 200) => {
+      const response = await request.post(reviewURL + "/api/" + action, { data });
+      expect(response.status(), await response.text()).toBe(status);
+      return response.json();
+    };
+    const scan = await post("discovery-elements/scan", { url });
+    const [element] = scan.elements;
+    const saved = await post("discovery-elements/save", {
+      url, scanId: scan.scanId, expectedRevision: 0, selected: [{ id: element.id, name: "Save draft control" }],
+    });
+    const renamed = await post("discovery-elements/rename", {
+      url, id: element.id, expectedRevision: saved.revision, name: "Reviewed save control",
+    });
+    expect(renamed.elements[0]).toEqual({ ...saved.elements[0], name: "Reviewed save control" });
+    const step = { id: randomUUID(), elementId: element.id, action: "click" };
+    const flows = await post("manual-discovery-flows/save", { url, expectedRevision: 0, name: "Reviewed draft flow", steps: [step] });
+    const selection = { url, id: flows.flows[0].id, expectedRevision: flows.revision, expectedElementRevision: renamed.revision };
+    const approve = async (flowSelection: typeof selection, testName: string) => {
+      const draft = await post("saved-flow-tests/draft", { ...flowSelection, testName });
+      return post("saved-flow-tests/approve", { draftId: draft.draftId, testName, approvedStepIds: ["initial-navigation", step.id] });
+    };
+    const approved = await approve(selection, "Approved draft flow");
+    const verify = (flowSelection = selection) => post("manual-discovery-flows/verify", flowSelection);
+    const run = async (id: string) => {
+      const contextClosed = new Promise<void>(resolve => { onContextClosed = resolve; });
+      const job = await post("run", { id, baseURL: url }, 202);
+      await contextClosed;
+      let finished;
+      await expect.poll(async () => {
+        finished = await request.get(`${reviewURL}/api/runs/${job.id}`).then(response => response.json());
+        return finished.state;
+      }).toBe("finished");
+      return finished!;
+    };
+    expect(await verify()).toMatchObject({ status: "passed" });
+    expect((await run(approved.id)).report.status).toBe("passed");
+    expect(effects.splice(0)).toEqual(["intent", "intent"]);
+
+    for (const variant of ["replacement", "moved", "duplicate"]) {
+      rendering = variant;
+      const failed = await verify();
+      expect(failed).toMatchObject({ status: "failed", steps: [{ status: "failed", reason: expect.stringContaining("identity") }] });
+      expect((await run(approved.id)).report).toMatchObject({ status: "execution-error",
+        steps: [{ status: "execution-error", error: expect.stringContaining("identity") }] });
+      expect(effects).toEqual([]);
+    }
+
+    // Exercise the explicit recovery through Discovery rather than changing the original record or snapshot.
+    rendering = "replacement";
+    await page.goto(reviewURL);
+    await page.getByRole("button", { name: "Discovery", exact: true }).click();
+    await page.getByLabel("Page URL", { exact: true }).fill(url);
+    await page.getByRole("button", { name: "Scan page", exact: true }).click();
+    await page.getByRole("button", { name: "Review as new target", exact: true }).click();
+    await page.getByLabel("Name for new target", { exact: true }).fill("Archive draft control");
+    await expect(page.getByRole("button", { name: "Save new target", exact: true })).toBeDisabled();
+    await page.getByLabel("I reviewed this control on the page", { exact: true }).check();
+    await page.getByRole("button", { name: "Save new target", exact: true }).click();
+    const newName = page.getByRole("table", { name: "Saved elements" }).getByText("Archive draft control", { exact: true });
+    await expect(newName).toBeVisible();
+    const updated = await post("discovery-elements/recall", { url });
+    expect(updated.elements[0]).toEqual(renamed.elements[0]);
+    const reviewed = updated.elements.find((item: { name: string }) => item.name === "Archive draft control");
+    expect(reviewed.id).not.toBe(element.id);
+    expect(reviewed.locator.selector).toBe(element.locator.selector);
+    const corrected = await post("manual-discovery-flows/save", {
+      url, id: selection.id, expectedRevision: flows.revision, name: flows.flows[0].name, steps: [{ ...step, elementId: reviewed.id }],
+    });
+    const current = { ...selection, expectedRevision: corrected.revision, expectedElementRevision: updated.revision };
+    expect(await verify(current)).toMatchObject({ status: "passed" });
+    expect((await run(approved.id)).report.status).toBe("execution-error");
+    const fresh = await approve(current, "Newly approved draft flow");
+    expect((await run(fresh.id)).report.status).toBe("passed");
+    expect(effects.splice(0)).toEqual(["replacement", "replacement"]);
+
+    // A valid older signed snapshot and a position-only element still load, but cannot trigger an action.
+    const elementFolder = join(root, "discovery-elements");
+    const elementFile = join(elementFolder, (await readdir(elementFolder))[0]);
+    const legacy = await post("discovery-elements/recall", { url });
+    delete reviewed.identityFingerprint;
+    legacy.elements = legacy.elements.map((item: { id: string }) => item.id === reviewed.id ? reviewed : item);
+    await writeFile(elementFile, JSON.stringify(legacy));
+    expect(await verify(current)).toMatchObject({ status: "failed", steps: [{ reason: expect.stringContaining("identity") }] });
+    await post("saved-flow-tests/draft", { ...current, testName: "Legacy target draft" }, 409);
+    const snapshotFile = join(websiteDirectory(root, url), fresh.id);
+    const envelope = JSON.parse(await readFile(snapshotFile, "utf8"));
+    expect(envelope.payload.flow.steps[0].element.identityFingerprint).toMatch(/^[a-f0-9]{64}$/);
+    delete envelope.payload.flow.steps[0].element.identityFingerprint;
+    const key = await readFile(join(root, ".saved-flow-test.key"));
+    envelope.signature = createHmac("sha256", key).update("saved-flow-test/v1\0").update(JSON.stringify(envelope.payload)).digest("hex");
+    await writeFile(snapshotFile, JSON.stringify(envelope));
+    expect((await run(fresh.id)).report).toMatchObject({ status: "execution-error",
+      steps: [{ error: expect.stringContaining("identity") }] });
+    expect(effects).toEqual([]);
+  } finally {
+    await close(review);
+    await close(app);
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -3,10 +3,16 @@ import { pathToFileURL } from "node:url";
 import { discoveryDemoAttachment } from "../discovery-flow-control-policy.js";
 
 /** Loopback fixture for the Discovery acceptance checklist. */
-export function createDiscoveryElementsFixture(variant: () => "original" | "append" | "remove" | "failed" = () => "original", omitFlowButton = false, expandFlow: () => boolean = () => false) {
+export function createDiscoveryElementsFixture(variant: () => "original" | "append" | "remove" | "failed" = () => "original", omitFlowButton = false, expandFlow: () => boolean = () => false,
+  replaceIdentityTarget = false) {
   return createServer((request, response) => {
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     if (request.url === "/other") return response.end("<!doctype html><button>Other page</button>");
+    if (request.url === "/target-identity") return response.end(`<!doctype html><h1>Discovery target identity fixture</h1>
+      <main><section><button id="primary" type="button" onclick="document.getElementById('result').textContent = 'Action performed: ' + this.textContent.trim()">
+        ${replaceIdentityTarget ? "Archive draft" : "Save draft"}
+      </button></section>
+      <output id="result" aria-label="Action performed">Waiting for action</output></main>`);
     if (request.url === "/headings") return response.end(`<!doctype html><h1>Task list</h1>
       <button type="button" onclick="document.getElementById('details').hidden = false">Show details</button>
       <button type="button" onclick="document.getElementById('notification').textContent = 'Task details'">Notify only</button>
@@ -98,10 +104,12 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const variant = process.argv[2] === "--append" ? "append" : process.argv[2] === "--remove" ? "remove" : "original";
-  createDiscoveryElementsFixture(() => variant, process.argv.includes("--flow-missing"), () => process.argv.includes("--flow-expanded")).listen(3201, "127.0.0.1", () => {
+  createDiscoveryElementsFixture(() => variant, process.argv.includes("--flow-missing"), () => process.argv.includes("--flow-expanded"),
+    process.argv.includes("--identity-replacement")).listen(3201, "127.0.0.1", () => {
     console.log("Discovery fixture at http://127.0.0.1:3201/");
     console.log("Manual flow fixture at http://127.0.0.1:3201/flow");
     console.log("Native form controls at http://127.0.0.1:3201/controls");
     console.log("Prototype Discovery controls at http://127.0.0.1:3201/prototype-controls");
+    console.log("Discovery target identity fixture at http://127.0.0.1:3201/target-identity");
   });
 }

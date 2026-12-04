@@ -363,7 +363,7 @@ test("an all-saved rescan shows overlapping positions without adding or replacin
     await scanFromWorkspace(page);
     await expect(page.locator("#element-scan-summary")).toHaveText("2 found · 2 at saved positions · 0 available to add");
     await expect(found.getByText("Saved position", { exact: true })).toHaveCount(2);
-    await expect(found.getByText("Saved as Task submission", { exact: true })).toBeVisible();
+    await expect(found.getByText("Previously saved here as Task submission", { exact: true })).toBeVisible();
     await expect(page.getByText("A saved position can overlap a different control after the page changes.")).toBeVisible();
     await expect(found.getByRole("checkbox")).toHaveCount(0);
     await expect(save).toBeHidden();

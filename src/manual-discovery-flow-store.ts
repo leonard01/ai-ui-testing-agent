@@ -121,6 +121,7 @@ function availabilityNote(element: SavedDiscoveryElement) {
   if (!actionsFor(element).length) return element.type === "textbox"
     ? "Supported non-sensitive text entry not established"
     : "Interaction not supported yet";
+  if (!element.identityFingerprint) return "Review the target identity in Elements before execution";
   if (element.disabled) return "Disabled when scanned; must be enabled during execution";
   if (element.readOnly && (element.type === "textbox" || element.type === "number" || isFlowNativeValueType(element.type)))
     return "Read-only when scanned; must be editable during execution";

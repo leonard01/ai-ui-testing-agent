@@ -6251,7 +6251,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const types = { button: "Button", link: "Link", textbox: "Text field", checkbox: "Checkbox", radio: "Radio button",
         dropdown: "Dropdown", file: "File input", slider: "Slider", date: "Date input", time: "Time input", number: "Number input",
         color: "Color input", disclosure: "Disclosure", switch: "Switch" };
-      let scan = null, saved = null, foundElements = [], storedPositions = new Map(), busy = false, readable = false, savedEdit = null, savedError = null;
+      let scan = null, saved = null, foundElements = [], storedPositions = new Map(), busy = false, readable = false,
+        savedEdit = null, savedError = null, targetReview = null;
       const selected = new Set();
       const post = (action, payload) => requestJSON("/api/discovery-elements/" + action, { method: "POST",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -6296,14 +6297,75 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       }
       const hasCurrentSavedList = () => readable && scan && saved?.url === scan.url;
       const canSave = () => hasCurrentSavedList() && !!scan.scanId;
-      const savedAtPosition = element => hasCurrentSavedList() ? storedPositions.get(element.locator.selector) : undefined;
+      const positionsFor = element => hasCurrentSavedList() ? storedPositions.get(element.locator.selector) ?? [] : [];
+      const savedAtPosition = element => {
+        const positions = positionsFor(element);
+        return positions.find(item => item.identityFingerprint === element.identityFingerprint) ?? positions[0];
+      };
+      function renderTargetReview(element, cell) {
+        if (!canSave() || !element.identityFingerprint ||
+            positionsFor(element).some(item => item.identityFingerprint === element.identityFingerprint)) return;
+        if (targetReview?.id !== element.id) {
+          const review = make("button", "Review as new target", "secondary");
+          review.type = "button";
+          review.onclick = () => {
+            targetReview = { id: element.id, name: "", confirmed: false };
+            found.render();
+            $("discovery-new-target-name").focus();
+          };
+          cell.append(make("p", "The scanned control could not be matched to a saved identity.", "muted"), review);
+          return;
+        }
+        const nameLabel = make("label", "Name for new target"), name = make("input");
+        const consentLabel = make("label"), consent = make("input");
+        const saveTarget = make("button", "Save new target", "secondary"), cancel = make("button", "Cancel", "secondary");
+        name.id = nameLabel.htmlFor = "discovery-new-target-name";
+        name.type = "text";
+        name.maxLength = 120;
+        name.value = targetReview.name;
+        consent.type = "checkbox";
+        consent.checked = targetReview.confirmed;
+        consentLabel.append(consent, " I reviewed this control on the page");
+        saveTarget.type = cancel.type = "button";
+        const update = () => {
+          targetReview.name = name.value;
+          targetReview.confirmed = consent.checked;
+          saveTarget.disabled = !name.value.trim() || !consent.checked;
+        };
+        name.oninput = consent.onchange = update;
+        cancel.onclick = () => {
+          targetReview = null;
+          found.render();
+          $("element-scan-rows").querySelector(`tr[data-element-id="${element.id}"] button`)?.focus();
+        };
+        saveTarget.onclick = async () => {
+          if (busy || saveTarget.disabled || !canSave()) return;
+          setBusy(true);
+          try {
+            const result = await post("reviewTarget", {
+              ...scan, expectedRevision: saved.revision, observedId: element.id, name: name.value, confirmed: consent.checked,
+            });
+            scan = { url: scan.url, scanId: null };
+            targetReview = null;
+            showSaved(result);
+            saveStatus.textContent = "New target saved. Select it by name in Flows and approve a new test from the updated flow.";
+          } catch (error) {
+            saveStatus.textContent = error.message || "Could not save the reviewed target.";
+          } finally { setBusy(false); found.render(); }
+        };
+        update();
+        cell.append(make("p", "Check the live page to confirm your intended control at this position. Existing flows keep their saved targets."),
+          nameLabel, name, consentLabel, saveTarget, cancel);
+      }
       const found = paginate("element-scan", element => {
         const row = make("tr"), selectCell = make("td"), nameCell = make("td");
         row.dataset.elementId = element.id;
         const existing = savedAtPosition(element);
         if (existing) {
           selectCell.append(make("strong", "Saved position"));
-          nameCell.textContent = "Saved as " + existing.name;
+          const matchesIdentity = element.identityFingerprint && element.identityFingerprint === existing.identityFingerprint;
+          nameCell.textContent = (matchesIdentity ? "Saved as " : "Previously saved here as ") + existing.name;
+          renderTargetReview(element, nameCell);
         } else {
           const checkbox = make("input"), name = make("input"), originalName = element.name;
           checkbox.type = "checkbox";
@@ -6427,7 +6489,12 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       function showSaved(result, resetPage = true) {
         saved = result;
         readable = true;
-        storedPositions = new Map(result.elements.map(element => [element.locator.selector, element]));
+        storedPositions = new Map();
+        for (const element of result.elements) {
+          const selector = element.locator.selector;
+          if (!storedPositions.has(selector)) storedPositions.set(selector, []);
+          storedPositions.get(selector).push(element);
+        }
         for (const element of foundElements) if (storedPositions.has(element.locator.selector)) selected.delete(element.id);
         confirmNew.checked = false;
         if (savedEdit && !result.elements.some(element => element.id === savedEdit.id)) savedEdit = null;
@@ -6473,6 +6540,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       }
       function clearFound() {
         scan = null;
+        targetReview = null;
         foundElements = [];
         selected.clear();
         confirmNew.checked = false;
@@ -6538,6 +6606,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         try {
           const result = await post("save", payload);
           scan = { url: scan.url, scanId: null };
+          targetReview = null;
           showSaved(result);
           saveStatus.textContent = `Saved ${items.length} ${items.length === 1 ? "element" : "elements"}.`;
         } catch (error) {

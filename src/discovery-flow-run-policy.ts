@@ -1,4 +1,5 @@
 import type { BrowserContext, ElementHandle, Locator, Page, Route } from "playwright";
+import { readPinnedDiscoveryIdentity } from "./application-discovery.js";
 import { discoveryDemoAttachment, flowNativeValueInputs, flowTextInputTypes, isDiscoveryDemoAttachmentPage, sensitiveFlowAutocomplete } from "./discovery-flow-control-policy.js";
 import type { SavedDiscoveryElement } from "./discovery-element-store.js";
 import type { TestAction } from "./domain.js";
@@ -9,6 +10,8 @@ export const flowRunMessage = {
   missing: "The saved target was not found. Check it in Elements.",
   ambiguous: "The saved target matched more than one element.",
   changed: "The target has changed or cannot be used for this interaction.",
+  identityMissing: "The saved target has no verified identity. Scan the page, save the reviewed control as a new target, and reselect it in the flow. Create and approve a new test from the updated flow.",
+  identityChanged: "The saved target identity could not be confirmed. Scan the page, review the intended control, and reselect it in the flow. Create and approve a new test from the updated flow.",
   missingOption: "No option matches the saved label.",
   ambiguousOption: "More than one option matches the saved label.",
   unavailableOption: "The option matching the saved label is disabled or hidden.",
@@ -86,7 +89,8 @@ export async function restrictFlowPage(context: BrowserContext, page: Page, url:
 }
 
 /** Resolve once so an action cannot switch to a replacement while waiting. */
-export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElement["type"], kind: TestAction["kind"], url: string) {
+export async function pinFlowTarget(locator: Locator, target: Pick<SavedDiscoveryElement, "type" | "identityFingerprint">, kind: TestAction["kind"], url: string) {
+  const { type, identityFingerprint } = target;
   if (type === "file" && !isDiscoveryDemoAttachmentPage(url)) throw new DiscoveryRunFailure("demoAttachmentScope");
   const handles = await locator.elementHandles();
   if (!handles.length) throw new DiscoveryRunFailure("missing");
@@ -144,6 +148,9 @@ export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElemen
         (type === "link" && role === "link") || (type === "checkbox" && role === "checkbox");
     }, { type, kind, url, flowTextInputTypes, sensitiveFlowAutocomplete, flowNativeValueInputs, demoFileInputId: discoveryDemoAttachment.inputId });
     if (!eligible || !await handle.isVisible() || !await handle.isEnabled()) throw new DiscoveryRunFailure("changed");
+    if (!identityFingerprint) throw new DiscoveryRunFailure("identityMissing");
+    if (await readPinnedDiscoveryIdentity(locator.page(), handle, url) !== identityFingerprint)
+      throw new DiscoveryRunFailure("identityChanged");
     return handle;
   } catch (error) {
     await handle.dispose();

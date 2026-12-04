@@ -93,6 +93,8 @@ export function createSavedFlowTests(root: string, flows: ReturnType<typeof crea
       const { testName: title, ...selection } = parsed.data;
       const flow = await flows.prepareVerification(selection);
       if (hasUnknownText(flow.steps)) throw new DiscoveryElementStoreError(400, "Enter expected text in every Find text step before creating a test.");
+      if (flow.steps.some(item => "element" in item && !item.element.identityFingerprint))
+        throw new DiscoveryElementStoreError(409, "A saved control has no verified identity. Review a new target in Elements, reselect it in the flow, and generate the test again.");
       const id = randomUUID();
       const now = Date.now();
       for (const [key, draft] of drafts) if (draft.expires <= now) drafts.delete(key);

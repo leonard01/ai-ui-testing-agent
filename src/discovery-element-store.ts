@@ -22,6 +22,7 @@ const savedElement = z.object({
   flowFieldEvidence: z.enum(["text", "username", "password", "blocked"]).optional(),
   flowUsernameInput: z.literal(true).optional(),
   flowFieldFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  identityFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   credentialField: z.literal("username").optional(),
   locator: z.object({ strategy: z.literal("css"), matches: z.literal(1), selector: z.string().max(1024)
     .regex(/^html(?: > (?:[a-z][a-z0-9-]*:nth-of-type|:nth-child)\([1-9][0-9]*\))+$/) }).strict(),
@@ -40,7 +41,7 @@ export { savedElement as savedDiscoveryElementSchema };
 const collection = z.object({ schemaVersion: z.literal(1), url: z.string(), revision: revision.min(1),
   elements: z.array(savedElement).max(maxStoredElements) }).strict().refine(saved =>
   new Set(saved.elements.map(element => element.id)).size === saved.elements.length &&
-  new Set(saved.elements.map(element => element.locator.selector)).size === saved.elements.length);
+  new Set(saved.elements.map(element => JSON.stringify([element.locator.selector, element.identityFingerprint]))).size === saved.elements.length);
 type Collection = z.infer<typeof collection>;
 export type SavedDiscoveryElement = Collection["elements"][number];
 type ScanReport = Awaited<ReturnType<typeof scanPageElements>>;
@@ -52,6 +53,9 @@ const renameInput = changeInput.extend({ name: z.string().trim().pipe(name) });
 const deleteInput = changeInput.extend({ confirmed: z.literal(true) });
 const classifyInput = changeInput.extend({ classification: z.enum(["standard", "username"]) });
 const reviewEvidenceInput = changeInput.extend({ confirmed: z.literal(true), scanId: uuid, observedId: uuid });
+const reviewTargetInput = recallInput.extend({
+  expectedRevision: revision, scanId: uuid, observedId: uuid, name: z.string().trim().pipe(name), confirmed: z.literal(true),
+});
 const writes = new Set<string>();
 
 export class DiscoveryElementStoreError extends Error {
@@ -168,6 +172,32 @@ export function createDiscoveryElementStore(root: string) {
       return next;
     },
 
+    async reviewTarget(input: unknown) {
+      const parsed = reviewTargetInput.safeParse(input);
+      if (!parsed.success) throw new DiscoveryElementStoreError(400, "Name the new target and confirm you reviewed the control on the page.");
+      const { url: address, expectedRevision, scanId, observedId, name } = parsed.data;
+      const url = canonicalDiscoveryPageURL(address);
+      if (!url) throw new DiscoveryElementStoreError(400, urlError);
+      const scan = scans.get(scanId);
+      const observed = scan?.report.elements.find(element => element.id === observedId);
+      if (!scan || scan.url !== url || scan.expiresAt <= Date.now() || !observed?.identityFingerprint)
+        throw new DiscoveryElementStoreError(409, "Scan the page again and choose a control with a unique identity.");
+      const next = await update(url, expectedRevision, async elements => {
+        const overlapping = elements.filter(element => element.locator.selector === observed.locator.selector);
+        if (!overlapping.length)
+          throw new DiscoveryElementStoreError(409, "This position no longer overlaps a saved target. Scan the page again.");
+        if (overlapping.some(element => element.identityFingerprint === observed.identityFingerprint))
+          throw new DiscoveryElementStoreError(409, "This target is already saved. Select it by its saved name in Flows.");
+        if (elements.some(element => element.name.toLowerCase() === name.toLowerCase()))
+          throw new DiscoveryElementStoreError(409, "Give the new target a different name so you can find it in Flows.");
+        if (elements.length >= maxStoredElements)
+          throw new DiscoveryElementStoreError(409, "This page has reached the saved element limit.");
+        return [...elements, { ...observed, name, observedAt: scan.report.observedAt }];
+      });
+      scans.delete(scanId);
+      return next;
+    },
+
     async rename(input: unknown) {
       const parsed = renameInput.safeParse(input);
       if (!parsed.success) throw new DiscoveryElementStoreError(400, "Enter a valid name for the saved element.");
@@ -217,7 +247,7 @@ export function createDiscoveryElementStore(root: string) {
         if (dependents.length && current.flowTextEntry && observation.flowFieldEvidence !== "text")
           throw new DiscoveryElementStoreError(409, "Remove this input from its existing flows before changing its sensitivity.");
         return elements.map(element => element.id === id
-          ? { ...observation, id, name: current.name, observedAt: scan.report.observedAt } : element);
+          ? { ...observation, id, name: current.name, identityFingerprint: current.identityFingerprint, observedAt: scan.report.observedAt } : element);
       });
     },
 

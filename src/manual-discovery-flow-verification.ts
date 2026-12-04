@@ -42,7 +42,7 @@ export function mapManualFlow({ steps, url }: ResolvedManualFlow, identity: Pick
     }
     return { id: step.id, description: actionLabel, action };
   });
-  const targetTypes = new Map(steps.filter(item => "element" in item).map(({ step, element }) => [step.id, element.type]));
+  const targets = new Map(steps.filter(item => "element" in item).map(({ step, element }) => [step.id, element]));
   const definition: TestDefinition = {
     schemaVersion: 1, ...identity, sourceUrl: url,
     steps: [
@@ -50,16 +50,16 @@ export function mapManualFlow({ steps, url }: ResolvedManualFlow, identity: Pick
       ...actions,
     ],
   };
-  return { definition, targetTypes };
+  return { definition, targets };
 }
 
 export async function runMappedManualFlow(flow: ResolvedManualFlow, identity: Pick<TestDefinition, "id" | "title" | "version">,
   browser?: Browser, timeoutMs?: number, capture?: Parameters<typeof runDiscoveryFlow>[5]): Promise<RunReport> {
-  const { definition, targetTypes } = mapManualFlow(flow, identity);
+  const { definition, targets } = mapManualFlow(flow, identity);
   const findSteps = new Set(flow.steps.filter(({ step }) => step.action === "find-text").map(({ step }) => step.id));
   const regions = new Map(flow.steps.flatMap(({ step }) => step.action === "find-text" && step.region ? [[step.id, step.region.locator] as const] : []));
   const headingSteps = new Set(flow.steps.flatMap(({ step }) => step.action === "find-text" && step.target === "heading" ? [step.id] : []));
-  const report = await runDiscoveryFlow(definition, flow.url, targetTypes, browser, timeoutMs, { ...capture, findSteps, regions, headingSteps });
+  const report = await runDiscoveryFlow(definition, flow.url, targets, browser, timeoutMs, { ...capture, findSteps, regions, headingSteps });
   const byId = new Map(report.steps.map(result => [result.id, result]));
   const navigation = byId.get(navigationId);
   const error = navigation?.status === "passed" ? undefined : navigation?.error ?? flowRunMessage.setup;
