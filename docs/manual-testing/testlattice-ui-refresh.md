@@ -1,6 +1,6 @@
 # Manual acceptance · TestLattice v0.3 visual refresh
 
-Proposed acceptance checklist for #168; Codex must update against the actual implemented labels, fixture URLs and any deliberate design deviations before handing off. Not yet executed.
+Visual acceptance checklist for #168. Start with [section A of the v0.3 manual regression guide](testlattice-v0.3-regression.md#a-branding-appearance-and-layout) for the foundation checkpoint. Repeat the complete visual checklist after the screen and report passes reach the release candidate.
 
 ## Setup
 From the repository root in Git Bash, use Node 22, run `npm ci`, `npx playwright install chromium` if needed, then `npm run start:demo`. Keep terminal open. Open http://127.0.0.1:3100/ (review app) and http://127.0.0.1:3201/flow (Flow authoring fixture). Use a fresh browser profile or disposable workspace for destructive checks. No live provider calls.
@@ -8,7 +8,7 @@ From the repository root in Git Bash, use Node 22, run `npm ci`, `npx playwright
 ## A. Brand and themes
 1. Check title/header/help identify TestLattice, lattice mark is clear, and actual version is accurate (no false published release claim).
 2. At desktop widths 1440 and 1280, open Discovery, New Test, Existing Tests, Run Tests, Test Execution History and AI Usage Analytics. Expect consistent layout, accessible active navigation and no clipped buttons or text.
-3. Select Light, Dark, then System (if implemented as approved). Verify contrasting input text, placeholders, disabled states, buttons, dialog, selected tabs and charts. Reload and verify preference persists. Tab through controls; focus visibly moves in logical order. Test system preference in browser emulation, and 390px viewport/200% zoom; tables may scroll locally but primary actions must remain reachable.
+3. Select **Light**, **Dark**, then **System** under **Appearance**. Verify contrasting input text, placeholders, disabled states, buttons, dialog, selected tabs and charts. Reload and verify preference persists. Tab through controls and check that focus moves visibly in logical order. Test system preference in browser emulation, at a 390 px viewport and at 200% zoom. Tables may scroll locally, and primary actions must remain reachable.
 4. In New Test type a unique name and unsaved instructions. Switch theme without saving. Expect fields, active screen and state unchanged; no model call. Cancel/discard safely before continuing.
 
 ## B. Discovery

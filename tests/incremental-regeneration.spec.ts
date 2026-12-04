@@ -408,7 +408,7 @@ test("incremental panel shows clear progress and then hides it after output", as
 
 test("Help dialog explains the workflow and limitations without generating AI requests", async ({ page }) => {
   await page.goto(url);
-  const help = page.getByRole("dialog", { name: "Using the AI UI Testing Agent" });
+  const help = page.getByRole("dialog", { name: "Using TestLattice" });
   await expect(help).toBeHidden();
   await page.getByRole("button", { name: "? Help" }).click();
   await expect(help).toBeVisible();

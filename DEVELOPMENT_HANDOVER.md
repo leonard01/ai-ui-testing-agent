@@ -42,6 +42,14 @@ The new default-server regression failed on the previous code at a retained loca
 
 Implementation `4b35ad9` passed [full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47343214592) with typecheck, build, capability checks, 423 unit tests, 12 smoke cases and all 401 browser and structured runner cases. Both the default isolation and explicit opt-in regressions passed. Live Groq was skipped. See the DISC-R02 checkpoint for the saved-control identity correction.
 
+## UI refresh checkpoint · foundation and branding
+
+The review workspace uses a shared semantic palette and **Appearance** with Dark, Light and System. First run uses Dark. An explicit choice persists on the app's browser origin, and System reflects changes to the browser's colour preference. The selector updates presentation on the existing view. The header, tab title and Help use TestLattice branding. The existing sidebar, navigation IDs and larger workspace serve both themes. Wide Discovery tables scroll within keyboard-accessible regions. The package version and portable report export stay separate from the app theme.
+
+Before and after screenshots of the synthetic Discovery fixture at 1440×900, 1280×720 and 390×844 are under `regression-history/testlattice-ui-refresh/` in the local workspace. The narrow capture exposed compressed table columns, which now keep readable widths inside their scroll region. Both palettes were checked for contrast across sampled body text, secondary text, primary actions, selected navigation, status and input borders. The populated report and chart pass remains pending.
+
+Use section A of the [v0.3 manual regression guide](docs/manual-testing/testlattice-v0.3-regression.md) to check this checkpoint. The guide also covers the Discovery, ordinary lifecycle, reporting and isolation gates for the final candidate. Next is the screen-by-screen pass across the existing workspaces, followed by the report and chart pass, independent review and final release validation.
+
 ## Run Tests backlog
 
 The maintainer requested a [Run Tests and Suite Management redesign](docs/website-test-suites.md#backlog--refactor-run-tests-and-add-suite-management). Consider replacing **Execution URL** with a page selector inside the selected website suite, remove suite deletion from the run screen, and provide a dedicated management screen. Review URL overrides, older unassigned scripts and multi-page batches in the design. Implementation is pending mockup review.

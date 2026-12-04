@@ -35,6 +35,8 @@ Use existing system sans-serif stack, strong page headings (24–30px), clear fo
 4. Apply to History, suite drilldown, run reports, existing charts and heatmap, AI Usage, dialogs and error states. Use actual data and preserve selected filters and chart controls. Keep portable offline HTML exports standalone, with existing share-preview redaction, no external CSS/script dependency. If restyling exports is risky, leave them intact and report.
 5. Complete accessibility, desktop/narrow layout, before/after screenshots, targeted regression, manual acceptance and final full deterministic gate. Deliver increments in focused commits, continue autonomously through CI within agreed scope. Do not replace existing code architecture or introduce a frontend framework.
 
+The foundation uses **Dark** on first run. **System** follows the browser or OS and updates while the app is open. A stored preference is local to the browser origin. If storage is unavailable, the selected appearance works for the current page session.
+
 ## Scope boundaries
 No modifications to execution/generation semantics, credential vault, saved IDs, API contracts, data migration, storage paths, repository/package rename, signed snapshots, AI providers, test verdicts, or experimental learning flags. Keep #163 and DISC-R02 safety gates, auth pause and #159 deferral. Components, graph editor, branching/runtime variables #164, per-step recording/AI review #165, broad new suite management and full redesign #106 remain out of scope. Do not spend time matching mockup decoration at expense of release stability. Use existing deterministic fixtures. No live model calls, main merge, tag, public release or deployment without approval.
 

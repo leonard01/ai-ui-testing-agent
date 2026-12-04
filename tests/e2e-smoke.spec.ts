@@ -52,8 +52,12 @@ test.describe("@e2e-smoke application smoke", () => {
     await page.getByLabel("Your test instructions").fill(instructions);
     await page.locator("#test-name").fill(testName);
     await page.getByLabel("Generate with").selectOption("fixture");
-    await expect(page.getByRole("button", { name: "Generate draft" })).toBeEnabled();
-    await page.getByRole("button", { name: "Generate draft" }).click();
+    const generate = page.getByRole("button", { name: "Generate draft" });
+    await expect(generate).toBeEnabled();
+    const [response] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/generate")), generate.click(),
+    ]);
+    expect(response.ok(), await response.text()).toBe(true);
     await expect(page.locator("#generation-status")).toContainText("Draft ready");
     await expect(page.locator("#step-list .step")).toHaveCount(9);
     await expect(page.locator("#instructions-screen")).toBeHidden();
@@ -80,7 +84,7 @@ test.describe("@e2e-smoke application smoke", () => {
     await page.locator("#nav-run").click();
     await expect(page.getByRole("heading", { name: "Run Tests", exact: true })).toHaveCount(1);
     await expect(page.locator("#approved-tests")).toHaveAccessibleName("Test");
-    await expect(page.locator("#delete-script")).toHaveCSS("color", "rgb(156, 35, 53)");
+    await expect(page.locator("#delete-script")).toHaveCSS("color", "rgb(255, 155, 155)");
     await expect(page.locator("#delete-script")).toBeDisabled();
     await page.locator("#nav-diagnostics").click();
     await expect(page.locator("#history-search")).toBeVisible();
@@ -88,8 +92,83 @@ test.describe("@e2e-smoke application smoke", () => {
     await expect(page.locator("#history-site")).toHaveCSS("min-height", "40px");
     await expect(page.locator("#history-search")).toHaveCSS("width", await page.locator("#history-site").evaluate(el => getComputedStyle(el).width));
     await expect(page.locator("#refresh-history")).toHaveAccessibleName("Refresh");
-    await expect(page.locator("#delete-all-history")).toHaveCSS("color", "rgb(156, 35, 53)");
+    await expect(page.locator("#delete-all-history")).toHaveCSS("color", "rgb(255, 155, 155)");
     await expect(page.locator("#history-suite-list .empty-state")).toContainText("No matching executions");
+  });
+
+  test("TestLattice appearance follows preference while preserving a working draft", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await proposeFixture(page, "Appearance regression");
+    await expect(page).toHaveTitle("TestLattice · Test Workspace");
+    const appearance = page.getByLabel("Appearance", { exact: true });
+    const root = page.locator("html");
+    const draftStage = page.locator("#stage-draft");
+    const approvals = page.locator("#step-list .step input[type=checkbox]");
+    await expect(appearance).toHaveValue("dark");
+    await expect(root).toHaveCSS("color-scheme", "dark");
+    await approvals.first().check();
+    await expect(page.locator("#review-progress")).toHaveText("1 of 9 steps confirmed");
+
+    const requests: string[] = [];
+    const trackRequest = (request: { url(): string }) => { requests.push(request.url()); };
+    page.on("request", trackRequest);
+    await appearance.focus();
+    await appearance.press("ArrowDown");
+    await expect(appearance).toHaveValue("light");
+    await expect(root).toHaveCSS("color-scheme", "light");
+    await expect(appearance).toBeFocused();
+    await expect(appearance).toHaveCSS("outline-style", "solid");
+    await expect(draftStage).toHaveAttribute("aria-current", "step");
+    await expect(page.locator("#test-name")).toHaveValue("Appearance regression");
+    await expect(page.locator("#review-progress")).toHaveText("1 of 9 steps confirmed");
+    await expect(approvals.first()).toBeChecked();
+    expect(requests).toEqual([]);
+    page.off("request", trackRequest);
+
+    await page.reload();
+    await expect(appearance).toHaveValue("light");
+    await appearance.selectOption("system");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(root).toHaveCSS("color-scheme", "dark");
+    await page.reload();
+    await expect(appearance).toHaveValue("system");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(root).toHaveCSS("color-scheme", "light");
+  });
+
+  test("appearance works without storage and navigation fits at 390 pixels", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Storage unavailable", "SecurityError"); } });
+    });
+    await page.goto(url);
+    const appearance = page.getByLabel("Appearance", { exact: true });
+    await expect(appearance).toHaveValue("dark");
+    await appearance.selectOption("light");
+    await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    for (const label of ["Discovery", "Existing Tests", "Run Tests", "Test Execution History", "AI Usage Analytics", "New Test"]) {
+      const button = nav.getByRole("button", { name: label, exact: true });
+      await button.click();
+      await expect(button).toHaveAttribute("aria-current", "page");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    }
+    await nav.getByRole("button", { name: "Discovery", exact: true }).click();
+    await page.getByLabel("Page URL", { exact: true }).fill(demoURL);
+    const [scan] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/discovery-elements/scan")),
+      page.getByRole("button", { name: "Scan page", exact: true }).click(),
+    ]);
+    expect(scan.ok(), await scan.text()).toBe(true);
+    const elements = page.getByRole("region", { name: "Found elements", exact: true });
+    await expect(elements.getByRole("table")).toBeVisible();
+    expect(await elements.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await elements.focus();
+    await elements.press("ArrowRight");
+    await expect.poll(() => elements.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+    await page.reload();
+    await expect(appearance).toHaveValue("dark");
   });
 
   test("reports remain independent after integrating AI usage with execution history", async ({ page }) => {
