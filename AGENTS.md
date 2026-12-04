@@ -24,6 +24,7 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 - Make focused, reviewable commits on the active feature branch. Inspect git status and actual changes before editing; preserve other work. Do not merge into main, publish a release, create a tag, force-push, or deploy without explicit maintainer approval.
 - Keep README/roadmap accurate, make upcoming functionality prominent, and update relevant issues/handover notes at milestones. Distinguish implemented, tested, verified and planned work. Do not claim tests ran when they did not.
 - Give the maintainer milestone summaries, actual test results, blockers, commit/branch information and precise manual acceptance steps. Where tooling supports it, continue through tests and CI without waiting for a user to relay pipeline results. Do not promise unattended work outside the available session.
+- Whenever handing something to the maintainer for manual testing, create or update a standalone Markdown checklist under `docs/manual-testing/` and link it in the handoff. Include the startup command, exact URLs, screen and control names, values to enter, numbered actions, expected results and what to report if a step differs. Mark reproduction steps for open issues separately from acceptance of a fix.
 
 ## Independent review and engineering feedback
 

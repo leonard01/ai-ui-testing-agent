@@ -60,7 +60,7 @@ The [first full CI run](https://github.com/leonard01/ai-ui-testing-agent/actions
 
 The implementation `130549a` and authoring test correction `705f415` are on the feature branch. The corrected [full deterministic CI run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46662685258) passed typecheck, build, capability checks, 422 unit tests, 12 smoke tests and all 390 browser and runner cases. Live Groq was skipped. The maintainer accepted the increment on 2 December 2026. Independent review remains pending. [Visible heading manual acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance).
 
-The maintainer deferred the results-area editor usability issue. Applying a text suggestion keeps the existing area selection, which can be confusing for suggestions associated with a different scope. Reproduce and agree the expected interaction before changing that UI. Broader heading targets, new interactions and authentication remain outside the approved increment.
+The maintainer deferred the results-area editor usability issue. Applying a text suggestion keeps the existing area selection, which can be confusing for suggestions associated with a different scope. Reproduce and agree the expected interaction before changing that UI. Use the [standalone results-area checklist](docs/manual-testing/discovery-results-area.md) for the fixture baseline and the original suggestion scenario. Broader heading targets, new interactions and authentication remain outside the approved increment.
 
 ## Historical Codex handover — Find text in a results area (1 December 2026)
 
