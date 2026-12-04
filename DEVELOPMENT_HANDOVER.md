@@ -8,7 +8,7 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 On 4 December 2026 the maintainer reported overwriting an existing flow when trying to make a second one at the same URL. The browser baseline confirmed that reloading kept the original flow selected and there was no **New Flow** button. The store already supported separate records through the creation option in the dropdown. The new button starts a blank draft without a saved ID, keeps the loaded URL and confirms before dropping unsaved edits. Saving the new draft uses the existing separate-record path. Existing flow edits retain their IDs. [Manual checklist](docs/manual-testing/discovery-new-flow.md).
 
-The new Chromium case failed before the fix at the missing button. It passed afterward, covering discard cancellation, a blank focused draft, distinct saved IDs, preservation of the first record and both flows reopened after page reload. The deterministic sanity CI gate is pending.
+The new Chromium case failed before the fix at the missing button. It passed afterward, covering discard cancellation, a blank focused draft, distinct saved IDs, preservation of the first record and both flows reopened after page reload. All three local flow-authoring cases passed. The two checks in the manual checklist also passed on the fixture. The [deterministic sanity CI gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47324302130) passed on `43ca88c` with typecheck, build, 423 unit tests and 103 browser cases. Live Groq was skipped.
 
 ## Current Discovery checkpoint · Prototype controls
 
