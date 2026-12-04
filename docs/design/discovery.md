@@ -202,8 +202,10 @@ On rediscovery, a position that overlaps a saved locator is flagged and cannot b
 
 ### Backlog · Investigate saved elements after DOM changes
 
-- [ ] Save an element on a controlled fixture, reference it in a flow, and approve a test from that flow. Change one thing at a time on the same URL. Move the control so its locator changes, change its accessible name or type in place, remove it, and replace it with a different control of the same type at the original position. Include an unchanged case for comparison.
+- [x] Save an element on a controlled fixture, reference it in a flow, and approve a test from that flow. Change one thing at a time on the same URL. Move the control so its locator changes, change its accessible name or type in place, remove it, and replace it with a different control of the same type at the original position. Include an unchanged case for comparison.
 - For each case, record what **Found elements** and **Saved elements** show after rediscovery, whether the stored identity or locator changes, and what the existing flow and approved test actually interact with. Give fixture controls distinct observable effects so a passing verdict can be checked against the intended target. Record missing or ambiguous targets, duplicate candidates and any wrong-target execution. Findings inform a later design decision before reconciliation or locator changes are implemented.
+
+The investigation is complete. A different button at the saved position passed in both execution paths, including when the intended button remained present elsewhere on the page. Removal and replacement with a checkbox stopped both runs. See [DISC-R02](../engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) for the evidence and the open correction decision.
 
 
 ## 13. Element management refinements — next handover

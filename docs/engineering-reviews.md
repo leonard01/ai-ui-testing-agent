@@ -2,6 +2,25 @@
 
 This is a persistent feedback record shared by the maintainer, ChatGPT project and coding agents. It is not a claim that a model learns from prior sessions automatically. Read the latest relevant entries, apply the rationale to future implementations, and link changes and regression evidence when findings are resolved.
 
+## 4 December 2026 — Discovery DOM mutation investigation
+
+### DISC-R02 — A saved position can run the wrong control
+
+High-priority confirmed defect. A disposable Chromium fixture kept one page URL and rendered `<main><section><button>Save draft</button></section></main>`. The button recorded a distinct `intended` effect. A different button recorded `different`. The probe saved the original control, authored one Click step, approved a test from the flow, and kept that flow and test fixed. It rescanned after each mutation and checked the recorded effect independently of the verdict.
+
+| Rendering after the original save | Rediscovery | Verification and approved test |
+| --- | --- | --- |
+| Original | One overlap | Both passed and recorded `intended` |
+| Original button with a new visible name | One overlap | Both passed and recorded `intended` |
+| Insert a different button before the original | One overlap and one unmatched button | Both passed and recorded `different` |
+| Remove the original without a replacement | No overlap or new control | Both stopped on a missing target. No action effect |
+| Replace the original with a checkbox | Unmatched checkbox | Both stopped on a missing target. No action effect |
+| Replace the original with a different button at the same position | One overlap | Both passed and recorded `different` |
+
+The saved ID and locator were identical across all cases. Current rediscovery matches structural selectors, and the runner checks a unique eligible live target of the expected type. Both checks can succeed after replacement of a same-type control. An unchanged position is insufficient evidence of intent.
+
+**Open correction decision.** Agree what stable evidence to retain at save time and how the runner should handle older saved controls with positional evidence only. Proposed acceptance is to stop before activating the wrong control and provide a deliberate review path for updating the locator. Check both flow verification and immutable approved snapshots, including a benign name change, an actual move, competing candidates and a replacement. Preserve scoped identities and explicit approval for any change. The investigation completed with the response-teardown correction in `139c61a` and hardened unit fixture in `cde13ed`. The wrong-target defect remains open.
+
 ## 30 November 2026 — Authentication discovery, first Codex implementation
 
 Reviewed code checkpoint: `83f2aae`; handover checkpoint: `d8aa49d`. Branch: `feat/discovery-authentication`. Scope: authentication discovery (#160), secure references (#142). Current release blocker #159 remains separate.

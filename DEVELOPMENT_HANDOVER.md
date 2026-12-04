@@ -4,7 +4,7 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
-## Next Discovery work · Remaining scanned controls
+## Current Discovery checkpoint · Prototype controls
 
 The maintainer approved prototype coverage for the seven remaining scanned control categories before the queued Discovery release tasks. The [control expansion scope](docs/design/discovery.md#prototype-release-proposal--remaining-scanned-control-types) records the order and action limits, including a fixed demo-file attachment on the bundled fixture.
 
@@ -12,7 +12,9 @@ The first batch at `a87dbe2` implements slider, native date, time and colour. Lo
 
 The third batch at `a0760e9` implements **Attach demo file**. The runner uses one fixed file from memory, requires the prototype fixture route on loopback and checks the live single-file input. The flow stores the action and the saved element reference. The [first full CI gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47317518094) passed all four prototype-control browser cases and 12 smoke tests. It passed 397 browser and runner cases overall, with one `ECONNRESET` in the existing Add-label repair test. The Windows run reached the overall test deadline in three UI cases at different stages and passed the attachment scope test. [Manual checklist](docs/manual-testing/discovery-prototype-controls.md).
 
-The DOM-change probe separately hit a Playwright response-disposal error during flow teardown. Navigation can complete before the restricted route finishes releasing the intercepted response. The runner now waits for that response before closing its context, with a focused regression for teardown ordering. The page and navigation rules are intact. The full gate is being run again.
+The DOM-change probe separately hit a Playwright response-disposal error during flow teardown. Navigation can complete before the restricted route finishes releasing the intercepted response. The runner now waits for that response before closing its context, with a focused regression for teardown ordering. The page and navigation rules are intact.
+
+The [final deterministic gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47319666730) passed on `cde13ed`, including typecheck, build, unit tests, 12 smoke tests and 398 browser and runner cases. Live Groq was skipped. The two attachment cases also passed in an isolated Windows rerun. An isolated Windows rerun of the existing Add-label repair case passed the repair request that reset in the first CI run and later reported a failed repaired test. The final Linux gate passed that case. Manual acceptance and independent review of the prototype controls remain pending. The two UX mockups and the DOM identity correction remain separate for review.
 
 ## Current priority — Historical run trends
 
@@ -74,7 +76,7 @@ On 4 December 2026, the maintainer confirmed the results-area workflow works and
 
 On 4 December 2026, the maintainer asked to track how Elements surfaces controls that were saved on a previous scan. The rediscovery rows showed disabled checkboxes and overlap messages without a clear route to reuse. The [saved element presentation task](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) is queued for design review.
 
-The maintainer also requested an [investigation into saved elements after DOM changes](docs/design/discovery.md#backlog--investigate-saved-elements-after-dom-changes). Reproduce moved, changed, removed and same-type replacement controls with a local fixture. Compare rediscovery and stored references with the actual target used by the existing flow and approved test. The failure mode remains unconfirmed.
+The [DOM-change investigation](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) confirmed a same-type replacement can pass and click the wrong control in both saved-flow verification and an approved test. Move, rename, removal, type replacement and unchanged cases were also measured against independent fixture effects. Agree the correction for older positional records and approved snapshots before implementation. Both outstanding UI proposals are ready for mockup review.
 
 ## Historical Codex handover — Find text in a results area (1 December 2026)
 
