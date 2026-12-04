@@ -10,9 +10,11 @@
 
 ## Current development release — Discovery and Reporting (4 December 2026)
 
-The maintainer approved a memory feature freeze. The current release focuses on persistent saved elements, reusable deterministic flows, scoped assertions, ordinary test creation/execution and reporting (failure triage, portable HTML and historical charts). Advanced execution learning, memory retrieval and memory-based generation/recovery will be disabled in the shipped default workspace; implementation and validation of [#163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) are pending. The following release will resume application memory development using the preserved code, tests and stored knowledge. [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) remains open and its deferral is conditional on verified isolation. Authentication remains paused. [DISC-R02](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) must still be fixed before release. The historical memory checkpoints below are engineering evidence, not claims of enabled release functionality. No release or merge has been authorised.
+The maintainer approved a memory feature freeze. The current release focuses on persistent saved elements, reusable deterministic flows, scoped assertions, ordinary test creation and execution, and reporting with failure triage, portable HTML and historical charts. The default review server disables advanced execution learning, memory retrieval and memory-based generation and recovery. [#163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) tracks isolation acceptance, including [manual testing](docs/manual-testing/release-memory-isolation.md).
 
-## Next major engineering milestone — discovery-first application intelligence (v0.4)
+The next memory release builds on the preserved code, tests and stored knowledge. [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) remains open and its deferral depends on accepting the isolation gate. Authentication remains paused. [DISC-R02](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) remains a release blocker. See the [current release sequence](ROADMAP.md#current-release-sequence).
+
+## Following milestone — discovery-first application intelligence
 
 **Understand the application first. Generate tests from knowledge, not speculation.**
 

@@ -223,6 +223,20 @@ Extend the existing rediscovery browser coverage to check the all-saved and mixe
 
 Follow the [saved positions manual acceptance checklist](../manual-testing/discovery-saved-positions.md).
 
+### Backlog · Identify scanned controls before saving
+
+The maintainer reported that generated names such as `button2` and `textbox1` make it hard to tell which control they are saving or renaming. In **Discovery → Elements → Found elements**, propose a separate **On the page** column. Leave the editable name and its sequential default in place.
+
+| Editable name | On the page | Type |
+| --- | --- | --- |
+| `button2` | Add task | Button |
+| `textbox1` | Task | Text field |
+| `button3` | Save · Shipping details | Button |
+
+Show the control's visible button or link text or the associated field label when safe. Use a nearby named section to distinguish repeated labels. Show **No label found** when there is no safe label to display. Use temporary, bounded scan observations and exclude entered values, secret-bearing fields and raw DOM. The page label is a presentation aid. Preserve saved names, IDs, locators and explicit save confirmation.
+
+Review the layout and safe label extraction before implementation. Acceptance should cover labelled and unlabelled controls, duplicated labels in distinct sections, sensitive fields and renaming after a scan.
+
 ### Backlog · Investigate saved elements after DOM changes
 
 - [x] Save an element on a controlled fixture, reference it in a flow, and approve a test from that flow. Change one thing at a time on the same URL. Move the control so its locator changes, change its accessible name or type in place, remove it, and replace it with a different control of the same type at the original position. Include an unchanged case for comparison.

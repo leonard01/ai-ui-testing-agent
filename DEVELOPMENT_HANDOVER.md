@@ -6,7 +6,7 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 ## Current-release decision — Discovery and Reporting; memory freeze (4 December 2026)
 
-Maintainer approved option 2: freeze advanced memory feature work and disable it comprehensively in the shipped default workspace. **[Isolation gate #163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) remains a current-release blocker pending validation and acceptance.** Keep existing saved elements, scan history, reusable flows, verification, saved-flow test creation/execution, ordinary generation/repair and reporting/analytics active. Authentication and advanced guided discovery remain paused.
+Maintainer approved option 2: freeze advanced memory feature work and disable it comprehensively in the shipped default workspace. **[Isolation gate #163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) has passed automated validation and awaits independent review and manual acceptance.** Keep existing saved elements, scan history, reusable flows, verification, saved-flow test creation/execution, ordinary generation/repair and reporting/analytics active. Authentication and advanced guided discovery remain paused.
 
 - Enforce a server-side default-off release gate for execution-derived learning, retained control/transition/prerequisite retrieval, memory-informed generation/estimation/recovery and related mutation APIs. Do not merely hide UI or default a checkbox off. No client request may enable the paused path. Retain explicit isolated test/benchmark opt-in and existing memory tests.
 - Preserve existing code, stored knowledge, provenance and user data; no destructive migration or legacy heuristic fallback. Keep ordinary current-run evidence, validation, locator repair and credential safety independent of memory.
@@ -28,7 +28,9 @@ The loopback review server takes a constructor-only `experimentalMemory` opt-in 
 | Learning approvals, quarantine and historical memory APIs | Reject direct requests before the memory handlers. Keep historical files. |
 | Guided discovery and authentication | Keep their separate startup flags behind the memory gate. Saved manual elements, flows and signed test snapshots keep their existing paths. |
 
-The new default-server regression failed on the previous code at a retained locator hint in the provider request. After the change, the Windows run verified empty/populated request and estimate equality, ordinary execution and blocked routes before reaching the test deadline during generation after restart. The opted-in execution case reached a local fixture navigation deadline. Assertions and deadlines were retained. Full deterministic CI is requested. See the [manual memory isolation checklist](docs/manual-testing/release-memory-isolation.md) and [release sequence](ROADMAP.md#current-release-sequence).
+The new default-server regression failed on the previous code at a retained locator hint in the provider request. After the change, the first Windows run reached its deadline during generation after restart. The opted-in execution case reached a local fixture navigation deadline. The isolated default-server rerun passed with the original assertions and deadline, covering empty/populated provider request and estimate equality, ordinary execution, blocked routes, restart and unchanged memory files. See the [manual memory isolation checklist](docs/manual-testing/release-memory-isolation.md) and [release sequence](ROADMAP.md#current-release-sequence).
+
+Implementation `4b35ad9` passed [full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47343214592) with typecheck, build, capability checks, 423 unit tests, 12 smoke cases and all 401 browser and structured runner cases. Both the default isolation and explicit opt-in regressions passed. Live Groq was skipped. The next code blocker is DISC-R02. Its open decision is how to recover existing position-only records and signed test snapshots when identity cannot be confirmed.
 
 ## Run Tests backlog
 
@@ -58,7 +60,9 @@ The Windows scanner rerun returned `unavailable` during its first direct API cal
 
 Implementation `080d815` and scan-message correction `e472bfe` are on the feature branch. All six Elements Chromium cases passed across the local targeted runs, including the corrected bulk-selection case and the final scanner and error-path reruns at their existing deadlines. The [final GitHub sanity run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47338632258) passed typecheck, build, 423 unit tests and 104 browser cases, including all six Elements cases. Live Groq was skipped.
 
-Follow the [saved positions manual checklist](docs/manual-testing/discovery-saved-positions.md). Independent review and maintainer acceptance are pending.
+The maintainer approved the saved-element rescan feature on 4 December 2026. Independent review remains pending. See the [saved positions manual checklist](docs/manual-testing/discovery-saved-positions.md).
+
+The maintainer added a [Discovery backlog task](docs/design/discovery.md#backlog--identify-scanned-controls-before-saving) to show a control's page label beside its editable name in **Found elements**. Review the layout and safe label extraction before implementation.
 
 ## Current Discovery correction · New Flow
 
@@ -385,7 +389,7 @@ Follow the [increment 2 manual checklist](docs/design/discovery.md#12-increment-
 
 The paused authentication vault assumes a single process and a separately provisioned key. Preserve the key for any existing vault. External assets, WebSockets, service workers, popups, SSO and MFA are unsupported in the isolated authentication context. Account overrides in Test Instructions, the test editor and ordinary execution remain deferred, alongside network/API testing and autonomous exploration.
 
-## Separate release blocker
+## Historical evidence for the next memory release · #159
 
 [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) remains open on `feat/live-regression-harness`. Its last documented full CI at `2d489237` passed 388 unit, 359 browser, and 12 smoke tests ([deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46359775013)). The separate live mutation run failed the expected-runtime-outcome gate ([mutation results](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46359775196)). In the execution-memory redirect case, populated memory produced an oracle-valid draft that failed safely. Off and empty failed fidelity before execution. In the guided case, the oracle-valid off draft stopped at the first click instead of the later expected step. Populated and empty failed fidelity. No unexpected pass or navigation was reported. Investigate this independently, without an automatic live rerun or a claim of general generation-fidelity targets being met.
 
