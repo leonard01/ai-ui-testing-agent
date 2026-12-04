@@ -35,6 +35,8 @@ The correction at `6367fd5` passed the local recovery and all-saved rescan cases
 
 **Maintainer follow-up · multiple changed targets.** The browser regression reproduced the second row losing **Review as new target** after the first replacement was saved. Both the store and the editor discarded the scan on the first review. A reviewed replacement now updates the saved list and revision while keeping the scan available until its existing expiry or invalidation. Each subsequent review still requires its own name and confirmation. The current identity, duplicate, page and revision checks apply to every save. See [the two-target manual check](manual-testing/discovery-target-identity.md#d-review-two-changed-targets-from-one-scan).
 
+Commit `17e0dfa` passed the local two-target regression and [sanity CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47372431338/attempts/2). The regression also checks that a repeat request cannot create a duplicate and that the two original records are preserved.
+
 ## 30 November 2026 — Authentication discovery, first Codex implementation
 
 Reviewed code checkpoint: `83f2aae`; handover checkpoint: `d8aa49d`. Branch: `feat/discovery-authentication`. Scope: authentication discovery (#160), secure references (#142). Current release blocker #159 remains separate.
