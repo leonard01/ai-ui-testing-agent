@@ -20,6 +20,8 @@ The [corrected GitHub sanity run](https://github.com/leonard01/ai-ui-testing-age
 
 Independent review and maintainer acceptance are pending. Follow the [manual results-area checklist](docs/manual-testing/discovery-results-area.md). The saved-element presentation task and DISC-R02 remain separate release work.
 
+Maintainer feedback during acceptance added a follow-up to the same Find text task. Increase the size and emphasis of **Search scope** and the active scope in the editor and verification results. See the pending visual acceptance check in the checklist.
+
 ## Next Discovery task · Show saved elements clearly after a rescan
 
 The [saved-element presentation mockup](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) is ready for review while Find text acceptance runs. On rediscovery, the current screen uses a read-only generated name and disabled checkbox for an overlapping position. It shows the saved name in a separate note. The proposed row leads with **Saved position** and the saved name. A scan summary distinguishes overlapping positions from addable controls, and **View saved elements** takes the user to the existing list.

@@ -47,3 +47,11 @@ Use this checklist on `feat/discovery-authentication` to verify the **Find text*
 3. Click **Use as expected text**. Record the new **Expected text** and **Search scope** shown. If nothing is pending to save because the suggested text matched the old value, first save an expectation of `Missing task`, verify again, and choose the suggestion from that result.
 4. Click **Save flow**. Click **Load saved flows** and select the same flow under **Saved flow**. Record the recalled area and expected text. Click **Verify with test run** again and record whether the check passed or failed.
 5. Report the outcomes of sections A–C and whether D reproduced the issue. If it did, include the original area, selected suggestion, recalled area, and final verdict. Screenshots of step 3 and its result are enough to show the issue.
+
+## E. Check scope visibility after the typography update
+
+This follow-up is pending.
+
+1. At normal browser zoom, open the flow from section A in **Discovery → Flows**. With **Area settings** closed, find **Search scope** and read **Saved area · Task list** in step 3.
+2. Click **Verify with test run**. Confirm **Search scope · Saved area · Task list** is easy to spot in the result.
+3. In step 3, select **Whole page**, then **Visible headings**. Confirm the scope label and each active value are easy to spot next to **Expected text**. Click **Load saved flows** and confirm discarding the unsaved changes. If any scope is hard to read, record where it appears and include a screenshot at normal zoom.
