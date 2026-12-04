@@ -21,7 +21,7 @@ import type { RunReport, TestAction, StepResult } from "./domain.js";
 import { makeControlObservation, resolvedIntentLocator, type ControlObservation } from "./control-memory.js";
 import { captureExecutionDiscovery, type ApplicationDiscovery } from "./application-discovery.js";
 import { makeExecutionTransition, type ExecutionTransition } from "./execution-transition-memory.js";
-import { DiscoveryRunFailure, fillNativeFlowValue, flowRunMessage, pinFlowTarget, restrictFlowPage, selectFlowOption, setFlowDisclosure, validateFlowNumber } from "./discovery-flow-run-policy.js";
+import { attachFlowDemoFile, DiscoveryRunFailure, fillNativeFlowValue, flowRunMessage, pinFlowTarget, restrictFlowPage, selectFlowOption, setFlowDisclosure, validateFlowNumber } from "./discovery-flow-run-policy.js";
 import { isFlowNativeValueType } from "./discovery-flow-control-policy.js";
 import { captureVisibleFlowText, observeFlowText, type DiscoveryTextObservation } from "./discovery-visible-text.js";
 import type { TextRegionLocator } from "./discovery-text-region.js";
@@ -371,7 +371,8 @@ async function executeTest(
                 controlObservation = candidate;
             } catch { /* Learning must never change execution. */ }
           }
-          if (action.kind === "click") {
+          if (pinned && discovery?.get(step.id) === "file") await attachFlowDemoFile(pinned);
+          else if (action.kind === "click") {
             let before:ApplicationDiscovery|undefined,observedName:string|undefined;
             if(options.onVerifiedTransition&&transitionAttempts<4){
               try{

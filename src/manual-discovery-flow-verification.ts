@@ -37,6 +37,7 @@ export function mapManualFlow({ steps, url }: ResolvedManualFlow, identity: Pick
       case "turn-on": action = { kind: "check", target }; break;
       case "collapse":
       case "turn-off": action = { kind: "uncheck", target }; break;
+      case "attach-demo-file": action = { kind: "click", target }; break;
       default: action = { kind: step.action, target };
     }
     return { id: step.id, description: actionLabel, action };

@@ -47,6 +47,14 @@
 
 3. Click **Save flow**, then **Verify with test run**. Expect twelve passing steps. The repeated actions should keep the requested state. Generate and run the approved copy using the steps below.
 
+## C. Attach the bundled demo file
+
+1. In **Discovery → Flows**, load the same page and select **Create new flow**. Name it `Prototype attachment`.
+2. Add a row for `file1` (**Sample file**) and choose **Attach demo file**. This row takes no value.
+3. Add **Visible page text → Find text** with `discovery-demo.txt / Discovery demo sample` as the expected text.
+4. Save and choose **Verify with test run**. Expect two passing steps. The fixture displays the attached file's name and contents.
+5. Generate, approve and run a copy using the steps below. Expect both steps to pass again. A file input on a different page should show that the demo attachment is unavailable.
+
 ## Run an approved copy
 
 1. Click **New Test**. Enter a unique **Test name** and `http://127.0.0.1:3201/prototype-controls` as **Application URL**.

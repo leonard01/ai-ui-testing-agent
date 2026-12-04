@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { ensureAllowedNavigation } from "./inspect.js";
 import { browserRequestDecision } from "./browser-request-policy.js";
-import { flowNativeValueInputs, flowTextInputTypes, sensitiveFlowAutocomplete } from "./discovery-flow-control-policy.js";
+import { discoveryDemoAttachment, flowNativeValueInputs, flowTextInputTypes, isDiscoveryDemoAttachmentPage, sensitiveFlowAutocomplete } from "./discovery-flow-control-policy.js";
 
 export const discoveryLimits = { nodes: 2000, controls: 200, navigationMs: 10000, pages: 5, urlChars: 2048 } as const;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -147,7 +147,7 @@ export async function discoverApplication(baseURL: string, suppliedBrowser?: Bro
 
 /** Shared bounded structural inventory; no DOM interaction or model call. */
 async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:string,reviewCandidates?:DiscoveryNameCandidate[], elements?: ElementObservation[]):Promise<void>{
-      const snapshot=await page.evaluate(async ({nodes,controls,elementScan,flowTextInputTypes,sensitiveFlowAutocomplete,flowNativeValueInputs})=>{
+      const snapshot=await page.evaluate(async ({nodes,controls,elementScan,flowTextInputTypes,sensitiveFlowAutocomplete,flowNativeValueInputs,demoFileInputId})=>{
         const knownRoles=new Set(["button","link","checkbox","radio","combobox","listbox","option","textbox","searchbox","slider","spinbutton","switch","tab","tabpanel","menu","menuitem","tree","treeitem","grid","gridcell","row","list","listitem","article","group","dialog","alertdialog","status","alert","tooltip","heading","progressbar","navigation","region","img","table"]);
         const selector="button,input:not([type=hidden]),select,textarea,a[href],area[href],summary,details,[role],[contenteditable]:not([contenteditable=false]),[tabindex],h1,h2,h3,h4,h5,h6,output,progress,meter";
         const types=new Set(["button","checkbox","color","date","datetime-local","email","file","image","month","number","password","radio","range","reset","search","submit","tel","text","time","url","week"]);
@@ -260,6 +260,8 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
                       if (type === "switch") observation.flowNativeFormControl = node instanceof HTMLInputElement && node.type === "checkbox";
                       if (type === "disclosure") observation.flowNativeFormControl = node.parentElement instanceof HTMLDetailsElement &&
                         node.parentElement.querySelector(":scope > summary") === node;
+                      if (type === "file") observation.flowNativeFormControl = !!demoFileInputId && node instanceof HTMLInputElement &&
+                        node.id === demoFileInputId && !node.multiple;
                       elementResults.push(observation);
                       if (purpose && purpose !== "blocked" && node instanceof HTMLInputElement) {
                         const { form, name, id, type } = node;
@@ -299,7 +301,8 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
           if (observation.flowFieldEvidence === "text") observation.flowUsernameInput = true;
         }));
         return {url:location.href,controls:out,count,frames,shadows,truncated:!!node||overflow,elementResults,locatorLimited};
-      },{nodes:discoveryLimits.nodes,controls:discoveryLimits.controls,elementScan:elements!==undefined,flowTextInputTypes,sensitiveFlowAutocomplete,flowNativeValueInputs});
+      },{nodes:discoveryLimits.nodes,controls:discoveryLimits.controls,elementScan:elements!==undefined,flowTextInputTypes,sensitiveFlowAutocomplete,flowNativeValueInputs,
+        demoFileInputId:isDiscoveryDemoAttachmentPage(page.url()) ? discoveryDemoAttachment.inputId : undefined});
       if(snapshot.url!==expectedURL||page.url()!==expectedURL)throw Error("Page changed during discovery.");
       report.scannedNodes=snapshot.count;report.frameCount=snapshot.frames;report.openShadowRootCount=snapshot.shadows;
       elements?.push(...snapshot.elementResults);

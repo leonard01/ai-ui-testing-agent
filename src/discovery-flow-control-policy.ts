@@ -3,3 +3,16 @@ export const flowNativeValueInputs = { slider: "range", date: "date", time: "tim
 export const isFlowNativeValueType = (type: string): type is keyof typeof flowNativeValueInputs =>
   Object.hasOwn(flowNativeValueInputs, type);
 export const sensitiveFlowAutocomplete = "^(username|current-password|new-password|one-time-code|webauthn|cc-.+)$";
+
+export const discoveryDemoAttachment = {
+  page: "/prototype-controls",
+  inputId: "demo-attachment",
+  fileName: "discovery-demo.txt",
+  content: "Discovery demo sample",
+} as const;
+
+export function isDiscoveryDemoAttachmentPage(address: string) {
+  const url = new URL(address);
+  return url.protocol === "http:" && url.hostname === "127.0.0.1" && url.pathname === discoveryDemoAttachment.page &&
+    !url.username && !url.password && !url.search && !url.hash;
+}

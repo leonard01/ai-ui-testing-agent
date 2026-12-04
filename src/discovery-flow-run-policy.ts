@@ -1,5 +1,5 @@
 import type { BrowserContext, ElementHandle, Locator, Page } from "playwright";
-import { flowNativeValueInputs, flowTextInputTypes, sensitiveFlowAutocomplete } from "./discovery-flow-control-policy.js";
+import { discoveryDemoAttachment, flowNativeValueInputs, flowTextInputTypes, isDiscoveryDemoAttachmentPage, sensitiveFlowAutocomplete } from "./discovery-flow-control-policy.js";
 import type { SavedDiscoveryElement } from "./discovery-element-store.js";
 import type { TestAction } from "./domain.js";
 
@@ -14,6 +14,7 @@ export const flowRunMessage = {
   unavailableOption: "The option matching the saved label is disabled or hidden.",
   invalidNumber: "The number is invalid for this input. Check its minimum, maximum and step.",
   invalidControlValue: "The value is invalid for this control. Check its format, limits and step.",
+  demoAttachmentScope: "Demo file attachment is available only on the local prototype fixture.",
   newTextMissing: "The expected text did not show a new visible occurrence after the action.",
   visibleTextMissing: "The expected text was not visible at this step.",
   visibleHeadingMissing: "The expected text did not match any visible heading at this step.",
@@ -76,6 +77,7 @@ export async function restrictFlowPage(context: BrowserContext, page: Page, url:
 
 /** Resolve once so an action cannot switch to a replacement while waiting. */
 export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElement["type"], kind: TestAction["kind"], url: string) {
+  if (type === "file" && !isDiscoveryDemoAttachmentPage(url)) throw new DiscoveryRunFailure("demoAttachmentScope");
   const handles = await locator.elementHandles();
   if (!handles.length) throw new DiscoveryRunFailure("missing");
   if (handles.length > 1) {
@@ -84,7 +86,7 @@ export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElemen
   }
   const [handle] = handles;
   try {
-    const eligible = await handle.evaluate((node, { type, kind, url, flowTextInputTypes, sensitiveFlowAutocomplete, flowNativeValueInputs }) => {
+    const eligible = await handle.evaluate((node, { type, kind, url, flowTextInputTypes, sensitiveFlowAutocomplete, flowNativeValueInputs, demoFileInputId }) => {
       if (!(node instanceof HTMLElement) || !node.isConnected || node.ownerDocument !== document ||
           node.matches(":disabled") || node.closest('[aria-disabled="true"],[inert]')) return false;
       const sensitive = new RegExp(sensitiveFlowAutocomplete);
@@ -96,6 +98,8 @@ export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElemen
       if (form && Array.from(form.elements).some(element =>
         (element instanceof HTMLInputElement && element.type === "password") || sensitiveAutocomplete(element))) return false;
       const role = (node.getAttribute("role") ?? "").split(/\s+/)[0];
+      if (type === "file") return kind === "click" && node instanceof HTMLInputElement && node.type === "file" &&
+        node.id === demoFileInputId && !node.multiple && !sensitiveAutocomplete(node);
       if (type === "disclosure") return (kind === "check" || kind === "uncheck") && node.localName === "summary" &&
         node.parentElement instanceof HTMLDetailsElement && node.parentElement.querySelector(":scope > summary") === node;
       if (type === "switch") return (kind === "check" || kind === "uncheck") && node instanceof HTMLInputElement &&
@@ -128,7 +132,7 @@ export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElemen
       }
       return (type === "button" && role === "button") ||
         (type === "link" && role === "link") || (type === "checkbox" && role === "checkbox");
-    }, { type, kind, url, flowTextInputTypes, sensitiveFlowAutocomplete, flowNativeValueInputs });
+    }, { type, kind, url, flowTextInputTypes, sensitiveFlowAutocomplete, flowNativeValueInputs, demoFileInputId: discoveryDemoAttachment.inputId });
     if (!eligible || !await handle.isVisible() || !await handle.isEnabled()) throw new DiscoveryRunFailure("changed");
     return handle;
   } catch (error) {
@@ -193,4 +197,12 @@ export async function setFlowDisclosure(target: ElementHandle, open: boolean) {
   if (current === open) return;
   await target.click();
   if (await currentState() !== open) throw new DiscoveryRunFailure("action");
+}
+
+export async function attachFlowDemoFile(target: ElementHandle) {
+  const { fileName, content } = discoveryDemoAttachment;
+  await target.setInputFiles({ name: fileName, mimeType: "text/plain", buffer: Buffer.from(content, "utf8") });
+  const attached = await target.evaluate((node, name) => node instanceof HTMLInputElement &&
+    node.files?.length === 1 && node.files[0].name === name, fileName);
+  if (!attached) throw new DiscoveryRunFailure("action");
 }

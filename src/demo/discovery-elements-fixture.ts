@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
+import { discoveryDemoAttachment } from "../discovery-flow-control-policy.js";
 
 /** Loopback fixture for the Discovery acceptance checklist. */
 export function createDiscoveryElementsFixture(variant: () => "original" | "append" | "remove" | "failed" = () => "original", omitFlowButton = false, expandFlow: () => boolean = () => false) {
@@ -28,7 +29,7 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
           }
         }
       </script>`);
-    if (request.url === "/prototype-controls") return response.end(`<!doctype html><h1>Prototype Discovery controls</h1>
+    if (request.url === discoveryDemoAttachment.page) return response.end(`<!doctype html><h1>Prototype Discovery controls</h1>
       <label>Volume <input id="volume" type="range" min="0" max="10" step="2" value="2"></label>
       <label>Delivery date <input id="delivery-date" type="date" min="2026-01-01" max="2026-12-31"></label>
       <label>Delivery time <input id="delivery-time" type="time" min="09:00" max="17:00" step="900"></label>
@@ -39,6 +40,8 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
       <label>Delivery alerts <input id="delivery-alerts" type="checkbox" role="switch"></label>
       <button type="button" id="show-states">Show states</button>
       <output id="states" aria-label="Control states"></output>
+      <label>Sample file <input id="${discoveryDemoAttachment.inputId}" type="file" accept="text/plain"></label>
+      <output id="attachment" aria-label="Attached file"></output>
       <script>
         document.getElementById('show-values').onclick = () => {
           document.getElementById('values').textContent = ['volume', 'delivery-date', 'delivery-time', 'label-colour']
@@ -48,6 +51,10 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
           const expanded = document.getElementById('delivery-details').open;
           const on = document.getElementById('delivery-alerts').checked;
           document.getElementById('states').textContent = (expanded ? 'Expanded' : 'Collapsed') + ' / ' + (on ? 'On' : 'Off');
+        };
+        document.getElementById('${discoveryDemoAttachment.inputId}').onchange = async event => {
+          const file = event.target.files[0];
+          document.getElementById('attachment').textContent = file ? file.name + ' / ' + await file.text() : '';
         };
       </script>`);
     if (request.url === "/controls") return response.end(`<!doctype html><h1>Native form controls</h1>

@@ -2,12 +2,13 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import type { Browser } from "playwright";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
-import type { Server } from "node:http";
+import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDiscoveryElementsFixture } from "../src/demo/discovery-elements-fixture.js";
 import { createReviewServer } from "../src/review-server.js";
+import { runDiscoveryFlow } from "../src/runner.js";
 
 async function listen(server: Server) {
   await new Promise<void>((resolve, reject) => {
@@ -143,4 +144,45 @@ test("native disclosure and switch keep the requested state across repeated acti
       await expect(cards.nth(8)).toContainText("Turn off");
     });
   } finally { await f.close(); }
+});
+
+test("bundled file attachment is approved and replayed without a user-supplied path @sanity", async ({ page, browser, request }) => {
+  test.setTimeout(75_000);
+  const f = await setup(browser, request);
+  try {
+    const saved = await authorFlow(page, f, "Prototype attachment", [
+      ["file1", "Attach demo file"], ["Visible page text", "Find text", "discovery-demo.txt / Discovery demo sample"],
+    ]);
+    const source = saved.flows[0];
+    expect(source.steps[0]).not.toHaveProperty("value");
+    await approveAndRun(page, request, f, source.id, "Approved prototype attachment", async () => {
+      await expect(page.locator("#step-list .step").nth(1)).toContainText("Attach demo file");
+    });
+    const forged = await f.post("manual-discovery-flows/save", { url: f.url, id: source.id, name: source.name,
+      expectedRevision: saved.revision, steps: [{ ...source.steps[0], value: "synthetic-path.txt" }] });
+    expect(forged.status()).toBe(400);
+  } finally { await f.close(); }
+});
+
+test("demo attachment rejects another page and a multiple-file input", async ({ browser }) => {
+  const server = createServer((req, res) => {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.end(`<!doctype html><input id="demo-attachment" type="file" ${req.url === "/prototype-controls" ? "multiple" : ""}>`);
+  });
+  const origin = await listen(server);
+  try {
+    for (const [path, message] of [["/another-page", "only on the local prototype fixture"], ["/prototype-controls", "target has changed"]]) {
+      const url = origin + path;
+      const report = await runDiscoveryFlow({ schemaVersion: 1, id: randomUUID(), title: "Unsupported attachment", version: 1, sourceUrl: url,
+        steps: [
+          { id: "navigate", description: "Open fixture", action: { kind: "navigate", url } },
+          { id: "attach", description: "Attach demo file", action: { kind: "click", target: { by: "css", value: "#demo-attachment" } } },
+        ] }, url, new Map([["attach", "file"]]), browser);
+      expect(report.status).toBe("execution-error");
+      expect(report.steps[0].status).toBe("passed");
+      expect(report.steps[1].error).toContain(message);
+    }
+  } finally {
+    await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
+  }
 });
