@@ -14,6 +14,10 @@ The [approved Find text scope refinement](docs/design/discovery.md#current-relea
 
 The change is in the editor and verification display. It uses the existing deterministic capture and stored area locator, so renaming an area preserves its identity. The Chromium baseline failed before the fix at the missing scope label. The first corrected run confirmed that an expected value shown only in Notifications produces zero matches for Tasks. The original report of suggestions from outside a saved area remains pending reproduction on the page where it happened.
 
+Implementation `856819f` and heading regression update `c496f91` are on the feature branch. Local typecheck and three relevant Chromium cases passed across two runs. The first combined run found a heading assertion using the old field label, and the Windows results-area case timed out during its final verification. The corrected heading assertion checks both the label and the stored value. The two affected cases passed locally with their existing deadlines. The [initial GitHub sanity run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47331957843) passed 423 unit tests and 102 browser cases, including the expanded results-area case. Its sole failure was the old heading label assertion.
+
+The [corrected GitHub sanity run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47332818336) passed typecheck, build, 423 unit tests and all 103 browser cases on `c496f91`. Live Groq was skipped.
+
 Independent review and maintainer acceptance are pending. Follow the [manual results-area checklist](docs/manual-testing/discovery-results-area.md). The saved-element presentation task and DISC-R02 remain separate release work.
 
 ## Current Discovery correction · New Flow
