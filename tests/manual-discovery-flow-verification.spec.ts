@@ -321,7 +321,11 @@ test("choose a dynamically rendered results area and reject the same text in a t
     const scope = page.getByLabel("Step 3 search scope", { exact: true });
     await expect(scope.locator("option:checked")).toHaveText("Whole page");
     const checkRow = page.getByRole("table", { name: "Flow steps" }).locator("tbody tr").nth(2);
-    await expect(checkRow.getByText("Search scope", { exact: true })).toBeVisible();
+    const scopeLabel = checkRow.getByText("Search scope", { exact: true });
+    await expect(scopeLabel).toBeVisible();
+    await expect(scopeLabel).toHaveCSS("font-size", "16px");
+    await expect(scope).toHaveCSS("font-size", "16px");
+    await expect(scope).toHaveCSS("font-weight", "700");
     await expect(checkRow.getByText("Expected text", { exact: true })).toBeVisible();
     await expect(checkRow).toContainText("Leave blank to inspect captured text during verification.");
     await button("Verify with test run").click();
@@ -353,7 +357,9 @@ test("choose a dynamically rendered results area and reject the same text in a t
     await saveFlow();
     await button("Verify with test run").click();
     await expect(page.locator("#manual-flow-verdict")).toContainText("Observation ready");
-    await expect(page.locator("#manual-flow-text-scope")).toHaveText("Search scope · Saved area · Task list");
+    const observationScope = page.locator("#manual-flow-text-scope");
+    await expect(observationScope).toHaveText("Search scope · Saved area · Task list");
+    await expect(observationScope).toHaveCSS("font-size", "16px");
     await search.fill("Review report");
     await expect(results).toContainText("Within Task list");
     await expect(results.getByRole("button", { name: /Use this area/ })).toHaveCount(0);
@@ -379,7 +385,9 @@ test("choose a dynamically rendered results area and reject the same text in a t
     ]);
     const toastOnly = await toastResponse.json();
     expect(toastOnly).toMatchObject({ status: "failed", failed: 1, textObservation: { entries: [], expectation: { after: 0 } } });
-    await expect(page.locator("#manual-flow-run-steps li").nth(2)).toContainText("Search scope · Saved area · Task list");
+    const resultScope = page.locator("#manual-flow-run-steps li").nth(2).getByText("Search scope · Saved area · Task list", { exact: true });
+    await expect(resultScope).toBeVisible();
+    await expect(resultScope).toHaveCSS("font-size", "16px");
     await search.fill("Review report");
     await expect(results.getByRole("button", { name: "Use as expected text" })).toHaveCount(0);
     await expect(scope.locator("option:checked")).toHaveText("Saved area · Task list");

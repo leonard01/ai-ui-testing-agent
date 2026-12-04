@@ -50,8 +50,8 @@ Use this checklist on `feat/discovery-authentication` to verify the **Find text*
 
 ## E. Check scope visibility after the typography update
 
-This follow-up is pending.
+If the saved flow from section A is already available, start here. Otherwise, start the demo and complete section A first.
 
-1. At normal browser zoom, open the flow from section A in **Discovery → Flows**. With **Area settings** closed, find **Search scope** and read **Saved area · Task list** in step 3.
-2. Click **Verify with test run**. Confirm **Search scope · Saved area · Task list** is easy to spot in the result.
+1. Set the browser zoom to 100%. In **Discovery → Flows**, enter `http://127.0.0.1:3201/text-areas` in **Flow page URL**, click **Load saved flows**, and select `Manual - Tasks text scope` or the name you used in section A. With **Area settings** closed, check that **Search scope** and **Saved area · Task list** are larger and bolder than the nearby field label and text.
+2. Click **Verify with test run**. In **Latest test run**, confirm the Find text result shows **Search scope · Saved area · Task list** in bold at a readable size. When the captured-text panel appears, check that it gives the scope the same emphasis.
 3. In step 3, select **Whole page**, then **Visible headings**. Confirm the scope label and each active value are easy to spot next to **Expected text**. Click **Load saved flows** and confirm discarding the unsaved changes. If any scope is hard to read, record where it appears and include a screenshot at normal zoom.

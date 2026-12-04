@@ -332,6 +332,7 @@
     .manual-flow-step-controls { display:flex; flex-wrap:wrap; gap:6px; }
     .manual-flow-field-label { display:block; margin:0 0 5px; }
     .manual-flow-field-help { margin:5px 0 0; white-space:normal; }
+    .manual-flow-search-scope { font-size:1rem; font-weight:700; }
     .manual-flow-area-settings { margin-top:8px; }
     .manual-flow-area-settings label { margin-top:8px; }
     .manual-flow-area-settings p, .manual-flow-result-scope { margin:4px 0; }
@@ -639,7 +640,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <ol id="manual-flow-run-steps"></ol>
           <section id="manual-flow-text-observation" aria-labelledby="manual-flow-text-heading" hidden>
             <h4 id="manual-flow-text-heading"></h4>
-            <p id="manual-flow-text-scope" class="muted" hidden></p>
+            <p id="manual-flow-text-scope" class="manual-flow-search-scope manual-flow-result-scope" hidden></p>
             <p id="manual-flow-text-expectation"></p>
             <label for="manual-flow-text-search">Search captured text</label>
             <input id="manual-flow-text-search" type="search" maxlength="500" autocomplete="off">
@@ -6997,8 +6998,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             }),
           );
           if (textCheck) {
-            const scopeLabel = make("label", "Search scope", "manual-flow-field-label");
+            const scopeLabel = make("label", "Search scope", "manual-flow-field-label manual-flow-search-scope");
             scopeLabel.htmlFor = element.id;
+            element.classList.add("manual-flow-search-scope");
             elementCell.append(scopeLabel);
           }
           elementCell.append(element);
@@ -7193,7 +7195,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             row.dataset.stepId = step.id;
             const definition = draft.steps.find(item => item.id === step.id);
             if (definition?.action === "find-text")
-              row.append(make("p", "Search scope · " + textScope(definition), "muted manual-flow-result-scope"));
+              row.append(make("p", "Search scope · " + textScope(definition), "manual-flow-search-scope manual-flow-result-scope"));
             return row;
           }));
           textObservation = result.textObservation;

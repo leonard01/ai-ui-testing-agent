@@ -64,7 +64,7 @@ The [corrected GitHub sanity run](https://github.com/leonard01/ai-ui-testing-age
 
 The maintainer approved the Find text refinement on 4 December 2026. Independent review remains pending. The [manual results-area checklist](docs/manual-testing/discovery-results-area.md) includes the remaining visual check. The saved-element presentation task and DISC-R02 remain separate release work.
 
-Maintainer feedback during acceptance added a follow-up to the same Find text task. Increase the size and emphasis of **Search scope** and the active scope in the editor and verification results. See the pending visual acceptance check in the checklist.
+The visual follow-up gives **Search scope** and its active value bold, 16 px text in the editor, per-step verification results and captured-text panel. The regression reproduced the previous 13 px editor label and checks styling alongside the existing saved-area behavior. [Manual visual acceptance](docs/manual-testing/discovery-results-area.md#e-check-scope-visibility-after-the-typography-update) remains pending.
 
 ## Current Discovery checkpoint · Show saved elements clearly after a rescan
 

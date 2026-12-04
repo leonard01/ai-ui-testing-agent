@@ -498,7 +498,8 @@ The maintainer confirmed the scoped workflow on 4 December and approved a cleare
 
 Verification and captured text name the effective scope. **Use as expected text** fills the expected value in that scope. On a whole-page result, **Use this area** explicitly selects a source area. The existing deterministic runner limits a scoped capture to that area. The bundled fixture returns zero captured matches when only **Notifications** shows the text and the check targets **Tasks**. The original outside-area suggestion report still needs reproduction on the page where it occurred.
 
-- [ ] Increase the size and emphasis of **Search scope** and its selected value. The maintainer found the current scope text small and easy to miss. Make the scope easy to spot at normal zoom in the Find text row and in verification results. Check **Whole page**, **Visible headings** and a renamed **Saved area** without opening **Area settings**.
+- [x] Increase the size and emphasis of **Search scope** and its selected value. The Find text row, verification status by step and captured-text panel use bold, 16 px scope text at default browser settings.
+- [ ] Check **Whole page**, **Visible headings** and a renamed **Saved area** at normal zoom without opening **Area settings**. Follow [the visual acceptance steps](../manual-testing/discovery-results-area.md#e-check-scope-visibility-after-the-typography-update).
 
 ##### Backlog · Choose a Find text area before running the flow
 
