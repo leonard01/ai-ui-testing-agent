@@ -121,12 +121,13 @@ function availabilityNote(element: SavedDiscoveryElement) {
   if (!actionsFor(element).length) return element.type === "textbox"
     ? "Supported non-sensitive text entry not established"
     : "Interaction not supported yet";
-  if (!element.identityFingerprint) return "Review the target identity in Elements before execution";
-  if (element.disabled) return "Disabled when scanned; must be enabled during execution";
-  if (element.readOnly && (element.type === "textbox" || element.type === "number" || isFlowNativeValueType(element.type)))
-    return "Read-only when scanned; must be editable during execution";
-  if (!element.visible) return "Hidden when scanned; must be visible during execution";
-  return undefined;
+  let stateNote;
+  if (element.disabled) stateNote = "Disabled when scanned; must be enabled during execution";
+  else if (element.readOnly && (element.type === "textbox" || element.type === "number" || isFlowNativeValueType(element.type)))
+    stateNote = "Read-only when scanned; must be editable during execution";
+  else if (!element.visible) stateNote = "Hidden when scanned; must be visible during execution";
+  const identityNote = element.identityFingerprint ? undefined : "Review the target identity in Elements before execution";
+  return [stateNote, identityNote].filter(Boolean).join(". ") || undefined;
 }
 
 export const resolvedManualFlowSchema = z.object({

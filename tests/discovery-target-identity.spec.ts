@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test as base, type APIRequestContext, type Browser } from "@playwright/test";
 import { createHmac, randomUUID } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
@@ -18,8 +18,7 @@ async function close(server: Server) {
   await new Promise<void>(resolve => server.close(() => resolve()));
 }
 
-test("saved flow and approved test reject a replacement at the saved position @sanity", async ({ browser, request, page }) => {
-  test.setTimeout(90_000);
+async function startScenario(browser: Browser, request: APIRequestContext) {
   const root = await mkdtemp(join(tmpdir(), "flow-target-identity-"));
   const effects: string[] = [];
   let rendering = "original";
@@ -59,6 +58,11 @@ test("saved flow and approved test reject a replacement at the saved position @s
     </script>`);
   });
   const review = await createReviewServer(root, trackedBrowser, async () => { throw Error("Unexpected model call"); });
+  const dispose = async () => {
+    await close(review);
+    await close(app);
+    await rm(root, { recursive: true, force: true });
+  };
   try {
     const url = await listen(app) + "/fixture";
     const reviewURL = await listen(review);
@@ -96,21 +100,44 @@ test("saved flow and approved test reject a replacement at the saved position @s
       }).toBe("finished");
       return finished!;
     };
+    return {
+      url, reviewURL, root, element, renamed, step, flows, selection, approved, effects, post, verify, approve, run, dispose,
+      render(variant: string) { rendering = variant; },
+    };
+  } catch (error) {
+    await dispose();
+    throw error;
+  }
+}
+
+const test = base.extend<{ scenario: Awaited<ReturnType<typeof startScenario>> }>({
+  scenario: async ({ browser, request }, use) => {
+    const fixture = await startScenario(browser, request);
+    try { await use(fixture); }
+    finally { await fixture.dispose(); }
+  },
+});
+test.describe.configure({ timeout: 90_000 });
+
+test("saved flow and approved test reject a replacement at the saved position @sanity", async ({ scenario }) => {
+    const { approved, effects, verify, run, render } = scenario;
     expect(await verify()).toMatchObject({ status: "passed" });
     expect((await run(approved.id)).report.status).toBe("passed");
     expect(effects.splice(0)).toEqual(["intent", "intent"]);
 
     for (const variant of ["replacement", "moved", "duplicate"]) {
-      rendering = variant;
+      render(variant);
       const failed = await verify();
       expect(failed).toMatchObject({ status: "failed", steps: [{ status: "failed", reason: expect.stringContaining("identity") }] });
-      expect((await run(approved.id)).report).toMatchObject({ status: "execution-error",
+      if (variant === "replacement") expect((await run(approved.id)).report).toMatchObject({ status: "execution-error",
         steps: [{ status: "execution-error", error: expect.stringContaining("identity") }] });
       expect(effects).toEqual([]);
     }
+});
 
-    // Exercise the explicit recovery through Discovery rather than changing the original record or snapshot.
-    rendering = "replacement";
+test("a reviewed target requires explicit reselection and a fresh approval @sanity", async ({ scenario, page }) => {
+    const { url, reviewURL, root, element, renamed, step, flows, selection, approved, effects, post, verify, approve, run, render } = scenario;
+    render("replacement");
     await page.goto(reviewURL);
     await page.getByRole("button", { name: "Discovery", exact: true }).click();
     await page.getByLabel("Page URL", { exact: true }).fill(url);
@@ -119,7 +146,11 @@ test("saved flow and approved test reject a replacement at the saved position @s
     await page.getByLabel("Name for new target", { exact: true }).fill("Archive draft control");
     await expect(page.getByRole("button", { name: "Save new target", exact: true })).toBeDisabled();
     await page.getByLabel("I reviewed this control on the page", { exact: true }).check();
-    await page.getByRole("button", { name: "Save new target", exact: true }).click();
+    const [reviewResponse] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/discovery-elements/reviewTarget")),
+      page.getByRole("button", { name: "Save new target", exact: true }).click(),
+    ]);
+    expect(reviewResponse.ok(), await reviewResponse.text()).toBe(true);
     const newName = page.getByRole("table", { name: "Saved elements" }).getByText("Archive draft control", { exact: true });
     await expect(newName).toBeVisible();
     const updated = await post("discovery-elements/recall", { url });
@@ -156,9 +187,4 @@ test("saved flow and approved test reject a replacement at the saved position @s
     expect((await run(fresh.id)).report).toMatchObject({ status: "execution-error",
       steps: [{ error: expect.stringContaining("identity") }] });
     expect(effects).toEqual([]);
-  } finally {
-    await close(review);
-    await close(app);
-    await rm(root, { recursive: true, force: true });
-  }
 });

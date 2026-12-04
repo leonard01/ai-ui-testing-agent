@@ -1111,9 +1111,9 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         catch { json(res, 500, { error: "Previously scanned pages could not be read. The history file was left in place." }); }
         return;
       }
-      if (elementAction && ["recall", "save", "rename", "remove", "classify", "reviewEvidence"].includes(elementAction)) {
+      if (elementAction) {
         try {
-          const action = elementAction as "recall" | "save" | "rename" | "remove" | "classify" | "reviewEvidence";
+          const action = elementAction as "recall" | "save" | "rename" | "remove" | "classify" | "reviewEvidence" | "reviewTarget";
           const result = action === "remove" || action === "classify" || action === "reviewEvidence"
             ? await discoveryElements[action](body, manualFlows.dependents)
             : await discoveryElements[action](body);
