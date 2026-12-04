@@ -331,6 +331,12 @@ Maintainer requested the handover after reviewing the editor proposal. Proceed w
 - Unchecked: execute the interaction and apply normal action-success checks. Checked: also evaluate the explicit expected outcome; distinguish action failure from verification failure. Do not infer or silently change the expected outcome.
 - Exact assertion targets, supported checks, UI and default checkbox state to be designed later. No implementation or new stored fields in the current authoring increment.
 
+### Next-release backlog · Show saved element type in Flows
+
+Show each saved element's name and type when choosing a target in **Discovery → Flows → Element**. For example, distinguish **Address · Text field** from **Address · Dropdown**.
+
+Review a compact layout before implementation. Check long names and narrow editor widths so the name and type remain readable both while browsing the options and after selection. Reuse the saved type and preserve the existing element identity.
+
 ### Implementation defaults for this handover
 
 Use the existing element store as the authoritative source of saved elements. Keep flow records locally in validated, versioned, atomically written JSON per canonical URL; server-side validate all element references and action/value combinations. Preserve existing data and identity on edits. Coordinate flow saves and referenced-element deletion within the single review-server process so neither can leave a dangling reference. No automatic cascading deletion. Name-only element edits preserve ID, locator and flow references. Prevent accidental replacement of another flow; reject stale writes.

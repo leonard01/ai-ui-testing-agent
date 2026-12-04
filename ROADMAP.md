@@ -80,6 +80,8 @@ Require all deterministic regressions and critical safety/requirement-preservati
 
 **Next-release priority (after v0.3):** [#164 — Reusable components, visual test composition and dynamic deterministic flows](https://github.com/leonard01/ai-ui-testing-agent/issues/164). Deliver incrementally: (A) component extraction/library and revisioning; (B) sequential test composition; (C) typed parameters and runtime data capture; (D) dynamic assertions and bounded observations; (E) IF/ELSE and compound Boolean conditions; (F) graphical test designer over the same execution model; (G) verified state contracts and component/branch reporting; (H) controlled dynamic-site acceptance (price feed and auction scenarios). Agree and validate each increment independently; A–B are the initial next-release priority, later slices subject to acceptance and release planning. No AI dependency, no v0.3 implementation. Dynamic tests complement rather than replace mocks for reproducible faults and rare states. Preserve required assertions, fail closed on ambiguous evidence, and coordinate #130, Discovery and deterministic application memory.
 
+**Next-release Discovery usability backlog:** [show the saved element type beside its name in the Flows picker](docs/design/discovery.md#next-release-backlog--show-saved-element-type-in-flows). Review how both fields fit at narrow widths.
+
 ### v0.5 — Professional test workspace and platform foundations
 - Consistent design system, dark/light themes, optional alternative dark theme and system preference; persist selection and validate accessibility contrast.
 - Refine test explorer, editor, test organisation, evidence and failure investigation. Consider visual element inspection and scoped DOM assertions based on backlog priority.

@@ -76,6 +76,8 @@ The maintainer added a [Discovery backlog task](docs/design/discovery.md#backlog
 
 The Discovery backlog also tracks [Is visible and Is not visible for saved elements](docs/design/discovery.md#backlog--check-whether-a-saved-element-is-visible) and [choosing a Find text search area before verification](docs/design/discovery.md#backlog--choose-a-find-text-area-before-running-the-flow). Both await design and prioritisation.
 
+For the next release, the maintainer requested [showing the saved element type alongside its name in Flows](docs/design/discovery.md#next-release-backlog--show-saved-element-type-in-flows). Review available space in the picker and test long names at narrow editor widths.
+
 ## Current Discovery correction · New Flow
 
 On 4 December 2026 the maintainer reported overwriting an existing flow when trying to make a second one at the same URL. The browser baseline confirmed that reloading kept the original flow selected and there was no **New Flow** button. The store already supported separate records through the creation option in the dropdown. The new button starts a blank draft without a saved ID, keeps the loaded URL and confirms before dropping unsaved edits. Saving the new draft uses the existing separate-record path. Existing flow edits retain their IDs. [Manual checklist](docs/manual-testing/discovery-new-flow.md).
