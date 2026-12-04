@@ -82,6 +82,8 @@ Require all deterministic regressions and critical safety/requirement-preservati
 
 **Next-release Discovery usability backlog:** [show the saved element type beside its name in the Flows picker](docs/design/discovery.md#next-release-backlog--show-saved-element-type-in-flows). Review how both fields fit at narrow widths.
 
+**Next-release reporting enhancement (after v0.3):** [#165 — Per-step execution screenshots, visual replay and optional AI evidence review](https://github.com/leonard01/ai-ui-testing-agent/issues/165). Capture actual browser evidence for every attempted step when full capture is selected, preserve immutable run/step association and inspect it in Results/History. Deliver deterministic capture and replay before explicit opt-in vision-capable AI audit of selected results and screenshots. AI findings remain advisory, never alter execution verdicts or expectations; apply privacy, redaction, storage and provider-cost controls. No v0.3 scope change.
+
 ### v0.5 — Professional test workspace and platform foundations
 - Consistent design system, dark/light themes, optional alternative dark theme and system preference; persist selection and validate accessibility contrast.
 - Refine test explorer, editor, test organisation, evidence and failure investigation. Consider visual element inspection and scoped DOM assertions based on backlog priority.

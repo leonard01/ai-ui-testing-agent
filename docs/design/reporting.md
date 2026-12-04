@@ -98,3 +98,7 @@ Let a reviewer open a completed run's recorded report as a standalone HTML file 
 ### Later choices
 
 Add per-test history when the records identify the same test reliably across runs. Show duration trends and compare revisions or environments when those identifiers are available. Flakiness, longer retention and historical export can each be scoped after inspecting real data.
+
+## Next-release backlog — step evidence and optional AI review
+
+See [#165](https://github.com/leonard01/ai-ui-testing-agent/issues/165), added 4 December 2026. Proposed staged scope after v0.3: (A) bounded per-step screenshots for every attempted action/assertion when full capture is enabled, immutable run/step provenance, explicit unavailable evidence, sensitivity safeguards and local retention controls; (B) visual step timeline in Results and History, preserving original evidence and suite/member linkage; (C) optional explicit user-reviewed submission of selected redacted screenshots and structured test intent/results to a vision-capable AI provider for advisory verification and failure analysis. Report evidence gaps and uncertainty, distinguish AI findings from deterministic verdicts, and never automatically alter expectations, execute changes or store learning. Coordinate #164 for component/branch evidence. No full video capture or automatic upload initially. Agree detailed capture defaults, privacy policy and acceptance before each increment; do not expand v0.3.
