@@ -6,6 +6,8 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 ## Current approved work — TestLattice v0.3 visual refresh (4 December 2026)
 
+The maintainer froze feature work for v0.3. Remaining release work covers the approved presentation refresh, release-blocking fixes, manual acceptance, independent review and final deterministic validation.
+
 The maintainer approved the visual direction after reviewing dark/light Discovery and dark Reports mockups. Implement [#168 — TestLattice visual identity and bounded UI refresh](https://github.com/leonard01/ai-ui-testing-agent/issues/168) in focused increments before release validation; coordinate #166. Read [UI refresh design](docs/design/testlattice-ui-refresh.md) and [manual acceptance checklist](docs/manual-testing/testlattice-ui-refresh.md). The design is the repository-local specification of the three concepts, not a request to implement every mockup control. Existing navigation is already a sidebar; refine it. Prioritise theme tokens, wordmark/logo and branding, wider workspace, consistent controls, responsive and accessible screens, then reporting presentation. Preserve all behavior, IDs, data, hidden feature gates and existing tests. No new functional scope, live model calls or release/merge/deployment. Do not bypass remaining release acceptance; record incremental CI results and actual before/after screenshots. Stop for independent review and final maintainer acceptance.
 
 ## Current-release decision — Discovery and Reporting; memory freeze (4 December 2026)
@@ -18,7 +20,7 @@ Maintainer approved option 2: freeze advanced memory feature work and disable it
 - [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) remains open; its mutation and matched live acceptance move to the next memory release **only once #163 is verified**. No claim that the memory defect/validation is resolved. Any reactivation must satisfy #159. Preserve previous evidence and targets.
 - **DISC-R02 remains a separate current-release blocker**: fix incorrect saved-control identity after DOM changes in both flow verification and approved test execution. Do not waive it by pausing memory. Existing release safety gates, independent review and manual acceptance still apply.
 
-Finish remaining approved Discovery/reporting tasks and critical corrections. No live Groq quota, main merge, tag or publication is authorised by the scope decision.
+Complete the remaining Discovery and Reporting acceptance checks and any release-blocking corrections. No live Groq quota, main merge, tag or publication is authorised by the scope decision.
 
 ### #163 implementation checkpoint
 

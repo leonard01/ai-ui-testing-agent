@@ -17,7 +17,7 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 | Milestone | Focus | Status |
 | --- | --- | --- |
 | v0.1–v0.2 | Natural-language browser tests, human review, Playwright execution, incremental editing, early site memory | Existing prototype |
-| v0.3 | Reliability, safe assertions, token efficiency, test workflow and failure repair | In development |
+| v0.3 | Reliable UI test lifecycle, deterministic Discovery and flow reuse, reporting, TestLattice visual refresh | Feature freeze · presentation and release validation |
 | v0.4 | Independent application discovery, persistent evidence-based knowledge, state-aware generation and learning | Planned — next engineering priority |
 | v0.5 | Professional test workspace, reporting, CI/CD and multi-module foundations | Planned — UI milestone |
 | v0.6 | Initial REST API testing and shared platform integration | Planned |
@@ -30,9 +30,7 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 - Improve locator and text-assertion repair, navigation, test organisation and execution results.
 - Complete applicable deterministic and live-model acceptance before release. General AND/NOT and independent multi-term checks remain tracked in the backlog; exact release scope is subject to acceptance and prioritisation.
 
-### v0.4 — Discovery, reusable automation and reporting
-
-**Approved release scope (4 December 2026):** freeze advanced memory feature development and ship it disabled after [#163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) passes. Keep the deterministic Discovery lifecycle, saved elements and flows, ordinary tests, reporting and run trends. Next release: application memory and intelligence (exact version number to be agreed). Preserve all memory work and existing data. The historical development sequence below describes the broader roadmap, not all current-release deliverables. Authentication remains paused. DISC-R02 remains a current-release blocker.
+**Feature freeze (4 December 2026).** Remaining v0.3 work covers the approved visual refresh, release-blocking fixes and acceptance. The release includes the deterministic Discovery lifecycle, saved elements and flows, ordinary tests, reporting and run trends. Advanced memory ships disabled under [#163](https://github.com/leonard01/ai-ui-testing-agent/issues/163). Authentication remains paused. DISC-R02 remains a release gate.
 
 **Approved v0.3 visual refresh:** [#168](https://github.com/leonard01/ai-ui-testing-agent/issues/168) — TestLattice branding and bounded dark/light presentation refresh, responsive layout, existing navigation and reporting styling. [Design and acceptance](docs/design/testlattice-ui-refresh.md). Deliver incrementally before final candidate regression; retain broader #106 workspace work for later. No expansion of execution or memory scope.
 
@@ -43,7 +41,10 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 | 1 | Verify the memory freeze [#163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) | Passed [full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47343214592) and accepted by the maintainer on 4 December 2026. Independent review remains pending. [Manual isolation checklist](docs/manual-testing/release-memory-isolation.md). |
 | 2 | Resolve [DISC-R02 saved-control identity](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) | Passed [full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47351864899) for the original, replacement and legacy targets. The maintainer confirmed the recovery works. Complete independent review and record any remaining checks from the [manual target identity checklist](docs/manual-testing/discovery-target-identity.md). |
 | 3 | Finish Discovery and Reporting acceptance | The maintainer accepted saved-element rediscovery. The Find text scope visibility follow-up is implemented and needs a [manual visual check](docs/manual-testing/discovery-results-area.md#e-check-scope-visibility-after-the-typography-update). Confirm the downloadable report and trends acceptance recorded in the [handover](DEVELOPMENT_HANDOVER.md). Review outstanding findings. |
-| 4 | Validate the release candidate | Run full deterministic regression on the candidate and reconcile applicable safety and quality gates. Obtain explicit maintainer approval before merging, tagging or publishing. |
+| 4 | Deliver the TestLattice visual refresh [#168](https://github.com/leonard01/ai-ui-testing-agent/issues/168) | Capture the baseline, then refresh the theme, branding, workspace, existing screens and reports. Verify responsive and accessible presentation and preserve workflow behaviour. [Visual acceptance checklist](docs/manual-testing/testlattice-ui-refresh.md). |
+| 5 | Validate the release candidate | Run full deterministic regression on the candidate and reconcile applicable safety and quality gates. Obtain explicit maintainer approval before merging, tagging or publishing. |
+
+### v0.4 — Application discovery and intelligence
 
 The next memory release retains [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) as a reactivation gate. Backlog design work includes [page labels for scanned controls](docs/design/discovery.md#backlog--identify-scanned-controls-before-saving), [suite naming and the Run Tests redesign](docs/website-test-suites.md#backlog--refactor-run-tests-and-add-suite-management), and further reporting expansion.
 

@@ -12,11 +12,11 @@ The new product name was selected on 4 December 2026. [Branding and public websi
 
 > **Release status (23 November 2026):** v0.2.0 is **ready to publish** following the maintainer's completed manual testing and green CI on `main` (3/3 independent E2E smoke tests; 119/119 browser regression tests). The package version is `0.2.0`. **No Git tag or GitHub Release has been published yet.** This is a local QA prototype, not a production-ready autonomous testing platform.
 
-## Current development release — Discovery and Reporting (4 December 2026)
+## Current development release — v0.3 Discovery and Reporting (4 December 2026)
 
 **Approved UI refresh:** [#168](https://github.com/leonard01/ai-ui-testing-agent/issues/168) introduces TestLattice branding, a coherent dark/light theme and wider, consistent workspace before release validation. Presentation only; no new test functionality. [Design and staged implementation](docs/design/testlattice-ui-refresh.md).
 
-The maintainer approved a memory feature freeze. The current release focuses on persistent saved elements, reusable deterministic flows, scoped assertions, ordinary test creation and execution, and reporting with failure triage, portable HTML and historical charts. The default review server disables advanced execution learning, memory retrieval and memory-based generation and recovery. [#163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) tracks isolation acceptance, including [manual testing](docs/manual-testing/release-memory-isolation.md).
+Feature work is frozen for v0.3. The release scope includes persistent saved elements, reusable deterministic flows, scoped assertions, ordinary test creation and execution, and reporting with failure triage, portable HTML and historical charts. The default review server disables advanced execution learning, memory retrieval and memory-based generation and recovery. [#163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) tracks isolation acceptance, including [manual testing](docs/manual-testing/release-memory-isolation.md).
 
 The next memory release builds on the preserved code, tests and stored knowledge. [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) remains open and its deferral depends on accepting the isolation gate. Authentication remains paused. [DISC-R02](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) remains a release blocker. See the [current release sequence](ROADMAP.md#current-release-sequence).
 
