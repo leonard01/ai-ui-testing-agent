@@ -193,6 +193,11 @@ On rediscovery, a position that overlaps a saved locator is flagged and cannot b
 5. Restart the fixture in its original mode. Restore the original URL and scan again. Check that previously saved positions are flagged and their saved names remain intact. Restart the fixture with `node dist/demo/discovery-elements-fixture.js --append`, scan the same URL, and select `button24` on the last page. Confirm the selected control is new, then save. Check that the saved count grew by one.
 6. Restart the fixture with `--remove`, then scan the same URL. The saved list should still contain `button23` and `button24`. Stop the fixture and scan again to verify that the scan error leaves the saved list available. The automated tests cover invalid files and failed writes with synthetic data.
 
+### Backlog · Make previously saved elements easier to find and reuse
+
+- [ ] Review the rediscovery UI and agree a mockup before implementation. On the `/text-areas` fixture, a rescan of three saved controls showed three disabled checkboxes and **Review: overlaps saved position**. The maintainer interpreted this as being unable to add the controls. Make the saved names and how to find and reuse those controls in **Flows** clear at the point of rediscovery.
+- Acceptance should cover a scan where every position is already saved, a mix of saved and new positions, and a renamed saved control. The UI should explain why a row cannot be selected and preserve the saved name and identity. Where only a structural position matches, describe the overlap without claiming the current control is the same. Retain the existing duplicate protection and review for new additions.
+
 
 ## 13. Element management refinements — next handover
 
