@@ -33,13 +33,13 @@ Native heading checks passed full deterministic CI. The Chromium case covers hea
 | Radio | Approved 6a: select one native radio | Group keyboard navigation; custom radio groups; required group behaviour |
 | Dropdown | Approved 6a: choose one exact option label on a native single-select dropdown | Select by value, single-select list sizes, multi-select, add/remove selections, custom listbox, editable combobox and suggestions |
 | Number | Approved 6a: enter a number in a native input | Clear, step up/down, optional blank, localized display, custom spinbutton |
-| Slider | Scanned | Set range value; keyboard adjustment; multi-thumb controls |
-| Date | Scanned | Set date, month, week and local date-time correctly; clear; test native and custom pickers |
-| Time | Scanned | Set time; clear; seconds and step constraints; custom time picker |
-| Color | Scanned | Set a reviewed color; native variations and custom picker |
-| Disclosure | Scanned | Expand and collapse `<details>` or a supported disclosure; check resulting state |
-| Switch | Scanned | Set on/off; distinguish state-aware set from toggle; keyboard operation |
-| File | Scanned | Explicit fixture-file selection, replace, clear, multiple files, permitted file types and directory variants |
+| Slider | Prototype: set an exact native range value | Keyboard adjustment; multi-thumb controls |
+| Date | Prototype: set a native calendar date | Month, week, local date-time, clear and custom pickers |
+| Time | Prototype: set hours and minutes on a native time input | Clear, seconds and custom pickers |
+| Colour | Prototype: set a six-digit hex value on a native colour input | Native variants and custom pickers |
+| Disclosure | Prototype: set a native `<details>` control open or closed | Custom disclosures and explicit state assertions |
+| Switch | Prototype: set a native checkbox with a switch role on or off | Other switch controls, keyboard operations and explicit state assertions |
+| File | Prototype: attach one bundled sample on the local demo fixture | User-selected files, replace, clear, multiple files and directories |
 | Native heading | Approved: Find exact visible text in a native `h1` to `h6` at a flow step. Blank values open temporary observation. [Manual steps](discovery.md#visible-heading-manual-acceptance). | Specific heading level, identity or area, custom headings |
 
 Native controls and compound form elements are catalogued in the HTML standard. [Input states](https://html.spec.whatwg.org/multipage/input.html) · [Form elements](https://html.spec.whatwg.org/multipage/form-elements.html)

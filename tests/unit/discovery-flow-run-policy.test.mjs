@@ -5,7 +5,7 @@ import { restrictFlowPage } from "../../dist/discovery-flow-run-policy.js";
 test("the restricted flow waits for its intercepted response to be released before browser cleanup", async () => {
   let intercept;
   const context = { on() {}, async route(_pattern, handler) { intercept = handler; } };
-  const frame = { parentFrame: () => null };
+  const frame = { page: () => page, parentFrame: () => null };
   const page = { on() {}, mainFrame: () => frame };
   const url = "http://127.0.0.1:3201/prototype-controls";
   const policy = await restrictFlowPage(context, page, url, 1000);
@@ -18,7 +18,7 @@ test("the restricted flow waits for its intercepted response to be released befo
     fetch: async () => ({ status: () => 200, async dispose() { disposing(); await disposal; } }),
     async fulfill() {},
   });
-  await disposalStarted;
+  await Promise.race([disposalStarted, delivery]);
   let settled = false;
   const cleanup = policy.settle().then(() => { settled = true; });
   await new Promise(resolve => setImmediate(resolve));

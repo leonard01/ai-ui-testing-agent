@@ -38,6 +38,8 @@ Our upcoming architecture is **discovery â†’ persistent application knowledge â†
 
 **Use saved flow.** New Test creates an interaction-only draft from one ordinary saved flow. Review and approve its fixed snapshot, save it to the website catalog, then execute it from Run Tests and inspect its History entry. [Increment 5 manual acceptance](docs/design/discovery.md#increment-5-manual-acceptance).
 
+**Prototype Discovery controls.** Ordinary saved flows can set a native slider, calendar date, time or colour, expand or collapse a disclosure, and turn a checkbox-backed switch on or off. The local demo offers one bundled sample attachment. [Prototype control manual checklist](docs/manual-testing/discovery-prototype-controls.md).
+
 **Verify with test run (Discovery increment 4).** Run an unchanged saved flow with the deterministic runner and see transient per-step results in Discovery. Correct failures in the editor, save, and run again from step one. [Manual acceptance checklist](docs/design/discovery.md#increment-4-manual-acceptance).
 
 **Earlier prototypes (paused):** The authentication editor, vault, runner, retention and advanced discovery implementation remain in the repository with their regression coverage and stored data. Ordinary test generation and execution remain available.
