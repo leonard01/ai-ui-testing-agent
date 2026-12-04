@@ -252,6 +252,14 @@ The investigation is complete. A different button at the saved position passed i
 
 The maintainer approved stopping before an action when target identity is unverified. The scan now captures bounded identifying evidence as a page-scoped fingerprint. **Verify with test run** and approved saved tests compare it against a unique live control at the saved position. Position-only records require review before they can run. **Review as new target** saves a new ID at an overlapping position after explicit confirmation. Reselect that target in the flow and approve a fresh test. Follow the [target identity manual checklist](../manual-testing/discovery-target-identity.md).
 
+### Next-release backlog · Overhaul changed-element recovery
+
+**v0.4 backlog. Non-blocking for v0.3.** The maintainer could save some replacements, but other rows stopped offering a review action after a save. Returning to Elements made the changes appear unsaved, although subsequent testing confirmed that some replacements had been saved. The screenshot showed current **Saved as** aliases beside **Identity needs review** messages for older records, and one row where the current control lacked a distinct label or identifier. The full sequence and the reason each action was unavailable still need reproduction.
+
+- Reproduce a mixed scan with several changed controls, a previously reviewed replacement, legacy position-only records and a control with ambiguous identity. Save replacements in sequence, navigate away and back, then recall and rescan. Compare displayed statuses, saved records and flow references at each stage.
+- Design distinct row states for a replacement ready to review, a replacement already saved, and a control that cannot be reviewed. Show the reason and next available action on each row. Make it clear which notices refer to an older record, which replacement is saved, and which target a flow still references.
+- Agree the redesign before implementation. Accept it against the mixed-scan regression, including sequential saves and consistent status on return. Preserve fail-closed identity verification, explicit review and flow reselection, and existing approved test snapshots. The DISC-R02 execution safety gate remains part of v0.3 acceptance.
+
 
 ## 13. Element management refinements — next handover
 
