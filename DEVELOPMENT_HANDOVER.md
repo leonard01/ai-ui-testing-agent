@@ -66,6 +66,8 @@ The maintainer approved the Find text refinement on 4 December 2026. Independent
 
 The visual follow-up gives **Search scope** and its active value bold, 16 px text in the editor, per-step verification results and captured-text panel. The regression reproduced the previous 13 px editor label and checks styling alongside the existing saved-area behavior. [Manual visual acceptance](docs/manual-testing/discovery-results-area.md#e-check-scope-visibility-after-the-typography-update) remains pending.
 
+The styling is in `8fce5f1`. Local Chromium passed the native-heading case. The first local saved-area run checked the verdict while verification was still running. Test-only commit `0247302` synchronizes the checks with the verification response, and the saved-area case passed locally with its existing assertions and deadline. [Sanity CI on `0247302`](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47368347611) passed typecheck, build, 423 unit tests and 107 browser cases, including both Find text cases. Live Groq was skipped.
+
 ## Current Discovery checkpoint · Show saved elements clearly after a rescan
 
 The maintainer approved the [saved-element presentation mockup](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) on 4 December 2026. An overlapping row now shows **Saved position** and the saved name. The summary counts the full scan across pages. **View saved elements** focuses the existing list heading and preserves found selections. All-saved scans hide the add controls. Unreadable saved data leaves saving unavailable, and a successful partial save prompts another scan to add the remaining controls.
