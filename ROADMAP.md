@@ -32,6 +32,17 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 
 **Approved release scope (4 December 2026):** freeze advanced memory feature development and ship it disabled after [#163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) passes. Keep the deterministic Discovery lifecycle, saved elements and flows, ordinary tests, reporting and run trends. Next release: application memory and intelligence (exact version number to be agreed). Preserve all memory work and existing data. The historical development sequence below describes the broader roadmap, not all current-release deliverables. Authentication remains paused. DISC-R02 remains a current-release blocker.
 
+#### Current release sequence
+
+| Order | Milestone | Exit criteria |
+| --- | --- | --- |
+| 1 | Verify the memory freeze [#163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) | Disable experimental memory in the default server. Demonstrate prompt, action and file isolation from populated stores. Pass full deterministic CI, independent review and the [manual isolation checklist](docs/manual-testing/release-memory-isolation.md). |
+| 2 | Resolve [DISC-R02 saved-control identity](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) | Agree how to handle existing position-only records and signed tests. Stop before a replacement is activated in flow verification and approved test execution. Require explicit review for any replacement and verify the actual interaction outcome. |
+| 3 | Finish Discovery and Reporting acceptance | Retest saved elements after rediscovery. Finish the [Find text scope visibility follow-up](docs/design/discovery.md#current-release-task--clarify-find-text-scope). Confirm the downloadable report and trends acceptance recorded in the [handover](DEVELOPMENT_HANDOVER.md). Review outstanding findings. |
+| 4 | Validate the release candidate | Run full deterministic regression on the candidate and reconcile applicable safety and quality gates. Obtain explicit maintainer approval before merging, tagging or publishing. |
+
+The next memory release retains [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) as a reactivation gate. Suite naming, the Run Tests redesign and further reporting expansion remain backlog work. See the [suite design backlog](docs/website-test-suites.md#backlog--refactor-run-tests-and-add-suite-management).
+
 **Engineering pivot:** discovery and verified application knowledge are the foundation of test generation, rather than by-products of executing an AI-generated script. The existing runner, reviewer, validation and test infrastructure remain the foundation of the product.
 
 **Current checkpoint (30 November 2026).** Increment 2a adds page-local bulk selection, persisted scan history, name edits and confirmed removal. Increment 3 adds local single-page flow authoring with ordered steps that reference saved elements. Both are implemented on the feature branch for independent review and manual acceptance. [Discovery design and acceptance](docs/design/discovery.md#increment-3-manual-acceptance).

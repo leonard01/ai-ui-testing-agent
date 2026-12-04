@@ -17,7 +17,7 @@ async function post(url,path,body,expected){
  return data;
 }
 export async function seedExecutionBenchmark(workspace,origin,browser){
- const server=await createReviewServer(workspace,browser);
+ const server=await createReviewServer(workspace,browser,undefined,undefined,false,{experimentalMemory:true});
  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
  const url="http://127.0.0.1:"+server.address().port;
  let controls=0,transitions=0,approvedSteps=0;

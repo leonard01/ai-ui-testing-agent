@@ -6,7 +6,7 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 ## Current-release decision — Discovery and Reporting; memory freeze (4 December 2026)
 
-Maintainer approved option 2: freeze advanced memory feature work and disable it comprehensively in the shipped default workspace. **[Isolation gate #163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) is a current-release blocker. Implementation is pending.** Keep existing saved elements, scan history, reusable flows, verification, saved-flow test creation/execution, ordinary generation/repair and reporting/analytics active. Authentication and advanced guided discovery remain paused.
+Maintainer approved option 2: freeze advanced memory feature work and disable it comprehensively in the shipped default workspace. **[Isolation gate #163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) remains a current-release blocker pending validation and acceptance.** Keep existing saved elements, scan history, reusable flows, verification, saved-flow test creation/execution, ordinary generation/repair and reporting/analytics active. Authentication and advanced guided discovery remain paused.
 
 - Enforce a server-side default-off release gate for execution-derived learning, retained control/transition/prerequisite retrieval, memory-informed generation/estimation/recovery and related mutation APIs. Do not merely hide UI or default a checkbox off. No client request may enable the paused path. Retain explicit isolated test/benchmark opt-in and existing memory tests.
 - Preserve existing code, stored knowledge, provenance and user data; no destructive migration or legacy heuristic fallback. Keep ordinary current-run evidence, validation, locator repair and credential safety independent of memory.
@@ -14,7 +14,21 @@ Maintainer approved option 2: freeze advanced memory feature work and disable it
 - [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) remains open; its mutation and matched live acceptance move to the next memory release **only once #163 is verified**. No claim that the memory defect/validation is resolved. Any reactivation must satisfy #159. Preserve previous evidence and targets.
 - **DISC-R02 remains a separate current-release blocker**: fix incorrect saved-control identity after DOM changes in both flow verification and approved test execution. Do not waive it by pausing memory. Existing release safety gates, independent review and manual acceptance still apply.
 
-Finish remaining approved Discovery/reporting tasks and critical corrections rather than expand memory. Do not consume live Groq quota, merge main, tag or publish without separate approval. No application code was changed by this scope decision.
+Finish remaining approved Discovery/reporting tasks and critical corrections. No live Groq quota, main merge, tag or publication is authorised by the scope decision.
+
+### #163 implementation checkpoint
+
+The loopback review server takes a constructor-only `experimentalMemory` opt-in for isolated tests and benchmarks. Normal startup leaves it off. Client requests can opt out of memory on an opted-in server, and have no way to opt in on the release server.
+
+| Entry point | Release behavior |
+| --- | --- |
+| Draft generation and token estimates | Use current inspection only. Skip stored control, transition and prerequisite retrieval, memory-based link-role recovery and memory provenance writes. |
+| Regeneration, ordinary repair and diagnostics | Continue to use current inspection, reviewed instructions and current-run evidence. These paths already have no persisted-memory lookup. |
+| Single-test and suite execution | Omit learning callbacks and expose empty learning results. Keep current-run searches, artifacts and reports. |
+| Learning approvals, quarantine and historical memory APIs | Reject direct requests before the memory handlers. Keep historical files. |
+| Guided discovery and authentication | Keep their separate startup flags behind the memory gate. Saved manual elements, flows and signed test snapshots keep their existing paths. |
+
+The new default-server regression failed on the previous code at a retained locator hint in the provider request. After the change, the Windows run verified empty/populated request and estimate equality, ordinary execution and blocked routes before reaching the test deadline during generation after restart. The opted-in execution case reached a local fixture navigation deadline. Assertions and deadlines were retained. Full deterministic CI is requested. See the [manual memory isolation checklist](docs/manual-testing/release-memory-isolation.md) and [release sequence](ROADMAP.md#current-release-sequence).
 
 ## Run Tests backlog
 

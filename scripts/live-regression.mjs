@@ -217,7 +217,7 @@ export async function main(){
     }
     const workspace=join(output,"workspace");
     const {getApplicationMemory}=await import("../dist/application-memory.js");
-    review=await createReviewServer(workspace);
+    review=await createReviewServer(workspace,undefined,undefined,undefined,false,{experimentalMemory:memoryCondition==="empty"});
     const base=await listen(review);
     let stop=false;
     for(const c of selected){

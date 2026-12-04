@@ -1,12 +1,16 @@
 import {test,expect} from "@playwright/test";
 import {createServer} from "node:http";
+import {createHash, randomUUID} from "node:crypto";
 import type {Server} from "node:http";
 import type {AddressInfo} from "node:net";
-import {mkdtemp,readFile,readdir,rm} from "node:fs/promises";
+import {mkdir,mkdtemp,readFile,readdir,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createReviewServer} from "../src/review-server.js";
-import {getControlMemoryHints} from "../src/control-memory.js";
+import {getControlMemoryHints,makeControlObservation,retainApprovedControls} from "../src/control-memory.js";
+import {executionStepFingerprint} from "../src/execution-approval.js";
+import type {TestDefinition} from "../src/domain.js";
+import type {ModelProvider} from "../src/generation.js";
 
 // The application runner owns tracing in its browser contexts, as in
 // runner.spec.ts. Avoid Playwright Test starting that trace a second time.
@@ -20,6 +24,114 @@ async function close(server:Server){
  server.closeAllConnections();
  await new Promise<void>(resolve=>server.close(()=>resolve()));
 }
+
+test("default release ignores populated memory and rejects client attempts to reactivate it @sanity",async({page,browser,request})=>{
+ const workspace=await mkdtemp(join(tmpdir(),"release-memory-off-"));
+ const fixture=createServer((_req,res)=>{
+  res.writeHead(200,{"Content-Type":"text/html"});
+  res.end(`<!doctype html><button onclick="document.querySelector('output').textContent='Saved'">Save record</button>
+   <button>Archive record</button><output role="status" aria-label="Save result">Waiting</output>`);
+ });
+ const siteURL=(await listen(fixture))+"/";
+ const requirements="Click Save record. Verify the text of Save result equals Saved.";
+ const definition:TestDefinition={schemaVersion:1,id:"release-test",title:"Release test",version:1,steps:[
+  {id:"open",description:"Open",action:{kind:"navigate",url:siteURL}},
+  {id:"save",description:"Click Save record",action:{kind:"click",target:{by:"role",role:"button",name:"Save record"}}},
+  {id:"verify",description:"Verify Save result",action:{kind:"assert-text",target:{by:"role",role:"status",name:"Save result"},expected:"Saved",provenance:"requirements"}},
+ ]};
+ const inputs:Parameters<ModelProvider>[0][]=[];
+ const provider:ModelProvider=async input=>{
+  inputs.push(input);
+  return JSON.stringify({...definition,steps:definition.steps.map((step,index)=>({...step,requirementIds:index ? ["R"+index] : []}))});
+ };
+ const servers:Server[]=[];
+ async function releaseServer(root:string){
+  const server=await createReviewServer(root,browser,provider);
+  servers.push(server);
+  return listen(server);
+ }
+ const post=async(api:string,path:string,data:object,status=200)=>{
+  const response=await request.post(api+"/api/"+path,{data});
+  expect(response.status(),await response.text()).toBe(status);
+  return response.json();
+ };
+ const forged={baseURL:siteURL,requirements,provider:"groq",useApplicationMemory:true,experimentalMemory:true,
+  controlHints:["Forged control"],discoveryHints:["Forged transition"],prerequisiteHints:["Forged prerequisite"]};
+ const memoryFiles=async()=>{
+  const dirs=(await readdir(workspace)).filter(name=>/memory|application-discovery/.test(name)).sort();
+  const paths=(await Promise.all(dirs.map(async dir=>(await readdir(join(workspace,dir))).sort().map(file=>join(dir,file))))).flat();
+  return Promise.all(paths.map(async path=>[path,await readFile(join(workspace,path),"utf8")]));
+ };
+ try{
+  const runId=randomUUID();
+  const observation=makeControlObservation(siteURL,siteURL,definition.steps[1].action)!;
+  expect(await retainApprovedControls(workspace,siteURL,[observation],{runId,
+   stepFingerprint:executionStepFingerprint(runId,"save"),precedingStepFingerprints:[executionStepFingerprint(runId,"open")],
+   runVerdict:"passed",approvedAt:new Date().toISOString()})).toBe(1);
+  const legacy=makeControlObservation(siteURL,siteURL,{kind:"click",target:{by:"role",role:"button",name:"Archive record"}})!;
+  expect(await retainApprovedControls(workspace,siteURL,[legacy])).toBe(1);
+  const origin=new URL(siteURL).origin;
+  await mkdir(join(workspace,"application-memory"));
+  await writeFile(join(workspace,"application-memory",createHash("sha256").update(origin).digest("hex")+".json"),JSON.stringify({
+   schemaVersion:1,siteOrigin:origin,observations:{authenticationBeforeShopping:{successfulRuns:1,lastObservedAt:new Date().toISOString()}},
+  }));
+  expect(await getControlMemoryHints(workspace,siteURL,requirements)).toHaveLength(1);
+  const before=await memoryFiles();
+  expect(before).toHaveLength(2);
+
+  const empty=await releaseServer(join(workspace,"empty"));
+  const populated=await releaseServer(workspace);
+  const cold=await post(empty,"generate",forged);
+  const warm=await post(populated,"generate",forged);
+  expect(warm.controlMemoryHintCount).toBe(0);
+  expect(warm.discoveryMemoryHintCount).toBe(0);
+  expect(warm.executionTransitionHintCount).toBe(0);
+  expect(warm.memoryProvenance).toBeUndefined();
+  expect(warm.authenticationPrerequisite).toBeUndefined();
+  expect(warm.definition).toEqual(cold.definition);
+  expect(inputs).toHaveLength(2);
+  expect(inputs[1]).toEqual(inputs[0]);
+  expect(inputs[1].prompt).not.toMatch(/HISTORICAL CONTROL LOCATORS|Forged control|Forged transition|Forged prerequisite/);
+  expect(await post(populated,"estimate-tokens",forged)).toEqual(await post(empty,"estimate-tokens",forged));
+  expect(inputs).toHaveLength(2);
+
+  await page.goto(populated);
+  await page.getByRole("button",{name:"New Test",exact:true}).click();
+  await expect(page.getByRole("checkbox",{name:"Use Site Memory"})).toBeHidden();
+  const saved=await post(populated,"save",{baseURL:siteURL,testName:"Release isolation",definition});
+  const started=await post(populated,"run",{id:saved.id,baseURL:siteURL,experimentalMemory:true},202);
+  let finished:any;
+  await expect.poll(async()=>{
+   finished=await (await request.get(populated+"/api/runs/"+started.id)).json();
+   return finished.state;
+  },{timeout:15000}).toBe("finished");
+  expect(finished.report.steps.map((step:{id:string;status:string})=>[step.id,step.status])).toEqual([
+   ["open","passed"],["save","passed"],["verify","passed"],
+  ]);
+  expect(finished.report.steps[2].observed).toBe("Saved");
+  expect(finished.learningCandidates).toEqual([]);
+  expect(finished.learningQuarantine).toEqual([]);
+  for(const [path,data] of [
+   ["learning/approve",{runId:started.id,stepIds:["save"]}],
+   ["learning/quarantine",{runId:started.id,stepId:"save"}],
+   ["discovery-knowledge/names",{baseURL:siteURL}],
+   ["guided-discovery/start",{baseURL:siteURL}],
+   ["discovery-auth/retain",{baseURL:siteURL}],
+  ] as const) await post(populated,path,{...data,experimentalMemory:true},503);
+  expect((await request.get(populated+"/api/application-memory?baseURL="+encodeURIComponent(siteURL))).status()).toBe(503);
+  expect((await request.get(populated+"/api/generation-memory/"+runId)).status()).toBe(503);
+
+  await close(servers.pop()!);
+  const restarted=await releaseServer(workspace);
+  await post(restarted,"generate",forged);
+  expect(inputs.at(-1)).toEqual(inputs[0]);
+  expect(await memoryFiles()).toEqual(before);
+ }finally{
+  for(const server of servers) await close(server);
+  await close(fixture);
+  await rm(workspace,{recursive:true,force:true});
+ }
+});
 
 test("approved browser execution learns unique controls and generation honors memory opt-out @sanity",async({browser})=>{
  const workspace=await mkdtemp(join(tmpdir(),"control-memory-e2e-"));
@@ -41,7 +153,7 @@ test("approved browser execution learns unique controls and generation honors me
  const server=await createReviewServer(workspace,browser,async request=>{
   prompts.push(request.prompt);
   return JSON.stringify({...definition,steps:[{...open,requirementIds:[]},{...save,requirementIds:["R1"]},{...verify,requirementIds:["R2"]}]});
- });
+ },undefined,false,{experimentalMemory:true});
  const api=await listen(server);
  const post=async(path:string,body:unknown,status=200)=>{
   const response=await fetch(api+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -140,7 +252,7 @@ test("passed steps in failed repaired runs teach only after explicit learning ap
  const siteURL=(await listen(site))+"/";
  let server:Server|undefined;
  try{
-  server=await createReviewServer(workspace,browser);
+  server=await createReviewServer(workspace,browser,undefined,undefined,false,{experimentalMemory:true});
   const api=await listen(server);
   const post=async(path:string,body:unknown,status=200)=>{
    const response=await fetch(api+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -232,8 +344,8 @@ test("approved memory survives data-only changes but cannot hide a changed resul
  // Frozen injected response: memory cannot change the fixture's assertion.
  // This validates deterministic boundaries, not a live model's behavior.
  const provider=async()=>JSON.stringify({...definition(),steps:definition().steps.map(s=>({...s,requirementIds:s.id==="save"?["R1"]:s.id==="verify"?["R2"]:[]}))});
- const warmServer=await createReviewServer(workspace,browser,provider);
- const coldServer=await createReviewServer(empty,browser,provider);
+ const warmServer=await createReviewServer(workspace,browser,provider,undefined,false,{experimentalMemory:true});
+ const coldServer=await createReviewServer(empty,browser,provider,undefined,false,{experimentalMemory:true});
  const api=await listen(warmServer),cold=await listen(coldServer);
  const post=async(url:string,path:string,body:unknown,status=200)=>{
   const response=await fetch(url+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});

@@ -11,7 +11,7 @@ import {discoverApplication,discoveryLimits,saveApplicationDiscovery,discoveryPa
 import type {ModelProvider} from "../src/generation.js";
 
 function createAdvancedDiscoveryServer(workspace: string, browser: Browser, provider?: ModelProvider) {
- return createReviewServer(workspace, browser, provider, undefined, false, {advancedDiscovery:true});
+ return createReviewServer(workspace, browser, provider, undefined, false, {experimentalMemory:true,advancedDiscovery:true});
 }
 
 async function listen(server:Server){

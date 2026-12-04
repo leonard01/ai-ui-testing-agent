@@ -26,7 +26,7 @@ test.beforeEach(async ({browser}) => {
           ? {...step,action:{...step.action,provenance:"inferred"}} : step),
     });
   };
-  server = await createReviewServer(dataDir,browser,mock);
+  server = await createReviewServer(dataDir,browser,mock,undefined,false,{experimentalMemory:true});
   await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
   reviewURL = "http://127.0.0.1:"+(server.address() as AddressInfo).port;
   providerPrompt = "";

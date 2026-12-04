@@ -41,7 +41,7 @@ async function setup(request: APIRequestContext, browser: Browser) {
   const review = await createReviewServer(root, browser, async input => {
     prompts.push(input.prompt);
     return provider(input);
-  }, randomBytes(32).toString("base64"), true);
+  }, randomBytes(32).toString("base64"), true, { experimentalMemory: true });
   servers.push(review);
   const reviewURL = await open(review);
   const scope = { origin, environmentId: defaultDiscoveryEnvironment };

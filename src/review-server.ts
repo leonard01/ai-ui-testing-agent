@@ -42,7 +42,7 @@ import { suggestDiscoveryAuthentication } from "./discovery-auth-suggestions.js"
 import { readDiscoveryKnowledge, updateDiscoveryName, updateDiscoveryNames } from "./discovery-knowledge.js";
 import { getReconciledDiscoveryHints } from "./discovery-generation.js";
 import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
-import { runTest } from "./runner.js";
+import { runTest, type RunOptions } from "./runner.js";
 import { renderRunReportHtml, runReportContentPolicy } from "./run-report-html.js";
 import { historySiteOf, runTrends } from "./run-trends.js";
 import {makeExecutionApproval,executionStepFingerprint} from "./execution-approval.js";
@@ -263,7 +263,10 @@ function failureShareDetails(report: RunReport, diagnosis: ReturnType<typeof dia
  * there is deliberately no public-network listener or user authentication.
  */
 export async function createReviewServer(outputDir = "generated", suppliedBrowser?: Browser, groqOverride?: ModelProvider, discoveryVaultKey?: string,
-  authenticationDiscoveryEnabled = false, { advancedDiscovery = false, manualCredentialDiscovery = false } = {}) {
+  authenticationDiscovery = false, { experimentalMemory = false, advancedDiscovery: guidedDiscoveryOptIn = false, manualCredentialDiscovery = false } = {}) {
+  // Only an isolated server created for tests or benchmarks can opt in.
+  const advancedDiscovery = experimentalMemory && guidedDiscoveryOptIn;
+  const authenticationDiscoveryEnabled = experimentalMemory && authenticationDiscovery;
   // Temporary release gate: production reinterpretation is disabled; injected mock providers retain regression coverage.
   const incrementalReinterpretationEnabled = groqOverride !== undefined;
   const html = (await readFile(new URL("../demo/review.html", import.meta.url), "utf8")).replace(
@@ -271,6 +274,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     "const incrementalReinterpretationEnabled = " + incrementalReinterpretationEnabled + ";",
   ).replace("const authenticationDiscoveryEnabled = false;", "const authenticationDiscoveryEnabled = " + authenticationDiscoveryEnabled + ";")
     .replace("const advancedDiscoveryEnabled = false;", "const advancedDiscoveryEnabled = " + advancedDiscovery + ";")
+    .replace("const experimentalMemoryEnabled = false;", "const experimentalMemoryEnabled = " + experimentalMemory + ";")
     .replace("const manualCredentialDiscoveryEnabled = false;", "const manualCredentialDiscoveryEnabled = " + manualCredentialDiscovery + ";");
   const savedDir = resolve(outputDir);
   const discoveryElements = createDiscoveryElementStore(savedDir);
@@ -323,6 +327,13 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     if("before" in observation){if(job.learning.transitions.size<4)job.learning.transitions.set(stepId,observation);}
     else if(job.learning.controls.size<128)job.learning.controls.set(stepId,observation);
     if(label&&label.length<=80&&(job.learning.controls.has(stepId)||job.learning.transitions.has(stepId)))job.learning.labels.set(stepId,label);
+  }
+  function learningOptions(job: RunJob): Pick<RunOptions, "onVerifiedControl" | "onVerifiedTransition"> {
+    if (!experimentalMemory) return {};
+    return {
+      onVerifiedControl: (observation, stepId, label) => captureLearning(job, stepId, observation, label),
+      onVerifiedTransition: (observation, stepId, label) => captureLearning(job, stepId, observation, label),
+    };
   }
   function pruneLearning(){
     const now=Date.now();
@@ -770,8 +781,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     return {
       id: job.id, fileId: job.fileId, state: job.state, startedAt: job.startedAt, baseURL: job.baseURL,
       report: job.report, error: job.error,
-      learningCandidates: await learningSummary(job),
-      learningQuarantine: await learningQuarantineSummary(job),
+      learningCandidates: experimentalMemory ? await learningSummary(job) : [],
+      learningQuarantine: experimentalMemory ? await learningQuarantineSummary(job) : [],
       diagnosis,
       shareableFailure: job.report && job.report.status !== "passed" && diagnosis
         ? failureShareDetails(job.report, diagnosis) : undefined,
@@ -808,6 +819,15 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         return;
       }
       const tracePath=/^\/api\/generation-memory\/([a-f0-9-]{36})$/.exec(path);
+      if (!experimentalMemory && (tracePath || path === "/api/application-memory" ||
+        path === "/api/learning/approve" || path === "/api/learning/quarantine")) {
+        json(res, 503, { error: "Experimental application memory is paused." });
+        return;
+      }
+      if (!advancedDiscovery && advancedDiscoveryRoutes.has(path)) {
+        json(res, 503, { error: "Advanced discovery is paused." });
+        return;
+      }
       if(req.method==="GET"&&tracePath){
         try{
           const trace=await readGenerationMemoryTrace(savedDir,tracePath[1]);
@@ -1057,10 +1077,6 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       }
       if (!authenticationDiscoveryEnabled && (credentialAction || authAction || path === "/api/discovery-flows/read" || path === "/api/discovery-flows/save")) {
         json(res, 503, { error: "Authentication discovery is paused." });
-        return;
-      }
-      if (!advancedDiscovery && advancedDiscoveryRoutes.has(path)) {
-        json(res, 503, { error: "Advanced discovery is paused." });
         return;
       }
       if (elementAction === "scan") {
@@ -2155,8 +2171,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
               entry.runId = run.id;
               try {
                 const report = await runTest(definition, {
-                  onVerifiedControl: (observation,stepId,label) => captureLearning(run,stepId,observation,label),
-                  onVerifiedTransition: (observation,stepId,label) => captureLearning(run,stepId,observation,label),
+                  ...learningOptions(run),
                   baseURL: base.href, outputDir: run.outputDir, timeoutMs,
                   onAssertionSearchIndex: (stepId, evidence) =>
                     run.assertionSearchIndex?.set(stepId, evidence),
@@ -2240,8 +2255,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           ? runMappedManualFlow(saved.flowTest.flow, saved.definition, suppliedBrowser, timeoutMs)
             .then((report): RunReport => ({ ...report, executionKind: "saved-flow" }))
           : runTest(saved.definition, {
-          onVerifiedControl: (observation,stepId,label) => captureLearning(job,stepId,observation,label),
-          onVerifiedTransition: (observation,stepId,label) => captureLearning(job,stepId,observation,label),
+          ...learningOptions(job),
           baseURL: base.href, outputDir: job.outputDir, timeoutMs,
           onAssertionSearchIndex: (stepId, entries) => job.assertionSearchIndex?.set(stepId, entries),
           onElementSearchIndex: (stepId, entries) => retainElementEvidence(job, stepId, entries),
@@ -2341,24 +2355,24 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           // Legacy heuristic lacks human approval and reliable provenance.
           // Keep old files intact but never send their suggestions to a model.
           const suggestions:MemorySuggestion[]=[];
-          const controlMemory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
+          const memoryRequested = (body as Record<string, unknown>)?.useApplicationMemory !== false;
+          const useMemory = experimentalMemory && input.provider === "groq" && memoryRequested;
+          const controlMemory = useMemory
             ? await getControlMemoryContext(savedDir, input.baseURL, input.requirements) : {hints:[],trace:[]};
           let controlHints=controlMemory.hints;
-          const useMemory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false;
-          let authenticationPrerequisite = authenticationDiscoveryEnabled && (body as Record<string, unknown>)?.useApplicationMemory !== false
+          let authenticationPrerequisite = authenticationDiscoveryEnabled && memoryRequested
             ? await discoveryAuth.offer(input.baseURL, input.requirements) : undefined;
           const stateMemory = useMemory
             ? await getReconciledDiscoveryHints(savedDir, input.baseURL, input.requirements, advancedDiscovery)
             : { hints: [], executionCount: 0,trace:[] };
           let discoveryHints = stateMemory.hints;
           let executionCount=stateMemory.executionCount,withheldMemoryHintCount=0;
-          let trace=makeGenerationMemoryTrace(tracked.operationId,input.baseURL,useMemory,[
-            ...suggestions.slice(0,4).map(item=>memoryTraceEntry("prerequisite",item.text,[memoryTraceSource(new URL(input.baseURL).origin+":"+item.kind)])),
+          let trace=experimentalMemory ? makeGenerationMemoryTrace(tracked.operationId,input.baseURL,useMemory,[
             ...controlMemory.trace,...stateMemory.trace
-          ]);
+          ]) : undefined;
           let traceAttempted=false,traceStored=false;
           const tracedProvider:ModelProvider=async request=>{
-            if(!dryRun&&input.provider==="groq"&&!traceAttempted){
+            if(trace && !dryRun && input.provider==="groq" && !traceAttempted){
               traceAttempted=true;
               try{await saveGenerationMemoryTrace(savedDir,trace);traceStored=true;}catch{/* Local trace failure is visible but does not change generation. */}
             }
@@ -2368,7 +2382,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             baseURL: input.baseURL, requirements: input.requirements, model,
             retryMalformedOutput: !dryRun && input.provider === "groq",
             observeResponse: input.provider === "groq" ? tracked.observeResponse : undefined,
-            prepareMemory:snapshot=>{
+            prepareMemory:experimentalMemory ? snapshot=>{
               const selected=filterInitialMemoryHints(snapshot,input.baseURL,input.requirements,controlMemory,stateMemory);
               controlHints=selected.control.hints;discoveryHints=selected.state.hints;
               executionCount=selected.state.trace.filter(e=>e.kind==="execution-transition").length;
@@ -2384,7 +2398,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
                 ? [memoryTraceEntry("prerequisite", authenticationHint, [memoryTraceSource(authenticationPrerequisite.memoryId)])] : [];
               trace=makeGenerationMemoryTrace(tracked.operationId,input.baseURL,useMemory,[...selected.control.trace,...selected.state.trace,...authenticationTrace]);
               return {controlHints,discoveryHints,prerequisiteHints:authenticationHint?[authenticationHint]:[]};
-            },
+            } : undefined,
             instructionCoverage: input.provider === "groq",
             // Acknowledge warnings only after inspecting the actual draft.
           }, tracedProvider, suppliedBrowser);
@@ -2398,7 +2412,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             discoveryMemoryHintCount: discoveryHints.length,
             executionTransitionHintCount: executionCount,
             withheldMemoryHintCount,
-            memoryProvenance: input.provider==="groq"?{operationId:trace.operationId,stored:traceStored,entries:trace.entries}:undefined,
+            memoryProvenance: trace && input.provider==="groq" ? {operationId:trace.operationId,stored:traceStored,entries:trace.entries} : undefined,
             diagnostics: {
               provider: input.provider,
               model,

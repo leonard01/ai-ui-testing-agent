@@ -188,7 +188,8 @@ export async function generateDraft(
       const recovered = parseModelJSON(output);
       const normalised = normaliseMixedLocators(recovered.value, instructions);
       const grounded = recoverGroundedGeneration(normalised.value, instructions, snapshot);
-      const discoveryRecovery = continuation ? {value:grounded.value,repairs:[]} : recoverDiscoveryLinkRoles(grounded.value,instructions,snapshot,memory.discoveryHints);
+      const discoveryRecovery = continuation || !memory.discoveryHints.length
+        ? {value:grounded.value,repairs:[]} : recoverDiscoveryLinkRoles(grounded.value,instructions,snapshot,memory.discoveryHints);
       const provenanceRecovery = recoverMissingAssertionProvenance(discoveryRecovery.value);
       parsed = provenanceRecovery.value;
       options.observeResponse?.(attempt, {repairs: [...recovered.repairs, ...normalised.repairs, ...grounded.repairs, ...discoveryRecovery.repairs, ...provenanceRecovery.repairs], parsed});

@@ -8,7 +8,7 @@ import {createReviewServer} from "../src/review-server.js";
 
 test("edit reusable authentication flow and multiple accounts through independent discovery UI @sanity",async({browser,page})=>{
  const root=await mkdtemp(join(tmpdir(),"discovery-flow-ui-"));
- const server=await createReviewServer(root,browser,undefined,undefined,true);
+ const server=await createReviewServer(root,browser,undefined,undefined,true,{experimentalMemory:true});
  try{
   await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
   const url="http://127.0.0.1:"+(server.address() as AddressInfo).port;
@@ -66,7 +66,7 @@ test("edit reusable authentication flow and multiple accounts through independen
 
 test("manage separate write-only credentials for saved Discovery accounts @sanity", async ({page, browser}) => {
   const root = await mkdtemp(join(tmpdir(), "discovery-credential-ui-"));
-  const server = await createReviewServer(root, browser, undefined, randomBytes(32).toString("base64"), true);
+  const server = await createReviewServer(root, browser, undefined, randomBytes(32).toString("base64"), true, { experimentalMemory: true });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   try {
     await page.goto("http://127.0.0.1:" + (server.address() as AddressInfo).port);

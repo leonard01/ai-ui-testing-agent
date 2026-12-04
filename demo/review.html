@@ -725,7 +725,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       </div>
     </section>
     <section id="instructions-screen" aria-labelledby="instructions-heading">
-      <div id="site-memory-option" class="site-memory-option">
+      <div id="site-memory-option" class="site-memory-option" hidden>
         <div class="site-memory-row">
           <label for="use-application-memory">
             <input id="use-application-memory" type="checkbox" checked>
@@ -1220,6 +1220,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
   <script>
     "use strict";
     const manualCredentialDiscoveryEnabled = false;
+    const experimentalMemoryEnabled = false;
     const $ = (id) => document.getElementById(id);
     const WELCOME_KEY = "ai-ui-testing-execution-explainer-v1";
     try { $("welcome-note").hidden = localStorage.getItem(WELCOME_KEY) === "seen"; }
@@ -2938,7 +2939,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const useFlow = $("provider").value === "saved-flow";
       $("saved-flow-method").hidden = !useFlow;
       $("ordinary-test-instructions").hidden = useFlow;
-      $("site-memory-option").hidden = useFlow;
+      $("site-memory-option").hidden = useFlow || !experimentalMemoryEnabled;
       $("requirements").required = !useFlow;
       $("generation-provider-tip").hidden = useFlow;
       $("estimate-tokens").hidden = useFlow;
@@ -3703,7 +3704,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       resultContext = {name:title, url:result.baseURL};
       setResultKind(fromSuite ? "suite-detail" : "single");
       $("run-results").hidden = false;
-      if (report) renderLearning(result,fromSuite);
+      if (report && experimentalMemoryEnabled) renderLearning(result,fromSuite);
       else {
         renderedLearningRun = null;
         $("run-learning").hidden = true;
@@ -5801,7 +5802,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       button.disabled=true;
       status.textContent="Inspecting the application and counting prompt tokens locally…";
       try{
-        const result=await requestJSON("/api/estimate-tokens",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({baseURL:$("base-url").value,requirements:$("requirements").value.trim(),provider:"groq",useApplicationMemory:$("use-application-memory").checked})});
+        const result=await requestJSON("/api/estimate-tokens",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({baseURL:$("base-url").value,requirements:$("requirements").value.trim(),provider:"groq",useApplicationMemory:experimentalMemoryEnabled && $("use-application-memory").checked})});
         status.textContent="Estimated input: "+result.estimatedInputTokens.toLocaleString()+" tokens ("+result.estimator+"). "+
           (result.systemTokens===undefined?"":"System: "+result.systemTokens+" · User/context: "+result.promptTokens+". ")+
           "Provider formatting, future completion and reasoning are not included. No AI request made.";
@@ -5884,7 +5885,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           headers: {"Content-Type":"application/json"},
           body: JSON.stringify({
             baseURL, requirements, provider,
-            useApplicationMemory: $("use-application-memory").checked,
+            useApplicationMemory: experimentalMemoryEnabled && $("use-application-memory").checked,
             proceedUnresolved: decision?.proceed === true,
           }),
         });
@@ -5893,7 +5894,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         showRequestUsage("instructions-usage",data.aiUsage);
         showRequestUsage("draft-usage",data.aiUsage);
         if (response.status===409 && data.category==="instruction-mismatch") {
-          showGenerationException(data,{baseURL,requirements,provider,useApplicationMemory:$("use-application-memory").checked});
+          showGenerationException(data,{baseURL,requirements,provider,useApplicationMemory:experimentalMemoryEnabled && $("use-application-memory").checked});
           if(decision?.proceed) $("exception-edit-error").textContent=data.error;
           return;
         }
