@@ -261,7 +261,8 @@ export function createDiscoveryElementStore(root: string) {
         if (!elements.some(element => element.id === id)) throw new DiscoveryElementStoreError(409, "This element is no longer saved for the page.");
         const dependents = await findDependents?.(url, id);
         if (dependents?.length)
-          throw new DiscoveryElementStoreError(409, "This element is used by saved flows: " + dependents.join(", ") + ".");
+          throw new DiscoveryElementStoreError(409, "This element is still used by " + dependents.join(", ") +
+            ". Reselect the intended target in those flows and save them before deleting this element.");
         return elements.filter(element => element.id !== id);
       });
       for (const [scanId, scan] of scans) if (scan.url === url) scans.delete(scanId);

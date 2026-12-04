@@ -6302,6 +6302,27 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         const positions = positionsFor(element);
         return positions.find(item => item.identityFingerprint === element.identityFingerprint) ?? positions[0];
       };
+      function targetNotice(savedTarget, observedTarget) {
+        if (!savedTarget.identityFingerprint || !observedTarget.identityFingerprint) return "Identity needs review";
+        if (savedTarget.identityFingerprint !== observedTarget.identityFingerprint) return "Target changed";
+      }
+      function showFoundTargetNotices(element, matchingTarget, cell) {
+        const previous = positionsFor(element);
+        let hasNotice = false;
+        for (const status of ["Target changed", "Identity needs review"]) {
+          const names = previous.filter(item => targetNotice(item, element) === status).map(item => item.name);
+          if (!names.length) continue;
+          const line = make("p");
+          line.append(make("strong", status), " · " + names.join(", "));
+          cell.append(line);
+          hasNotice = true;
+        }
+        if (hasNotice && matchingTarget) {
+          cell.append(make("p", "Select " + matchingTarget.name + " in Flows and save the updated flow."));
+        } else if (hasNotice && !element.identityFingerprint) {
+          cell.append(make("p", "The scanned control needs a distinct label or identifier before it can be reviewed."));
+        }
+      }
       function renderTargetReview(element, cell) {
         if (!canSave() || !element.identityFingerprint ||
             positionsFor(element).some(item => item.identityFingerprint === element.identityFingerprint)) return;
@@ -6313,7 +6334,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             found.render();
             $("discovery-new-target-name").focus();
           };
-          cell.append(make("p", "The scanned control could not be matched to a saved identity.", "muted"), review);
+          cell.append(review);
           return;
         }
         const nameLabel = make("label", "Name for new target"), name = make("input");
@@ -6365,6 +6386,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           selectCell.append(make("strong", "Saved position"));
           const matchesIdentity = element.identityFingerprint && element.identityFingerprint === existing.identityFingerprint;
           nameCell.append(make("span", (matchesIdentity ? "Saved as " : "Previously saved here as ") + existing.name));
+          showFoundTargetNotices(element, matchesIdentity ? existing : undefined, nameCell);
           renderTargetReview(element, nameCell);
         } else {
           const checkbox = make("input"), name = make("input"), originalName = element.name;
@@ -6445,6 +6467,13 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             classify.onclick = () => void changeSaved("classify", element, { classification: element.credentialField ? "standard" : "username" });
             controls.append(classify);
           }
+        }
+        const observation = hasCurrentSavedList() && foundElements.find(item => item.locator.selector === element.locator.selector);
+        const notice = observation && targetNotice(element, observation);
+        if (notice) {
+          const line = make("p");
+          line.append(make("strong", notice), " · Check the current control in Found elements.");
+          nameCell.append(line);
         }
         if (savedError?.id === element.id) {
           const message = make("p", savedError.message);
@@ -6595,6 +6624,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         } finally {
           setBusy(false);
           found.show(foundElements);
+          recalled.render();
         }
       });
       confirmNew.onchange = updateActions;

@@ -29,6 +29,8 @@ The new Chromium baseline reproduced a passing verification after the replacemen
 
 **Validation.** Implementation `28f8023`, corrections `93b3966` and `220d791`. Both new Chromium regressions passed locally and in [full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47351864899). The run passed 423 unit, 12 smoke and 403 browser and runner cases. Independent review and maintainer acceptance remain pending.
 
+**Maintainer follow-up · rescan recovery.** On the `/target-identity` fixture, a flow stopped at step 1 and the rescan gave too little guidance. The found row preferred the matching saved replacement and hid the discrepancy with the older saved target. The saved list also lacked a change notice. The Chromium baseline failed at the missing **Target changed** label. Rediscovery now labels the changed record in both lists and names the current target when it is already saved. The deletion conflict tells the tester to reselect targets and save the dependent flows. The deletion guard and existing signed snapshots remain in place.
+
 ## 30 November 2026 — Authentication discovery, first Codex implementation
 
 Reviewed code checkpoint: `83f2aae`; handover checkpoint: `d8aa49d`. Branch: `feat/discovery-authentication`. Scope: authentication discovery (#160), secure references (#142). Current release blocker #159 remains separate.

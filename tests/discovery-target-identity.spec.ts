@@ -141,7 +141,13 @@ test("a reviewed target requires explicit reselection and a fresh approval @sani
     await page.goto(reviewURL);
     await page.getByRole("button", { name: "Discovery", exact: true }).click();
     await page.getByLabel("Page URL", { exact: true }).fill(url);
-    await page.getByRole("button", { name: "Scan page", exact: true }).click();
+    const scanPage = page.getByRole("button", { name: "Scan page", exact: true });
+    const found = page.getByRole("table", { name: "Discovered elements" });
+    const savedTable = page.getByRole("table", { name: "Saved elements" });
+    const previous = savedTable.getByRole("row").filter({ hasText: "Reviewed save control" });
+    await scanPage.click();
+    await expect(found.getByText("Target changed", { exact: true })).toBeVisible();
+    await expect(previous.getByText("Target changed", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Review as new target", exact: true }).click();
     await page.getByLabel("Name for new target", { exact: true }).fill("Archive draft control");
     await expect(page.getByRole("button", { name: "Save new target", exact: true })).toBeDisabled();
@@ -151,8 +157,22 @@ test("a reviewed target requires explicit reselection and a fresh approval @sani
       page.getByRole("button", { name: "Save new target", exact: true }).click(),
     ]);
     expect(reviewResponse.ok(), await reviewResponse.text()).toBe(true);
-    const newName = page.getByRole("table", { name: "Saved elements" }).getByText("Archive draft control", { exact: true });
+    const newName = savedTable.getByText("Archive draft control", { exact: true });
     await expect(newName).toBeVisible();
+    await scanPage.click();
+    await expect(found.getByText("Saved as Archive draft control", { exact: true })).toBeVisible();
+    await expect(found.getByText("Target changed", { exact: true })).toBeVisible();
+    await expect(found).toContainText("Reviewed save control");
+    await expect(found).toContainText("Select Archive draft control in Flows and save the updated flow.");
+    await expect(found.getByRole("button", { name: "Review as new target", exact: true })).toHaveCount(0);
+    await expect(previous.getByText("Target changed", { exact: true })).toBeVisible();
+    page.once("dialog", dialog => dialog.accept());
+    const [deleteResponse] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/discovery-elements/remove")),
+      previous.getByRole("button", { name: "Delete saved element Reviewed save control", exact: true }).click(),
+    ]);
+    expect(deleteResponse.status()).toBe(409);
+    await expect(previous).toContainText("Reselect the intended target in those flows and save them before deleting this element.");
     const updated = await post("discovery-elements/recall", { url });
     expect(updated.elements[0]).toEqual(renamed.elements[0]);
     const reviewed = updated.elements.find((item: { name: string }) => item.name === "Archive draft control");
