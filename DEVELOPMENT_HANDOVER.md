@@ -48,6 +48,8 @@ The review workspace uses a shared semantic palette and **Appearance** with Dark
 
 Before and after screenshots of the synthetic Discovery fixture at 1440×900, 1280×720 and 390×844 are under `regression-history/testlattice-ui-refresh/` in the local workspace. The narrow capture exposed compressed table columns, which now keep readable widths inside their scroll region. Both palettes were checked for contrast across sampled body text, secondary text, primary actions, selected navigation, status and input borders. The populated report and chart pass remains pending.
 
+Checkpoint `f802f05` passed all four targeted local Chromium cases. The first local attempt checked draft readiness before the fixture response arrived. The smoke helper now waits for that response before checking the existing draft-ready and approval assertions. The narrowed layout check covers keyboard scrolling of a populated table, fixed page width and safe appearance changes when storage is unavailable. [GitHub sanity CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47380113359) passed typecheck, build, 423 unit tests and 110 browser tests. Live Groq was skipped.
+
 Use section A of the [v0.3 manual regression guide](docs/manual-testing/testlattice-v0.3-regression.md) to check this checkpoint. The guide also covers the Discovery, ordinary lifecycle, reporting and isolation gates for the final candidate. Next is the screen-by-screen pass across the existing workspaces, followed by the report and chart pass, independent review and final release validation.
 
 ## Run Tests backlog
