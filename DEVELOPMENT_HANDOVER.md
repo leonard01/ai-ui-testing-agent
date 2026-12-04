@@ -30,6 +30,8 @@ The new Chromium case reproduced the missing all-saved summary on the baseline. 
 
 The Windows scanner rerun returned `unavailable` during its first direct API call. Its trace reported incomplete navigation or DOM inspection. This exposed a display edge case in the new summary logic. An unavailable scan now shows its failure reason, and the no-controls message is reserved for scans that completed at least partially. The HTTP-error regression checks both messages.
 
+Implementation `080d815` and scan-message correction `e472bfe` are on the feature branch. All six Elements Chromium cases passed across the local targeted runs, including the corrected bulk-selection case and the final scanner and error-path reruns at their existing deadlines. The [final GitHub sanity run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47338632258) passed typecheck, build, 423 unit tests and 104 browser cases, including all six Elements cases. Live Groq was skipped.
+
 Follow the [saved positions manual checklist](docs/manual-testing/discovery-saved-positions.md). Independent review and maintainer acceptance are pending.
 
 ## Current Discovery correction · New Flow
