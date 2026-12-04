@@ -1,6 +1,8 @@
 # Product roadmap
 
-**AI UI Testing Agent → AI-native test automation platform**
+**TestLattice — application-aware test automation**
+
+Product name approved 4 December 2026. [#166 — Branding and public project website](https://github.com/leonard01/ai-ui-testing-agent/issues/166) tracks visible rebranding and a static project website for the v0.3 launch, subject to release readiness and design approval. No repository/package rename or deployment without separate approval. The core platform is deterministic; AI assistance is an optional architectural layer.
 
 Updated 29 November 2026 · Directional milestones, not fixed delivery dates.
 

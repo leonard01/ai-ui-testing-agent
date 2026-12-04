@@ -1,4 +1,8 @@
-# AI UI Testing Agent
+# TestLattice
+
+*Formerly AI UI Testing Agent. Application-aware test automation built around deterministic Discovery, reusable flows and evidence-led reporting, with optional AI assistance.*
+
+The new product name was selected on 4 December 2026. [Branding and public website task #166](https://github.com/leonard01/ai-ui-testing-agent/issues/166) tracks the remaining branding changes and website design; the existing repository URL, package identity and published release names are unchanged.
 
 **Project direction:** [Product roadmap — from UI testing to a unified AI-native testing platform](ROADMAP.md) · [Roadmap discussion and feedback](https://github.com/leonard01/ai-ui-testing-agent/issues/103)
 
