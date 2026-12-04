@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Server } from "node:http";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -17,6 +18,83 @@ async function close(server: Server) {
   server.closeAllConnections();
   await new Promise<void>(resolve => server.close(() => resolve()));
 }
+
+test("New Flow starts a separate draft on the same URL without overwriting the selected flow @sanity", async ({ page, browser, request }) => {
+  const root = await mkdtemp(join(tmpdir(), "manual-new-flow-"));
+  const app = createDiscoveryElementsFixture();
+  const review = await createReviewServer(root, browser, async () => { throw Error("Unexpected model call"); }, undefined, false);
+  try {
+    const url = (await listen(app)) + "/flow", reviewURL = await listen(review);
+    const post = (action: string, data: object) => request.post(reviewURL + "/api/manual-discovery-flows/" + action, { data });
+    const initial = await post("save", { url, expectedRevision: 0, name: "Original flow", steps: [{
+      id: randomUUID(), action: "find-text", value: "Original text",
+    }] });
+    expect(initial.ok()).toBe(true);
+    const [first] = (await initial.json()).flows;
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const flowName = page.getByRole("textbox", { name: "Flow name", exact: true });
+    const savedFlow = page.getByLabel("Saved flow", { exact: true });
+    const rows = page.getByRole("table", { name: "Flow steps" }).locator("tbody tr");
+    const expectedText = page.getByLabel("Step 1 expected text", { exact: true });
+    async function openSavedFlows() {
+      await page.goto(reviewURL);
+      await button("Discovery").click();
+      await button("Flows").click();
+      await page.getByLabel("Flow page URL", { exact: true }).fill(url);
+      await button("Load saved flows").click();
+    }
+
+    await openSavedFlows();
+    await savedFlow.selectOption(first.id);
+    await button("Load saved flows").click();
+    await expect(savedFlow).toHaveValue(first.id);
+    await expect(expectedText).toHaveValue("Original text");
+    const newFlow = button("New Flow");
+    await expect(newFlow).toBeEnabled();
+
+    await flowName.fill("Unsaved rename");
+    page.once("dialog", dialog => { expect(dialog.message()).toContain("Discard unsaved changes"); void dialog.dismiss(); });
+    await newFlow.click();
+    await expect(flowName).toHaveValue("Unsaved rename");
+    await expect(savedFlow).toHaveValue(first.id);
+    page.once("dialog", dialog => dialog.accept());
+    await newFlow.click();
+    await expect(savedFlow).toHaveValue("");
+    await expect(flowName).toBeFocused();
+    await expect(flowName).toHaveValue("");
+    await expect(rows).toHaveCount(0);
+    await expect(button("Verify with test run")).toBeDisabled();
+    await expect(button("Delete flow")).toBeHidden();
+    expect((await (await post("recall", { url })).json()).flows).toEqual([first]);
+
+    await flowName.fill("Second flow");
+    await button("Add step").click();
+    await page.getByLabel("Step 1 element", { exact: true }).selectOption({ label: "Visible heading" });
+    await expectedText.fill("Second heading");
+    const [response] = await Promise.all([
+      page.waitForResponse(response => response.url() === reviewURL + "/api/manual-discovery-flows/save"),
+      button("Save flow").click(),
+    ]);
+    expect(response.ok()).toBe(true);
+    const [original, second] = (await response.json()).flows;
+    expect(original).toEqual(first);
+    expect(second).toMatchObject({ name: "Second flow", steps: [{ action: "find-text", target: "heading", value: "Second heading" }] });
+    expect(second.id).not.toBe(first.id);
+    await expect(savedFlow).toHaveValue(second.id);
+
+    await openSavedFlows();
+    await savedFlow.selectOption(first.id);
+    await expect(flowName).toHaveValue("Original flow");
+    await expect(expectedText).toHaveValue("Original text");
+    await savedFlow.selectOption(second.id);
+    await expect(flowName).toHaveValue("Second flow");
+    await expect(expectedText).toHaveValue("Second heading");
+  } finally {
+    await close(review);
+    await close(app);
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("author and recall ordered single-page flow drafts and protect their saved elements @sanity", async ({ page, browser, request }) => {
   test.setTimeout(75_000);

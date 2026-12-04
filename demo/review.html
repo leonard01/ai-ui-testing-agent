@@ -325,6 +325,8 @@
     .catalog-status-options label { display:flex; align-items:center; gap:6px; margin:8px 0 0; }
     .catalog-status-options input { accent-color:#205e86; }
     .catalog-table-wrap { overflow-x:auto; margin:14px 0; }
+    .manual-flow-picker { display:flex; flex-wrap:wrap; align-items:end; gap:8px; }
+    .manual-flow-picker > div { flex:1 1 210px; min-width:0; }
     .manual-flow-table th:nth-child(2), .manual-flow-table th:nth-child(3) { min-width: 9rem; }
     .manual-flow-table th:nth-child(4) { min-width: 12rem; }
     .manual-flow-step-controls { display:flex; flex-wrap:wrap; gap:6px; }
@@ -571,8 +573,14 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <p id="manual-flow-status" role="status" class="muted"></p>
         <div id="manual-flow-scope" hidden>
           <p id="manual-flow-address" class="muted"></p>
-          <label for="manual-flow-selection">Saved flow</label>
-          <select id="manual-flow-selection"></select>
+          <div class="manual-flow-picker">
+            <div>
+              <label for="manual-flow-selection">Saved flow</label>
+              <select id="manual-flow-selection"></select>
+            </div>
+            <button type="button" id="manual-flow-new" class="secondary">New Flow</button>
+          </div>
+          <p id="manual-flow-editing-note" class="muted" hidden>Save flow updates the selected flow. Choose New Flow to create another.</p>
           <label for="manual-flow-name">Flow name</label>
           <input id="manual-flow-name" type="text" maxlength="120" autocomplete="off">
           <div id="manual-flow-account-controls" hidden>
@@ -6514,6 +6522,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const panel = $("manual-flow-editor"), form = $("manual-flow-page-form"), url = $("manual-flow-url");
       const history = $("manual-flow-history"), status = $("manual-flow-status"), scope = $("manual-flow-scope");
       const selection = $("manual-flow-selection"), name = $("manual-flow-name"), steps = $("manual-flow-steps");
+      const newFlow = $("manual-flow-new");
       const add = $("manual-flow-add"), save = $("manual-flow-save"), remove = $("manual-flow-delete");
       const verify = $("manual-flow-verify"), verifyHelp = $("manual-flow-verify-help");
       const runPanel = $("manual-flow-run"), verdict = $("manual-flow-verdict"), counts = $("manual-flow-run-counts");
@@ -6605,6 +6614,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if (!loaded) return;
         const matches = currentAddress() === loaded.url;
         $("manual-flow-address").textContent = matches ? "" : "Draft for " + loaded.url + ". Load saved flows to switch pages.";
+        $("manual-flow-editing-note").hidden = !draft.id;
+        newFlow.disabled = !matches || busy || verifying;
         add.disabled = !matches || draft.steps.length >= 50 || !!draft.account && !loaded.elements.some(element => choicesFor(element).length);
         save.disabled = remove.disabled = !matches;
         remove.hidden = !draft.id;
@@ -6941,6 +6952,13 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         adopt(loaded.flows.find(item => item.id === selection.value));
         void change(loadFlowAccounts);
         status.textContent = "";
+      };
+      newFlow.onclick = async () => {
+        if (!loaded || newFlow.disabled || !discard()) return;
+        adopt();
+        status.textContent = "New flow draft. Save it to add a separate flow for this page.";
+        if (manualCredentialDiscoveryEnabled) await change(loadFlowAccounts);
+        if (!draft.id && !panel.hidden) name.focus();
       };
       name.oninput = () => { draft.name = name.value; clearVerification(); updateControls(); };
       add.onclick = () => {

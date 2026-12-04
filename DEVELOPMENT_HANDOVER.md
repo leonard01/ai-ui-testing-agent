@@ -4,6 +4,12 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
+## Current Discovery correction · New Flow
+
+On 4 December 2026 the maintainer reported overwriting an existing flow when trying to make a second one at the same URL. The browser baseline confirmed that reloading kept the original flow selected and there was no **New Flow** button. The store already supported separate records through the creation option in the dropdown. The new button starts a blank draft without a saved ID, keeps the loaded URL and confirms before dropping unsaved edits. Saving the new draft uses the existing separate-record path. Existing flow edits retain their IDs. [Manual checklist](docs/manual-testing/discovery-new-flow.md).
+
+The new Chromium case failed before the fix at the missing button. It passed afterward, covering discard cancellation, a blank focused draft, distinct saved IDs, preservation of the first record and both flows reopened after page reload. The deterministic sanity CI gate is pending.
+
 ## Current Discovery checkpoint · Prototype controls
 
 The maintainer approved prototype coverage for the seven remaining scanned control categories before the queued Discovery release tasks. The [control expansion scope](docs/design/discovery.md#prototype-release-proposal--remaining-scanned-control-types) records the order and action limits, including a fixed demo-file attachment on the bundled fixture.
@@ -14,7 +20,7 @@ The third batch at `a0760e9` implements **Attach demo file**. The runner uses on
 
 The DOM-change probe separately hit a Playwright response-disposal error during flow teardown. Navigation can complete before the restricted route finishes releasing the intercepted response. The runner now waits for that response before closing its context, with a focused regression for teardown ordering. The page and navigation rules are intact.
 
-The [final deterministic gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47319666730) passed on `cde13ed`, including typecheck, build, unit tests, 12 smoke tests and 398 browser and runner cases. Live Groq was skipped. The two attachment cases also passed in an isolated Windows rerun. An isolated Windows rerun of the existing Add-label repair case passed the repair request that reset in the first CI run and later reported a failed repaired test. The final Linux gate passed that case. Manual acceptance and independent review of the prototype controls remain pending. The two UX mockups and the DOM identity correction remain separate for review.
+The [final deterministic gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47319666730) passed on `cde13ed`, including typecheck, build, unit tests, 12 smoke tests and 398 browser and runner cases. Live Groq was skipped. The two attachment cases also passed in an isolated Windows rerun. An isolated Windows rerun of the existing Add-label repair case passed the repair request that reset in the first CI run and later reported a failed repaired test. The final Linux gate passed that case. The maintainer confirmed manual acceptance of the prototype controls on 4 December 2026. Independent review remains pending. The two UX mockups and the DOM identity correction remain separate for review.
 
 ## Current priority — Historical run trends
 
