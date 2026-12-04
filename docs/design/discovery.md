@@ -396,6 +396,28 @@ New scans distinguish qualifying native controls from custom variants and multi-
 3. In **New Test**, enter the same URL and a test name, choose **Use saved flow**, select the flow and generate a draft. Confirm it shows `Express` and `3`. Approve all steps and save. In **Run Tests**, run the approved test and check for a passing History entry.
 4. Edit the source flow to use `Unavailable` for the first step. Save and verify. Expect one failed step with a disabled-option reason and three steps skipped. Re-run the previously approved copy and confirm it still passes. Check the number bounds by restoring `Express`, using `11`, saving, and verifying. Expect the number step to fail and the button step to be skipped.
 
+### Prototype release proposal · Remaining scanned control types
+
+The maintainer requested basic flow coverage for the remaining seven scanner categories before finishing the other Discovery release tasks. The interaction and variant boundaries below are proposed for confirmation.
+
+| Control | Prototype interaction | Reviewed input |
+| --- | --- | --- |
+| Native slider | **Set slider value** | Exact number within the live range and step |
+| Native date | **Set date** | Calendar date in `YYYY-MM-DD` format, within the live limits |
+| Native time | **Set time** | Time in `HH:mm` format, within the live limits and step |
+| Native colour | **Set colour** | Six-digit hexadecimal colour, such as `#336699` |
+| Native disclosure | **Expand** or **Collapse** | Requested state of the saved `<details>` control |
+| Checkbox marked as a switch | **Turn on** or **Turn off** | Requested state of the saved switch |
+| File input on the bundled local fixture | **Attach demo file** | One fixed, synthetic file supplied by the app |
+
+The first batch adds the four native value controls. The second adds disclosure and switch actions that leave a control alone when it already has the requested state. The third covers demo file attachment in a single-file input on the bundled loopback fixture. Additional date variants, custom controls and general file selection remain future scope.
+
+Reuse **Discovery → Elements → Flows → Verify with test run** and the existing **New Test → Use saved flow** approval path. Use the current Element, Interaction and Value columns. Store the chosen action and reviewed value with the existing element identity. The demo attachment stores the action reference only. The runner supplies the fixed sample from memory and checks the fixture scope before attachment. The deterministic runner checks the live control and applicable native constraints before acting and reports unsupported or invalid cases at the failed step.
+
+For each batch, observe the actual fixture effect through both verification and the approved saved test. Cover changed or missing targets, invalid input, and state already set where relevant. For the file demo, verify the exact attached name and contents in the fixture, and reject an attempt to use the action on another site or a multiple-file input. Keep existing IDs, approved test snapshots, page scope, credential safeguards and review requirements intact.
+
+After control coverage, finish the tracked [Find text scope UX](#current-release-task--clarify-find-text-scope), [saved-element presentation](#backlog--make-previously-saved-elements-easier-to-find-and-reuse), and [DOM-change investigation](#backlog--investigate-saved-elements-after-dom-changes). Agree mockups for UI changes and use the investigation evidence to scope any locator correction. Credentials and sign-in remain paused.
+
 ### Find text as an independent flow step
 
 The maintainer requested this correction after testing 7a. Use **Add step**, choose **Visible page text** in the Element column and **Find text** in Interaction. The check runs at that position against exact visible text on the current page. A match that was already present counts. The user can put it after any combination of actions that produces the result. The editor no longer adds checks from another row's buttons.

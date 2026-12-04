@@ -4,6 +4,10 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
+## Next Discovery work · Remaining scanned controls
+
+The maintainer requested prototype coverage for the seven remaining scanned control categories before the queued Discovery release tasks. The [control expansion proposal](docs/design/discovery.md#prototype-release-proposal--remaining-scanned-control-types) records the requested order and proposed action limits, including a fixed demo-file attachment on the bundled fixture. Confirm the interaction scope before implementation.
+
 ## Current priority — Historical run trends
 
 The maintainer approved the historical charts with a **Passed** / **Failed** switch for the heatmap. Open **Reports → Test Execution History → Run trends**. The calendar shows passes in green and failures in red. Failures include assertions and execution errors, which remain separate in the detail list and in the stacked bar and line views. The website, time window, chart settings and selected day survive opening a run and returning to History. [Run trends design and manual acceptance](docs/design/reporting.md#run-trends-manual-acceptance).
