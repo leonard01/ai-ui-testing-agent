@@ -1,4 +1,4 @@
-import type { BrowserContext, ElementHandle, Locator, Page } from "playwright";
+import type { BrowserContext, ElementHandle, Locator, Page, Route } from "playwright";
 import { discoveryDemoAttachment, flowNativeValueInputs, flowTextInputTypes, isDiscoveryDemoAttachmentPage, sensitiveFlowAutocomplete } from "./discovery-flow-control-policy.js";
 import type { SavedDiscoveryElement } from "./discovery-element-store.js";
 import type { TestAction } from "./domain.js";
@@ -31,6 +31,23 @@ export class DiscoveryRunFailure extends Error {
 export async function restrictFlowPage(context: BrowserContext, page: Page, url: string, timeout: number) {
   let initialRequest = true;
   let blocked = false;
+  let initialDocument = Promise.resolve();
+  async function deliverInitialDocument(route: Route) {
+    // Playwright may route only the first hop. Inspect the first response
+    // without following redirects, including redirects on the approved origin.
+    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout }).catch(() => undefined);
+    if (!response) return route.abort("failed");
+    try {
+      if (response.status() >= 300 && response.status() < 400 && response.headers().location) {
+        blocked = true;
+        return await route.abort("blockedbyclient");
+      }
+      await route.fulfill({ response });
+    } finally {
+      // An externally closed browser already releases the response.
+      await response.dispose().catch(() => {});
+    }
+  }
   context.on("page", unexpected => {
     blocked = true;
     void unexpected.close().catch(() => {});
@@ -53,20 +70,13 @@ export async function restrictFlowPage(context: BrowserContext, page: Page, url:
       return route.abort("blockedbyclient");
     }
     initialRequest = false;
-    // Playwright may route only the first hop. Inspect the first response
-    // without following redirects, including redirects on the approved origin.
-    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout }).catch(() => undefined);
-    if (!response) return route.abort("failed");
-    try {
-      if (response.status() >= 300 && response.status() < 400 && response.headers().location) {
-        blocked = true;
-        return await route.abort("blockedbyclient");
-      }
-      await route.fulfill({ response });
-    } finally { await response.dispose(); }
+    initialDocument = deliverInitialDocument(route);
+    await initialDocument;
   });
   return {
     blocked: () => blocked,
+    // The document can finish navigating before its intercepted response is released.
+    async settle() { await initialDocument.catch(() => {}); },
     async check() {
       // A browser round trip surfaces same-document history/hash changes.
       if (blocked || await page.evaluate(() => location.href) !== url || blocked)

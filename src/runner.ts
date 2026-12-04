@@ -671,6 +671,7 @@ async function executeTest(
       }
     }
     try {
+      await flowPage?.settle();
       await context?.close();
     } catch (error) {
       report.evidenceErrors.push(`Context cleanup: ${message(error)}`);

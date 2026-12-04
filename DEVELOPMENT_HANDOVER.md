@@ -10,7 +10,9 @@ The maintainer approved prototype coverage for the seven remaining scanned contr
 
 The first batch at `a87dbe2` implements slider, native date, time and colour. Local typecheck, build and the prototype-controls browser case passed. It checked the actual values through both verification and an approved test, live slider/date/time limits and invalid colour syntax. The second batch at `f8ffab1` implements native disclosure and checkbox-backed switches. Its local typecheck, build and browser case passed. Verification and an approved test both confirmed that repeated state-setting actions leave the requested state intact.
 
-The third batch implements **Attach demo file**. The runner uses one fixed file from memory, requires the prototype fixture route on loopback and checks the live single-file input. The flow stores the action and the saved element reference. The focused browser suite and full deterministic gate are pending. [Manual checklist](docs/manual-testing/discovery-prototype-controls.md).
+The third batch at `a0760e9` implements **Attach demo file**. The runner uses one fixed file from memory, requires the prototype fixture route on loopback and checks the live single-file input. The flow stores the action and the saved element reference. The [first full CI gate](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47317518094) passed all four prototype-control browser cases and 12 smoke tests. It passed 397 browser and runner cases overall, with one `ECONNRESET` in the existing Add-label repair test. The Windows run reached the overall test deadline in three UI cases at different stages and passed the attachment scope test. [Manual checklist](docs/manual-testing/discovery-prototype-controls.md).
+
+The DOM-change probe separately hit a Playwright response-disposal error during flow teardown. Navigation can complete before the restricted route finishes releasing the intercepted response. The runner now waits for that response before closing its context, with a focused regression for teardown ordering. The page and navigation rules are intact. The full gate is being run again.
 
 ## Current priority — Historical run trends
 

@@ -198,6 +198,8 @@ On rediscovery, a position that overlaps a saved locator is flagged and cannot b
 - [ ] Review the rediscovery UI and agree a mockup before implementation. On the `/text-areas` fixture, a rescan of three saved controls showed three disabled checkboxes and **Review: overlaps saved position**. The maintainer interpreted this as being unable to add the controls. Make the saved names and how to find and reuse those controls in **Flows** clear at the point of rediscovery.
 - Acceptance should cover a scan where every position is already saved, a mix of saved and new positions, and a renamed saved control. The UI should explain why a row cannot be selected and preserve the saved name and identity. Where only a structural position matches, describe the overlap without claiming the current control is the same. Retain the existing duplicate protection and review for new additions.
 
+**Mockup for review.** Summarise saved positions and new controls above the list. Use a visible **Saved position** status in place of a disabled selection box and show the associated saved name. **View saved elements** makes the existing names available for reuse in Flows. New controls keep their selectable rows.
+
 ### Backlog · Investigate saved elements after DOM changes
 
 - [ ] Save an element on a controlled fixture, reference it in a flow, and approve a test from that flow. Change one thing at a time on the same URL. Move the control so its locator changes, change its accessible name or type in place, remove it, and replace it with a different control of the same type at the original position. Include an unchanged case for comparison.
@@ -442,6 +444,8 @@ A missing or ambiguous saved area gets its own failure. The runner checks only i
 - Make the effective scope and expected text clear in the row. Make area renaming recognisable as a naming action, and keep the technical locator available on demand. Explain the blank-value workflow in visible text that fits at normal editor widths.
 - Show the effective scope during verification and when applying suggestions. If a suggestion came from outside the current area, make its source clear and require an explicit choice before changing scope. Reproduce the originally reported outside-area suggestion before settling that interaction.
 - Acceptance should cover a first-time user selecting **Tasks**, renaming its display name, inspecting a blank step, and saving and reopening the flow with a reviewed expectation. Verify identical scope in **Verify with test run** and in an approved test, including a failure when text appears only outside **Tasks**. Preserve existing saved locators and expectations.
+
+**Mockup for review.** Label **Search scope** and **Expected text** directly. Put **Area display name** and the read-only locator under **Area settings**. Show the blank-value instructions outside the input. The verification result names the effective scope, and each captured suggestion names its source area when known.
 
 ##### Results area manual acceptance
 
