@@ -32,7 +32,11 @@ export function mapManualFlow({ steps, url }: ResolvedManualFlow, identity: Pick
       case "enter-number": action = { kind: "fill", target, value: step.value }; break;
       case "clear": action = { kind: "fill", target, value: "" }; break;
       case "select-option": action = { kind: "select-option", target, value: step.value }; break;
-      case "select-radio": action = { kind: "check", target }; break;
+      case "select-radio":
+      case "expand":
+      case "turn-on": action = { kind: "check", target }; break;
+      case "collapse":
+      case "turn-off": action = { kind: "uncheck", target }; break;
       default: action = { kind: step.action, target };
     }
     return { id: step.id, description: actionLabel, action };

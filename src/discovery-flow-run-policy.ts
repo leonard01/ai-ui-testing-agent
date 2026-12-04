@@ -96,6 +96,10 @@ export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElemen
       if (form && Array.from(form.elements).some(element =>
         (element instanceof HTMLInputElement && element.type === "password") || sensitiveAutocomplete(element))) return false;
       const role = (node.getAttribute("role") ?? "").split(/\s+/)[0];
+      if (type === "disclosure") return (kind === "check" || kind === "uncheck") && node.localName === "summary" &&
+        node.parentElement instanceof HTMLDetailsElement && node.parentElement.querySelector(":scope > summary") === node;
+      if (type === "switch") return (kind === "check" || kind === "uncheck") && node instanceof HTMLInputElement &&
+        node.type === "checkbox" && role === "switch" && !node.indeterminate && !sensitiveAutocomplete(node);
       if (type === "dropdown") return kind === "select-option" && node instanceof HTMLSelectElement &&
         !node.multiple && node.size <= 1 && !sensitiveAutocomplete(node);
       if (type === "radio") return kind === "check" && node instanceof HTMLInputElement &&
@@ -176,4 +180,17 @@ export async function fillNativeFlowValue(target: ElementHandle, type: keyof typ
   if (input === null) throw new DiscoveryRunFailure("invalidControlValue");
   await target.fill(input);
   if (await target.inputValue() !== input) throw new DiscoveryRunFailure("changed");
+}
+
+export async function setFlowDisclosure(target: ElementHandle, open: boolean) {
+  const currentState = () => target.evaluate(node => {
+    const details = node.parentElement;
+    return node.isConnected && details instanceof HTMLDetailsElement && details.querySelector(":scope > summary") === node
+      ? details.open : null;
+  });
+  const current = await currentState();
+  if (current === null) throw new DiscoveryRunFailure("changed");
+  if (current === open) return;
+  await target.click();
+  if (await currentState() !== open) throw new DiscoveryRunFailure("action");
 }

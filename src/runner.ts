@@ -21,7 +21,7 @@ import type { RunReport, TestAction, StepResult } from "./domain.js";
 import { makeControlObservation, resolvedIntentLocator, type ControlObservation } from "./control-memory.js";
 import { captureExecutionDiscovery, type ApplicationDiscovery } from "./application-discovery.js";
 import { makeExecutionTransition, type ExecutionTransition } from "./execution-transition-memory.js";
-import { DiscoveryRunFailure, fillNativeFlowValue, flowRunMessage, pinFlowTarget, restrictFlowPage, selectFlowOption, validateFlowNumber } from "./discovery-flow-run-policy.js";
+import { DiscoveryRunFailure, fillNativeFlowValue, flowRunMessage, pinFlowTarget, restrictFlowPage, selectFlowOption, setFlowDisclosure, validateFlowNumber } from "./discovery-flow-run-policy.js";
 import { isFlowNativeValueType } from "./discovery-flow-control-policy.js";
 import { captureVisibleFlowText, observeFlowText, type DiscoveryTextObservation } from "./discovery-visible-text.js";
 import type { TextRegionLocator } from "./discovery-text-region.js";
@@ -406,6 +406,8 @@ async function executeTest(
               await (pinned ?? target).fill(action.value);
             }
           }
+          else if (pinned && discovery?.get(step.id) === "disclosure" && (action.kind === "check" || action.kind === "uncheck"))
+            await setFlowDisclosure(pinned, action.kind === "check");
           else if (action.kind === "check") await (pinned ?? target).check();
           else if (action.kind === "uncheck") await (pinned ?? target).uncheck();
           else if (action.kind === "select-option") {

@@ -29,7 +29,7 @@ const savedElement = z.object({
 }).strict().refine(element => {
   const actions = discoveryElementActions[element.type];
   return (!(element.flowTextEntry || element.flowFieldEvidence) || element.type === "textbox") &&
-    (element.flowNativeFormControl === undefined || ["dropdown", "radio", "number"].includes(element.type) || isFlowNativeValueType(element.type)) &&
+    (element.flowNativeFormControl === undefined || ["dropdown", "radio", "number", "switch", "disclosure"].includes(element.type) || isFlowNativeValueType(element.type)) &&
     (!element.flowFieldEvidence || !!element.flowTextEntry === (element.flowFieldEvidence === "text")) &&
     (!element.flowFieldFingerprint || ["text", "username", "password"].includes(element.flowFieldEvidence ?? "")) &&
     (!element.flowUsernameInput || (element.flowFieldFingerprint && element.flowFieldEvidence === "text")) &&

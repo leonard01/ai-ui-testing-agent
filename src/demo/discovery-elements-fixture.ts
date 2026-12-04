@@ -35,10 +35,19 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
       <label>Label colour <input id="label-colour" type="color" value="#000000"></label>
       <button type="button" id="show-values">Show values</button>
       <output id="values" aria-label="Saved values"></output>
+      <details id="delivery-details"><summary>Delivery details</summary><p>Delivery instructions</p></details>
+      <label>Delivery alerts <input id="delivery-alerts" type="checkbox" role="switch"></label>
+      <button type="button" id="show-states">Show states</button>
+      <output id="states" aria-label="Control states"></output>
       <script>
         document.getElementById('show-values').onclick = () => {
           document.getElementById('values').textContent = ['volume', 'delivery-date', 'delivery-time', 'label-colour']
             .map(id => document.getElementById(id).value).join(' / ');
+        };
+        document.getElementById('show-states').onclick = () => {
+          const expanded = document.getElementById('delivery-details').open;
+          const on = document.getElementById('delivery-alerts').checked;
+          document.getElementById('states').textContent = (expanded ? 'Expanded' : 'Collapsed') + ' / ' + (on ? 'On' : 'Off');
         };
       </script>`);
     if (request.url === "/controls") return response.end(`<!doctype html><h1>Native form controls</h1>

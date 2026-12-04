@@ -163,6 +163,7 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
             if (["text", "email", "password", "search", "tel", "url"].includes(type)) return "textbox";
             if (["date", "datetime-local", "month", "week"].includes(type)) return "date";
             if (type === "range") return "slider";
+            if (type === "checkbox" && role === "switch") return "switch";
             if (type === "checkbox" || type === "radio" || type === "number" || type === "file" || type === "color" || type === "time") return type;
             return undefined;
           }
@@ -256,6 +257,9 @@ async function inventoryPage(page:Page,report:ApplicationDiscovery,expectedURL:s
                       if (type === "radio" || type === "number") observation.flowNativeFormControl = node instanceof HTMLInputElement && node.type === type;
                       if (type === "slider" || type === "date" || type === "time" || type === "color")
                         observation.flowNativeFormControl = node instanceof HTMLInputElement && node.type === flowNativeValueInputs[type];
+                      if (type === "switch") observation.flowNativeFormControl = node instanceof HTMLInputElement && node.type === "checkbox";
+                      if (type === "disclosure") observation.flowNativeFormControl = node.parentElement instanceof HTMLDetailsElement &&
+                        node.parentElement.querySelector(":scope > summary") === node;
                       elementResults.push(observation);
                       if (purpose && purpose !== "blocked" && node instanceof HTMLInputElement) {
                         const { form, name, id, type } = node;

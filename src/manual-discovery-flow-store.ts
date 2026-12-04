@@ -27,7 +27,7 @@ const interactionStep = z.discriminatedUnion("action", [
   stepIdentity.extend({ action: z.literal("set-date"), value: z.string().date() }).strict(),
   stepIdentity.extend({ action: z.literal("set-time"), value: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/) }).strict(),
   stepIdentity.extend({ action: z.literal("set-color"), value: z.string().regex(/^#[0-9a-f]{6}$/i) }).strict(),
-  stepIdentity.extend({ action: z.enum(["click", "clear", "check", "uncheck", "select-radio"]) }).strict(),
+  stepIdentity.extend({ action: z.enum(["click", "clear", "check", "uncheck", "select-radio", "turn-on", "turn-off", "expand", "collapse"]) }).strict(),
 ]);
 const textCheckLabel = "Verify new visible text";
 const textCheck = z.object({ id: uuid, action: z.literal("assert-new-text"), afterStepId: uuid, value: interactionValue }).strict();
@@ -87,6 +87,8 @@ const nativeFormActions: Partial<Record<SavedDiscoveryElement["type"], ActionOpt
   date: [{ id: "set-date", label: "Set date", needsValue: true }],
   time: [{ id: "set-time", label: "Set time", needsValue: true }],
   color: [{ id: "set-color", label: "Set colour", needsValue: true }],
+  disclosure: [{ id: "expand", label: "Expand", needsValue: false }, { id: "collapse", label: "Collapse", needsValue: false }],
+  switch: [{ id: "turn-on", label: "Turn on", needsValue: false }, { id: "turn-off", label: "Turn off", needsValue: false }],
 };
 
 function actionsFor(element: SavedDiscoveryElement): ActionOption[] {

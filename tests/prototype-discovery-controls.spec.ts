@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import type { Browser } from "playwright";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -42,57 +42,69 @@ async function setup(browser: Browser, request: APIRequestContext) {
   };
 }
 
+async function authorFlow(page: Page, f: Awaited<ReturnType<typeof setup>>, name: string, inputs: string[][]) {
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto(f.reviewURL);
+  await button("Discovery").click();
+  await button("Flows").click();
+  await page.getByLabel("Flow page URL", { exact: true }).fill(f.url);
+  await button("Load saved flows").click();
+  await page.getByRole("textbox", { name: "Flow name", exact: true }).fill(name);
+  for (const [index, [element, interaction, value]] of inputs.entries()) {
+    await button("Add step").click();
+    const number = index + 1;
+    await page.getByLabel(`Step ${number} element`, { exact: true }).selectOption({ label: element });
+    await page.getByLabel(`Step ${number} interaction`, { exact: true }).selectOption({ label: interaction });
+    if (value) await page.getByLabel(`Step ${number} ${interaction === "Find text" ? "expected text" : "value"}`, { exact: true }).fill(value);
+  }
+  const savedResponse = page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/save"));
+  await button("Save flow").click();
+  const saved = await (await savedResponse).json();
+  expect(saved.flows[0].name).toBe(name);
+  await button("Verify with test run").click();
+  await expect(page.locator("#manual-flow-verdict")).toContainText("Passed", { timeout: 15_000 });
+  await expect(page.locator("#manual-flow-run-counts")).toContainText(`${inputs.length} passed`);
+  return saved;
+}
+
+async function approveAndRun(page: Page, request: APIRequestContext, f: Awaited<ReturnType<typeof setup>>, flowId: string,
+  name: string, review: () => Promise<void>) {
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("New Test").click();
+  await page.locator("#base-url").fill(f.url);
+  await page.locator("#test-name").fill(name);
+  await page.getByLabel("Generate with").selectOption("saved-flow");
+  await page.getByLabel("Saved flow to reuse", { exact: true }).selectOption(flowId);
+  await button("Generate draft").click();
+  await review();
+  await button("Approve all steps").click();
+  const approval = page.waitForResponse(response => response.url().endsWith("/saved-flow-tests/approve"));
+  await button("Save Test").click();
+  const { id } = await (await approval).json();
+  const started = await f.post("run", { id, baseURL: f.url });
+  expect(started.status()).toBe(202);
+  const job = await started.json();
+  await expect.poll(async () => (await request.get(f.reviewURL + "/api/runs/" + job.id).then(r => r.json())).report?.status,
+    { timeout: 15_000 }).toBe("passed");
+}
+
 test("prototype native values are verified on the fixture and retained in an approved test @sanity", async ({ page, browser, request }) => {
   test.setTimeout(75_000);
   const f = await setup(browser, request);
   try {
-    const button = (name: string) => page.getByRole("button", { name, exact: true });
-    await page.goto(f.reviewURL);
-    await button("Discovery").click();
-    await button("Flows").click();
-    await page.getByLabel("Flow page URL", { exact: true }).fill(f.url);
-    await button("Load saved flows").click();
-    await page.getByRole("textbox", { name: "Flow name", exact: true }).fill("Prototype values");
     const inputs = [
       ["slider1", "Set slider value", "6"], ["date1", "Set date", "2026-08-12"],
       ["time1", "Set time", "12:30"], ["color1", "Set colour", "#336699"], ["button1", "Click"],
       ["Visible page text", "Find text", "6 / 2026-08-12 / 12:30 / #336699"],
     ];
-    for (const [index, [element, interaction, value]] of inputs.entries()) {
-      await button("Add step").click();
-      const number = index + 1;
-      await page.getByLabel(`Step ${number} element`, { exact: true }).selectOption({ label: element });
-      await page.getByLabel(`Step ${number} interaction`, { exact: true }).selectOption({ label: interaction });
-      if (value) await page.getByLabel(`Step ${number} ${interaction === "Find text" ? "expected text" : "value"}`, { exact: true }).fill(value);
-    }
-    const savedResponse = page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/save"));
-    await button("Save flow").click();
-    const saved = await (await savedResponse).json();
-    expect(saved.flows[0].name).toBe("Prototype values");
-    await button("Verify with test run").click();
-    await expect(page.locator("#manual-flow-verdict")).toContainText("Passed", { timeout: 15_000 });
-    await expect(page.locator("#manual-flow-run-counts")).toContainText("6 passed");
-
-    await button("New Test").click();
-    await page.locator("#base-url").fill(f.url);
-    await page.locator("#test-name").fill("Approved prototype values");
-    await page.getByLabel("Generate with").selectOption("saved-flow");
-    await page.getByLabel("Saved flow to reuse", { exact: true }).selectOption(saved.flows[0].id);
-    await button("Generate draft").click();
-    const cards = page.locator("#step-list .step");
-    for (const [index, [, action, value]] of inputs.slice(0, 4).entries()) {
-      await expect(cards.nth(index + 1)).toContainText(action);
-      await expect(cards.nth(index + 1)).toContainText(value!);
-    }
-    await button("Approve all steps").click();
-    const approval = page.waitForResponse(response => response.url().endsWith("/saved-flow-tests/approve"));
-    await button("Save Test").click();
-    const { id } = await (await approval).json();
-    const started = await f.post("run", { id, baseURL: f.url });
-    expect(started.status()).toBe(202);
-    const job = await started.json();
-    await expect.poll(async () => (await request.get(f.reviewURL + "/api/runs/" + job.id).then(r => r.json())).report?.status,
-      { timeout: 15_000 }).toBe("passed");
+    const saved = await authorFlow(page, f, "Prototype values", inputs);
+    await approveAndRun(page, request, f, saved.flows[0].id, "Approved prototype values", async () => {
+      const cards = page.locator("#step-list .step");
+      for (const [index, [, action, value]] of inputs.slice(0, 4).entries()) {
+        await expect(cards.nth(index + 1)).toContainText(action);
+        await expect(cards.nth(index + 1)).toContainText(value!);
+      }
+    });
 
     let revision = saved.revision;
     const source = saved.flows[0];
@@ -110,5 +122,25 @@ test("prototype native values are verified on the fixture and retained in an app
     const invalid = await f.post("manual-discovery-flows/save", { url: f.url, id: source.id, name: source.name, expectedRevision: revision,
       steps: [{ id: randomUUID(), elementId: color.id, action: "set-color", value: "blue" }] });
     expect(invalid.status()).toBe(400);
+  } finally { await f.close(); }
+});
+
+test("native disclosure and switch keep the requested state across repeated actions @sanity", async ({ page, browser, request }) => {
+  test.setTimeout(75_000);
+  const f = await setup(browser, request);
+  try {
+    const saved = await authorFlow(page, f, "Prototype states", [
+      ["disclosure1", "Expand"], ["switch1", "Turn on"], ["disclosure1", "Expand"], ["switch1", "Turn on"],
+      ["button2", "Click"], ["Visible page text", "Find text", "Expanded / On"],
+      ["disclosure1", "Collapse"], ["switch1", "Turn off"], ["disclosure1", "Collapse"], ["switch1", "Turn off"],
+      ["button2", "Click"], ["Visible page text", "Find text", "Collapsed / Off"],
+    ]);
+    await approveAndRun(page, request, f, saved.flows[0].id, "Approved prototype states", async () => {
+      const cards = page.locator("#step-list .step");
+      await expect(cards.nth(1)).toContainText("Expand");
+      await expect(cards.nth(2)).toContainText("Turn on");
+      await expect(cards.nth(7)).toContainText("Collapse");
+      await expect(cards.nth(8)).toContainText("Turn off");
+    });
   } finally { await f.close(); }
 });

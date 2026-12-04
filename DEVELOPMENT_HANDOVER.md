@@ -8,7 +8,7 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 The maintainer approved prototype coverage for the seven remaining scanned control categories before the queued Discovery release tasks. The [control expansion scope](docs/design/discovery.md#prototype-release-proposal--remaining-scanned-control-types) records the order and action limits, including a fixed demo-file attachment on the bundled fixture.
 
-The first batch implements slider, native date, time and colour. Local typecheck, build and the prototype-controls browser case passed. It checked the actual values through both verification and an approved test, live slider/date/time limits and invalid colour syntax. [Manual checklist](docs/manual-testing/discovery-prototype-controls.md). Continue with disclosure and switch, then file attachment and full deterministic CI.
+The first batch at `a87dbe2` implements slider, native date, time and colour. Local typecheck, build and the prototype-controls browser case passed. It checked the actual values through both verification and an approved test, live slider/date/time limits and invalid colour syntax. The second batch implements native disclosure and checkbox-backed switches. Its local typecheck, build and browser case passed. Verification and an approved test both confirmed that repeated state-setting actions leave the requested state intact. [Manual checklist](docs/manual-testing/discovery-prototype-controls.md). Continue with demo-file attachment and full deterministic CI.
 
 ## Current priority — Historical run trends
 

@@ -6266,7 +6266,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           interaction.textContent = purpose === "username" ? "Username · use a configured account" : "Password · use a configured account";
         } else if (element.type === "textbox" && !element.flowTextEntry) interaction.append(make("p", "Not available in flows: sensitive or unverified text entry.", "muted"));
         else if (element.flowNativeFormControl === false) interaction.append(make("p", "Requires a supported native form control.", "muted"));
-        else if (!["button", "link", "textbox", "checkbox", "dropdown", "radio", "number", "slider", "date", "time", "color"].includes(element.type))
+        else if (!["button", "link", "textbox", "checkbox", "dropdown", "radio", "number", "slider", "date", "time", "color", "disclosure", "switch"].includes(element.type))
           interaction.append(make("p", "Not supported in flows yet.", "muted"));
         return [make("td", types[element.type]), make("td", observed.join(", ")), interaction];
       }
