@@ -237,6 +237,12 @@ Show the control's visible button or link text or the associated field label whe
 
 Review the layout and safe label extraction before implementation. Acceptance should cover labelled and unlabelled controls, duplicated labels in distinct sections, sensitive fields and renaming after a scan.
 
+### Backlog · Check whether a saved element is visible
+
+Add **Is visible** and **Is not visible** to the interactions offered for saved controls in **Discovery → Elements** and available when authoring a flow. Each check should evaluate the live page at that step, including after earlier steps reveal or hide the control.
+
+Decide whether **Is not visible** should pass when the control is absent as well as when it is present but hidden. An ambiguous or invalid locator needs its own diagnostic. Acceptance should cover visible, hidden, missing and ambiguous controls in both **Verify with test run** and an approved test created from the flow.
+
 ### Backlog · Investigate saved elements after DOM changes
 
 - [x] Save an element on a controlled fixture, reference it in a flow, and approve a test from that flow. Change one thing at a time on the same URL. Move the control so its locator changes, change its accessible name or type in place, remove it, and replace it with a different control of the same type at the original position. Include an unchanged case for comparison.
@@ -485,6 +491,12 @@ The maintainer confirmed the scoped workflow on 4 December and approved a cleare
 Verification and captured text name the effective scope. **Use as expected text** fills the expected value in that scope. On a whole-page result, **Use this area** explicitly selects a source area. The existing deterministic runner limits a scoped capture to that area. The bundled fixture returns zero captured matches when only **Notifications** shows the text and the check targets **Tasks**. The original outside-area suggestion report still needs reproduction on the page where it occurred.
 
 - [ ] Increase the size and emphasis of **Search scope** and its selected value. The maintainer found the current scope text small and easy to miss. Make the scope easy to spot at normal zoom in the Find text row and in verification results. Check **Whole page**, **Visible headings** and a renamed **Saved area** without opening **Area settings**.
+
+##### Backlog · Choose a Find text area before running the flow
+
+Let the tester narrow the search location while editing a **Find text** step, before the first **Verify with test run**. For example, the tester could choose **Tasks** as the search area before running a flow that checks for `Buy milk`.
+
+Review how to offer known page areas in **Search scope** and how to handle an area that appears only after an earlier flow step. The editor should show the chosen area before execution. Acceptance should prove matching text outside that area fails the check and an unavailable or ambiguous area gets a clear diagnostic.
 
 ##### Results area manual acceptance
 

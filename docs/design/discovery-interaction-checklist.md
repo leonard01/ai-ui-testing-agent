@@ -52,6 +52,8 @@ Native controls and compound form elements are catalogued in the HTML standard. 
 - [ ] Editing and media. Rich-text editor and formatting commands, canvas controls, audio/video play, pause, seek and volume, and custom component controls.
 - [ ] Dynamic states and contexts. Controls revealed later, repeated rows and virtualized lists, overlays, frames, shadow DOM, browser tabs and popups, downloads, and navigation beyond the saved page.
 - [ ] Additional assertion targets. Consider status assertions, tables, progress, meters and control state. Existing Find text targets are the visible page, a selected region and native headings. [Results area manual acceptance](discovery.md#results-area-manual-acceptance).
+- [ ] [Check whether a saved element is visible](discovery.md#backlog--check-whether-a-saved-element-is-visible). Offer **Is visible** and **Is not visible** for live flow checks.
+- [ ] [Choose a Find text area before running the flow](discovery.md#backlog--choose-a-find-text-area-before-running-the-flow). Let the tester narrow **Search scope** during authoring.
 - [ ] Credential and sign-in workflows last. Define separate requirements for sensitive inputs, approved account binding, login and logout, independent outcome checks, MFA and SSO.
 
 Use the accessibility patterns as a catalogue for custom widget roles, states and keyboard behaviour. [W3C ARIA Authoring Practices patterns](https://www.w3.org/WAI/ARIA/apg/patterns/)
