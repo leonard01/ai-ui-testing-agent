@@ -200,8 +200,8 @@ test("find exact visible native heading text in a flow and an approved saved tes
     await button("Load saved flows").click();
     await page.getByLabel("Saved flow", { exact: true }).selectOption(flow.id);
     await button("Add step").click();
-    const target = page.getByLabel("Step 2 element", { exact: true });
-    await target.selectOption({ label: "Visible heading" });
+    await page.getByLabel("Step 2 element", { exact: true }).selectOption({ label: "Visible heading" });
+    const scope = page.getByLabel("Step 2 search scope", { exact: true });
     await expect(page.getByLabel("Step 2 interaction", { exact: true })).toHaveValue("find-text");
     async function saveFlow() {
       const [response] = await Promise.all([
@@ -241,7 +241,8 @@ test("find exact visible native heading text in a flow and an approved saved tes
     await expect(page.getByLabel("Step 2 expected text", { exact: true })).toHaveValue("Task details");
     const finalFlow = await saveFlow();
     selection.expectedRevision = finalFlow.revision;
-    await expect(target).toHaveValue("heading-text");
+    await expect(scope).toHaveValue("heading-text");
+    await expect(scope.locator("option:checked")).toHaveText("Visible headings");
     await verifyInEditor();
     await expect(page.locator("#manual-flow-verdict")).toContainText("Passed");
 
