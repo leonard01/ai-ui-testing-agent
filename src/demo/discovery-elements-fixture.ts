@@ -8,10 +8,10 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
   return createServer((request, response) => {
     response.setHeader("Content-Type", "text/html; charset=utf-8");
     if (request.url === "/other") return response.end("<!doctype html><button>Other page</button>");
-    if (request.url === "/target-identity") return response.end(`<!doctype html><h1>Discovery target identity fixture</h1>
+    if (request.url === "/target-identity" || request.url === "/target-identity-multiple") return response.end(`<!doctype html><h1>Discovery target identity fixture</h1>
       <main><section><button id="primary" type="button" onclick="document.getElementById('result').textContent = 'Action performed: ' + this.textContent.trim()">
         ${replaceIdentityTarget ? "Archive draft" : "Save draft"}
-      </button></section>
+      </button>${request.url === "/target-identity-multiple" ? `<button id="secondary" type="button">${replaceIdentityTarget ? "Preview draft" : "Open draft"}</button>` : ""}</section>
       <output id="result" aria-label="Action performed">Waiting for action</output></main>`);
     if (request.url === "/headings") return response.end(`<!doctype html><h1>Task list</h1>
       <button type="button" onclick="document.getElementById('details').hidden = false">Show details</button>

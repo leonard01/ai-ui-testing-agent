@@ -182,7 +182,8 @@ export function createDiscoveryElementStore(root: string) {
       const observed = scan?.report.elements.find(element => element.id === observedId);
       if (!scan || scan.url !== url || scan.expiresAt <= Date.now() || !observed?.identityFingerprint)
         throw new DiscoveryElementStoreError(409, "Scan the page again and choose a control with a unique identity.");
-      const next = await update(url, expectedRevision, async elements => {
+      // The other observations in this scan may still need individual review.
+      return update(url, expectedRevision, async elements => {
         const overlapping = elements.filter(element => element.locator.selector === observed.locator.selector);
         if (!overlapping.length)
           throw new DiscoveryElementStoreError(409, "This position no longer overlaps a saved target. Scan the page again.");
@@ -194,8 +195,6 @@ export function createDiscoveryElementStore(root: string) {
           throw new DiscoveryElementStoreError(409, "This page has reached the saved element limit.");
         return [...elements, { ...observed, name, observedAt: scan.report.observedAt }];
       });
-      scans.delete(scanId);
-      return next;
     },
 
     async rename(input: unknown) {

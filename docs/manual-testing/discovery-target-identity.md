@@ -33,4 +33,12 @@ An older flow may show a message that the saved target has no verified identity.
 
 You can leave the old element in the saved list. If you try to delete it while a flow still uses it, the app names the affected flows. Reselect the intended target and save each affected flow before deleting its old element.
 
+## D. Review two changed targets from one scan
+
+1. Start the original demo with `npm.cmd run start:demo`. Open the [two-target fixture](http://127.0.0.1:3201/target-identity-multiple). Confirm it shows **Save draft** and **Open draft**.
+2. Open the [review app](http://127.0.0.1:3100/), go to **Discovery → Elements**, and scan `http://127.0.0.1:3201/target-identity-multiple`. On the first scan, name the two controls `Original Save draft` and `Original Open draft`, select both, and click **Save selected elements**. Confirm both names appear under **Saved elements**.
+3. Stop the demo with Ctrl+C and run `npm.cmd run start:demo -- --identity-replacement`. Reload the fixture and confirm it shows **Archive draft** and **Preview draft**. Reload the review app after the restart and scan the same URL once. Expect **Target changed** and **Review as new target** for both rows.
+4. On the row for `Original Save draft`, click **Review as new target**. Enter `Replacement Archive draft`, check **I reviewed this control on the page**, and click **Save new target**. Expect **Saved as Replacement Archive draft** on that row.
+5. On the row for `Original Open draft`, click **Review as new target** using the current scan. Enter `Replacement Preview draft`. Confirm **Save new target** is disabled until you check **I reviewed this control on the page**, then click it. Expect **Saved as Replacement Preview draft** and all four names under **Saved elements**. Steps 4 and 5 should work without another page reload or scan.
+
 If a result differs, record the section, step, active fixture variant and message shown in Results. The identity check compares available DOM evidence, so controls whose markup and labels remain indistinguishable can still require application changes to provide a distinct identifier.

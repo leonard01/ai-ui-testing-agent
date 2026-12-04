@@ -6367,9 +6367,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             const result = await post("reviewTarget", {
               ...scan, expectedRevision: saved.revision, observedId: element.id, name: name.value, confirmed: consent.checked,
             });
-            scan = { url: scan.url, scanId: null };
             targetReview = null;
-            showSaved(result);
+            showSaved(result, false);
             saveStatus.textContent = "New target saved. Select it by name in Flows and approve a new test from the updated flow.";
           } catch (error) {
             saveStatus.textContent = error.message || "Could not save the reviewed target.";

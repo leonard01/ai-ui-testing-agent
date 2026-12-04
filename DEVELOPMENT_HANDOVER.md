@@ -52,6 +52,8 @@ The expanded Chromium recovery case failed on the baseline at the missing found-
 
 The maintainer confirmed that recovery on `/target-identity` works. Independent review remains pending.
 
+A later maintainer report identified that only one changed target could be reviewed per scan. The first successful review consumed the server scan token and cleared the editor's token. Changed-target review now retains the same bounded scan and uses the updated saved-list revision for each subsequent save. Existing confirmation, scope, expiry, duplicate checks, flow references and approved snapshots are preserved. The [two-target manual checklist](docs/manual-testing/discovery-target-identity.md#d-review-two-changed-targets-from-one-scan) covers the follow-up.
+
 ## Current Discovery checkpoint · Find text scope
 
 The [approved Find text scope refinement](docs/design/discovery.md#current-release-task--clarify-find-text-scope) is implemented. In **Discovery → Flows**, a Find text step displays **Search scope** and **Expected text**. **Area settings** contains the editable display name and read-only locator. The blank-value hint explains how to inspect captured text. The verification result names the active scope. **Use as expected text** fills the value, and **Use this area** explicitly scopes a whole-page observation.

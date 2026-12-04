@@ -47,7 +47,8 @@ async function startScenario(browser: Browser, request: APIRequestContext) {
     const intended = '<button id="primary" onclick="act(\'intent\')">Save draft</button>';
     const replacement = '<button id="primary" onclick="act(\'replacement\')">Archive draft</button>';
     const controls = rendering === "moved" ? replacement + intended : rendering === "duplicate" ? intended + intended :
-      rendering === "replacement" ? replacement : intended;
+      rendering === "replacement" ? replacement : rendering === "pair-original" ? intended + '<button id="secondary">Open draft</button>' :
+      rendering === "pair-replacement" ? replacement + '<button id="secondary">Preview draft</button>' : intended;
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.end(`<!doctype html><main><section>${controls}</section></main><script>
       function act(kind) {
@@ -217,4 +218,57 @@ test("a reviewed target requires explicit reselection and a fresh approval @sani
     expect((await run(fresh.id)).report).toMatchObject({ status: "execution-error",
       steps: [{ error: expect.stringContaining("identity") }] });
     expect(effects).toEqual([]);
+});
+
+test("review multiple changed targets from a single scan @sanity", async ({ scenario, page }) => {
+  const { url, reviewURL, renamed, post, render } = scenario;
+  render("pair-original");
+  const initialScan = await post("discovery-elements/scan", { url });
+  const originals = await post("discovery-elements/save", {
+    url, scanId: initialScan.scanId, expectedRevision: renamed.revision, confirmNew: true,
+    selected: [{ id: initialScan.elements[1].id, name: "Open draft control" }],
+  });
+  render("pair-replacement");
+  await page.goto(reviewURL);
+  await page.getByRole("button", { name: "Discovery", exact: true }).click();
+  await page.getByLabel("Page URL", { exact: true }).fill(url);
+  const [scanResponse] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith("/discovery-elements/scan")),
+    page.getByRole("button", { name: "Scan page", exact: true }).click(),
+  ]);
+  expect(scanResponse.ok()).toBe(true);
+  const scan = await scanResponse.json();
+  const found = page.getByRole("table", { name: "Discovered elements" });
+  const saved = page.getByRole("table", { name: "Saved elements" });
+  await expect(found.getByText("Target changed", { exact: true })).toHaveCount(2);
+
+  async function reviewTarget(previousName: string, newName: string) {
+    const row = found.getByRole("row").filter({ hasText: `Previously saved here as ${previousName}` });
+    const review = row.getByRole("button", { name: "Review as new target", exact: true });
+    await expect(review).toBeVisible();
+    await review.click();
+    await row.getByLabel("Name for new target", { exact: true }).fill(newName);
+    const save = row.getByRole("button", { name: "Save new target", exact: true });
+    await expect(save).toBeDisabled();
+    await row.getByLabel("I reviewed this control on the page", { exact: true }).check();
+    const [response] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/discovery-elements/reviewTarget")), save.click(),
+    ]);
+    expect(response.ok(), await response.text()).toBe(true);
+    expect(response.request().postDataJSON().scanId).toBe(scan.scanId);
+    await expect(found.getByText(`Saved as ${newName}`, { exact: true })).toBeVisible();
+    await expect(saved.getByText(newName, { exact: true })).toBeVisible();
+    return response.request().postDataJSON();
+  }
+
+  const first = await reviewTarget("Reviewed save control", "Archive draft control");
+  await reviewTarget("Open draft control", "Preview draft control");
+  await expect(found.getByRole("button", { name: "Review as new target", exact: true })).toHaveCount(0);
+
+  const updated = await post("discovery-elements/recall", { url });
+  expect(updated.revision).toBe(originals.revision + 2);
+  expect(updated.elements.slice(0, 2)).toEqual(originals.elements);
+  expect(updated.elements.slice(2).map((item: { id: string }) => item.id)).toEqual(scan.elements.map((item: { id: string }) => item.id));
+  await post("discovery-elements/reviewTarget", { ...first, expectedRevision: updated.revision }, 409);
+  expect(await post("discovery-elements/recall", { url })).toEqual(updated);
 });

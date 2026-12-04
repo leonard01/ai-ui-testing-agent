@@ -180,7 +180,7 @@ Stop for review after increment 2. No flows, authentication, AI, automated inter
 
 ## 12. Increment 2 implementation and manual acceptance
 
-Found and saved elements have independent 10-item pagers. Names and selections belong to the current scan and follow the element across page changes. Saving consumes the scan token, so another addition requires a fresh scan. Recall reads the local collection directly and displays the original observed state and time.
+Found and saved elements have independent 10-item pagers. Names and selections belong to the current scan and follow the element across page changes. **Save selected elements** consumes the scan token. **Review as new target** keeps an unexpired scan available for reviewing other changed positions individually. Recall reads the local collection directly and displays the original observed state and time.
 
 The review server stores versioned JSON in `generated/discovery-elements`, one file per canonical URL. Only a recent, server-observed scan of the exact URL can supply candidates for saving. Writes are atomic and check the saved revision within the review process. A corrupt or mismatched record fails closed. The scan can still display transient controls at URLs with a query or fragment. Save and recall require an HTTP(S) URL without userinfo, query, or fragment.
 
