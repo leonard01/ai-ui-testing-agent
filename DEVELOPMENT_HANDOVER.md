@@ -42,6 +42,10 @@ The maintainer approved blocking a flow action when identity is uncertain and re
 
 **Review as new target** in Elements uses a fresh scan and explicit confirmation to save a distinct record at an overlapping position. Existing records, flow references and signed snapshots stay intact. Edit the flow to select the new record, then approve a fresh test. See the [engineering finding](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) and [manual acceptance checklist](docs/manual-testing/discovery-target-identity.md).
 
+The baseline reproduced a passing run on the replacement. Local Chromium passed the corrected rejection, legacy snapshot, recovery, editor reselection and all-saved rediscovery checks. The existing disclosure and switch case passed in isolation at its original deadline after the combined run reached the verification-result deadline.
+
+Implementation `28f8023`, routing and scan guidance correction `93b3966`, and editor regression `220d791` are on the feature branch. The [final full deterministic CI run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47351864899) passed typecheck, build, capability checks, 423 unit tests, 12 smoke cases and all 403 browser and structured runner cases. Live Groq was skipped. Independent review and manual acceptance are pending.
+
 ## Current Discovery checkpoint · Find text scope
 
 The [approved Find text scope refinement](docs/design/discovery.md#current-release-task--clarify-find-text-scope) is implemented. In **Discovery → Flows**, a Find text step displays **Search scope** and **Expected text**. **Area settings** contains the editable display name and read-only locator. The blank-value hint explains how to inspect captured text. The verification result names the active scope. **Use as expected text** fills the value, and **Use this area** explicitly scopes a whole-page observation.

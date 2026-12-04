@@ -27,6 +27,8 @@ The scan stores an optional page-scoped fingerprint of bounded identifying DOM e
 
 The new Chromium baseline reproduced a passing verification after the replacement occupied the saved position. The regression checks actual fixture effects for the original, replacement, move, duplicated identity, explicit recovery and older position-only records. The first local run exposed a test synchronization race with an asynchronous approved run. The regression now waits for the fixture browser context to close before polling the completed report. The browser also found a missing dispatch entry for the review route. The first CI run caught the authoring note hiding historical scan state. The correction dispatches the new route and shows both scan-state and identity guidance where applicable. See the [manual acceptance checklist](manual-testing/discovery-target-identity.md).
 
+**Validation.** Implementation `28f8023`, corrections `93b3966` and `220d791`. Both new Chromium regressions passed locally and in [full deterministic CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47351864899). The run passed 423 unit, 12 smoke and 403 browser and runner cases. Independent review and maintainer acceptance remain pending.
+
 ## 30 November 2026 — Authentication discovery, first Codex implementation
 
 Reviewed code checkpoint: `83f2aae`; handover checkpoint: `d8aa49d`. Branch: `feat/discovery-authentication`. Scope: authentication discovery (#160), secure references (#142). Current release blocker #159 remains separate.
