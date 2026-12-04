@@ -6364,7 +6364,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         if (existing) {
           selectCell.append(make("strong", "Saved position"));
           const matchesIdentity = element.identityFingerprint && element.identityFingerprint === existing.identityFingerprint;
-          nameCell.textContent = (matchesIdentity ? "Saved as " : "Previously saved here as ") + existing.name;
+          nameCell.append(make("span", (matchesIdentity ? "Saved as " : "Previously saved here as ") + existing.name));
           renderTargetReview(element, nameCell);
         } else {
           const checkbox = make("input"), name = make("input"), originalName = element.name;

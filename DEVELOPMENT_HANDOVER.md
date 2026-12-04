@@ -60,7 +60,7 @@ Maintainer feedback during acceptance added a follow-up to the same Find text ta
 
 The maintainer approved the [saved-element presentation mockup](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) on 4 December 2026. An overlapping row now shows **Saved position** and the saved name. The summary counts the full scan across pages. **View saved elements** focuses the existing list heading and preserves found selections. All-saved scans hide the add controls. Unreadable saved data leaves saving unavailable, and a successful partial save prompts another scan to add the remaining controls.
 
-The new Chromium case reproduced the missing all-saved summary on the baseline. It passed after the change, including an overlapping replacement control, a saved alias, unchanged stored records and a failed saved-list read. The mixed scan test passed with whole-scan counts, keyboard focus, preserved selections and explicit confirmation for a new control. The existing bulk-selection assertions now check the status and absence of a selection control on each overlap. The scanner, save API and locator matching are intact. The wrong-target execution finding in DISC-R02 has its own open correction decision.
+The new Chromium case reproduced the missing all-saved summary on the baseline. It passed after the change, including an overlapping replacement control, a saved alias, unchanged stored records and a failed saved-list read. The mixed scan test passed with whole-scan counts, keyboard focus, preserved selections and explicit confirmation for a new control. The existing bulk-selection assertions now check the status and absence of a selection control on each overlap. See the DISC-R02 checkpoint for the later identity guard and explicit review path.
 
 The Windows scanner rerun returned `unavailable` during its first direct API call. Its trace reported incomplete navigation or DOM inspection. This exposed a display edge case in the new summary logic. An unavailable scan now shows its failure reason, and the no-controls message is reserved for scans that completed at least partially. The HTTP-error regression checks both messages.
 
@@ -150,7 +150,7 @@ On 4 December 2026, the maintainer confirmed the results-area workflow and reque
 
 On 4 December 2026, the maintainer asked for a clearer way to surface controls that were saved on a previous scan. The saved positions checkpoint above records the approved design and implementation.
 
-The [DOM-change investigation](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) confirmed a same-type replacement can pass and click the wrong control in both saved-flow verification and an approved test. Move, rename, removal, type replacement and unchanged cases were also measured against independent fixture effects. Agree the correction for older positional records and approved snapshots before implementation.
+The [DOM-change investigation](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) confirmed a same-type replacement could pass and click the wrong control in both saved-flow verification and an approved test. Move, rename, removal, type replacement and unchanged cases were also measured against independent fixture effects. The approved recovery is recorded in the DISC-R02 checkpoint above.
 
 ## Historical Codex handover — Find text in a results area (1 December 2026)
 

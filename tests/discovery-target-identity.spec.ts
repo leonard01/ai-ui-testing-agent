@@ -158,9 +158,19 @@ test("a reviewed target requires explicit reselection and a fresh approval @sani
     const reviewed = updated.elements.find((item: { name: string }) => item.name === "Archive draft control");
     expect(reviewed.id).not.toBe(element.id);
     expect(reviewed.locator.selector).toBe(element.locator.selector);
-    const corrected = await post("manual-discovery-flows/save", {
-      url, id: selection.id, expectedRevision: flows.revision, name: flows.flows[0].name, steps: [{ ...step, elementId: reviewed.id }],
-    });
+    await page.getByRole("button", { name: "Flows", exact: true }).click();
+    await page.getByLabel("Flow page URL", { exact: true }).fill(url);
+    await page.getByRole("button", { name: "Load saved flows", exact: true }).click();
+    await page.getByLabel("Saved flow", { exact: true }).selectOption(selection.id);
+    await page.getByLabel("Step 1 element", { exact: true }).selectOption(reviewed.id);
+    await page.getByLabel("Step 1 interaction", { exact: true }).selectOption("click");
+    const [flowResponse] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/save")),
+      page.getByRole("button", { name: "Save flow", exact: true }).click(),
+    ]);
+    expect(flowResponse.ok(), await flowResponse.text()).toBe(true);
+    const corrected = await flowResponse.json();
+    expect(corrected.flows[0]).toMatchObject({ id: flows.flows[0].id, steps: [{ ...step, elementId: reviewed.id }] });
     const current = { ...selection, expectedRevision: corrected.revision, expectedElementRevision: updated.revision };
     expect(await verify(current)).toMatchObject({ status: "passed" });
     expect((await run(approved.id)).report.status).toBe("execution-error");
