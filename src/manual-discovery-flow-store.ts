@@ -9,6 +9,7 @@ import type { DiscoveryCredentials } from "./discovery-credential-vault.js";
 import { createManualDiscoveryCredentialStore } from "./manual-discovery-credentials.js";
 import { discoveryPathSchema, type DiscoveryAccount } from "./discovery-flow.js";
 import { savedTextRegion } from "./discovery-text-region.js";
+import { isFlowNativeValueType } from "./discovery-flow-control-policy.js";
 
 const maxFlows = 100;
 const maxSteps = 50;
@@ -22,7 +23,10 @@ const numberValue = z.string().max(500).regex(/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE]
   .refine(value => Number.isFinite(Number(value)));
 const interactionStep = z.discriminatedUnion("action", [
   stepIdentity.extend({ action: z.enum(["fill", "select-option"]), value: interactionValue }).strict(),
-  stepIdentity.extend({ action: z.literal("enter-number"), value: numberValue }).strict(),
+  stepIdentity.extend({ action: z.enum(["enter-number", "set-slider"]), value: numberValue }).strict(),
+  stepIdentity.extend({ action: z.literal("set-date"), value: z.string().date() }).strict(),
+  stepIdentity.extend({ action: z.literal("set-time"), value: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/) }).strict(),
+  stepIdentity.extend({ action: z.literal("set-color"), value: z.string().regex(/^#[0-9a-f]{6}$/i) }).strict(),
   stepIdentity.extend({ action: z.enum(["click", "clear", "check", "uncheck", "select-radio"]) }).strict(),
 ]);
 const textCheckLabel = "Verify new visible text";
@@ -79,6 +83,10 @@ const nativeFormActions: Partial<Record<SavedDiscoveryElement["type"], ActionOpt
   dropdown: [{ id: "select-option", label: "Select option", needsValue: true }],
   radio: [{ id: "select-radio", label: "Select radio button", needsValue: false }],
   number: [{ id: "enter-number", label: "Enter number", needsValue: true }],
+  slider: [{ id: "set-slider", label: "Set slider value", needsValue: true }],
+  date: [{ id: "set-date", label: "Set date", needsValue: true }],
+  time: [{ id: "set-time", label: "Set time", needsValue: true }],
+  color: [{ id: "set-color", label: "Set colour", needsValue: true }],
 };
 
 function actionsFor(element: SavedDiscoveryElement): ActionOption[] {
@@ -109,7 +117,8 @@ function availabilityNote(element: SavedDiscoveryElement) {
     ? "Supported non-sensitive text entry not established"
     : "Interaction not supported yet";
   if (element.disabled) return "Disabled when scanned; must be enabled during execution";
-  if (element.readOnly && (element.type === "textbox" || element.type === "number")) return "Read-only when scanned; must be editable during execution";
+  if (element.readOnly && (element.type === "textbox" || element.type === "number" || isFlowNativeValueType(element.type)))
+    return "Read-only when scanned; must be editable during execution";
   if (!element.visible) return "Hidden when scanned; must be visible during execution";
   return undefined;
 }

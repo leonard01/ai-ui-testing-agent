@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { z } from "zod";
 import { discoveryElementActions, discoveryLimits, type scanPageElements } from "./application-discovery.js";
 import { replaceDiscoveryJSON } from "./discovery-local-json.js";
+import { isFlowNativeValueType } from "./discovery-flow-control-policy.js";
 
 const maxStoredElements = 2000;
 const maxStoreBytes = 3 * 1024 * 1024;
@@ -28,7 +29,7 @@ const savedElement = z.object({
 }).strict().refine(element => {
   const actions = discoveryElementActions[element.type];
   return (!(element.flowTextEntry || element.flowFieldEvidence) || element.type === "textbox") &&
-    (element.flowNativeFormControl === undefined || ["dropdown", "radio", "number"].includes(element.type)) &&
+    (element.flowNativeFormControl === undefined || ["dropdown", "radio", "number"].includes(element.type) || isFlowNativeValueType(element.type)) &&
     (!element.flowFieldEvidence || !!element.flowTextEntry === (element.flowFieldEvidence === "text")) &&
     (!element.flowFieldFingerprint || ["text", "username", "password"].includes(element.flowFieldEvidence ?? "")) &&
     (!element.flowUsernameInput || (element.flowFieldFingerprint && element.flowFieldEvidence === "text")) &&

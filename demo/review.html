@@ -6266,7 +6266,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           interaction.textContent = purpose === "username" ? "Username · use a configured account" : "Password · use a configured account";
         } else if (element.type === "textbox" && !element.flowTextEntry) interaction.append(make("p", "Not available in flows: sensitive or unverified text entry.", "muted"));
         else if (element.flowNativeFormControl === false) interaction.append(make("p", "Requires a supported native form control.", "muted"));
-        else if (!["button", "link", "textbox", "checkbox", "dropdown", "radio", "number"].includes(element.type))
+        else if (!["button", "link", "textbox", "checkbox", "dropdown", "radio", "number", "slider", "date", "time", "color"].includes(element.type))
           interaction.append(make("p", "Not supported in flows yet.", "muted"));
         return [make("td", types[element.type]), make("td", observed.join(", ")), interaction];
       }
@@ -6784,6 +6784,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             value.value = step.value ?? "";
             if (step.action === "select-option") value.placeholder = "Exact option label";
             if (step.action === "enter-number") { value.inputMode = "decimal"; value.placeholder = "Number"; }
+            if (step.action === "set-slider") { value.inputMode = "decimal"; value.placeholder = "Slider value"; }
+            if (step.action === "set-date") value.placeholder = "YYYY-MM-DD";
+            if (step.action === "set-time") value.placeholder = "HH:mm";
+            if (step.action === "set-color") value.placeholder = "#336699";
             value.setAttribute("aria-label", textCheck ? `Step ${number} expected text` : `Step ${number} value`);
             if (textCheck) value.placeholder = step.target === "heading" ? "Exact heading text, or blank to search" :
               isLegacyTextCheck(step) ? "Exact new text" : "Exact text, or blank to search";

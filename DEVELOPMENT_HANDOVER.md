@@ -6,7 +6,9 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 
 ## Next Discovery work · Remaining scanned controls
 
-The maintainer requested prototype coverage for the seven remaining scanned control categories before the queued Discovery release tasks. The [control expansion proposal](docs/design/discovery.md#prototype-release-proposal--remaining-scanned-control-types) records the requested order and proposed action limits, including a fixed demo-file attachment on the bundled fixture. Confirm the interaction scope before implementation.
+The maintainer approved prototype coverage for the seven remaining scanned control categories before the queued Discovery release tasks. The [control expansion scope](docs/design/discovery.md#prototype-release-proposal--remaining-scanned-control-types) records the order and action limits, including a fixed demo-file attachment on the bundled fixture.
+
+The first batch implements slider, native date, time and colour. Local typecheck, build and the prototype-controls browser case passed. It checked the actual values through both verification and an approved test, live slider/date/time limits and invalid colour syntax. [Manual checklist](docs/manual-testing/discovery-prototype-controls.md). Continue with disclosure and switch, then file attachment and full deterministic CI.
 
 ## Current priority — Historical run trends
 

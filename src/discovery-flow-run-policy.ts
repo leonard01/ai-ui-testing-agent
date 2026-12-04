@@ -1,5 +1,5 @@
 import type { BrowserContext, ElementHandle, Locator, Page } from "playwright";
-import { flowTextInputTypes, sensitiveFlowAutocomplete } from "./discovery-flow-control-policy.js";
+import { flowNativeValueInputs, flowTextInputTypes, sensitiveFlowAutocomplete } from "./discovery-flow-control-policy.js";
 import type { SavedDiscoveryElement } from "./discovery-element-store.js";
 import type { TestAction } from "./domain.js";
 
@@ -13,6 +13,7 @@ export const flowRunMessage = {
   ambiguousOption: "More than one option matches the saved label.",
   unavailableOption: "The option matching the saved label is disabled or hidden.",
   invalidNumber: "The number is invalid for this input. Check its minimum, maximum and step.",
+  invalidControlValue: "The value is invalid for this control. Check its format, limits and step.",
   newTextMissing: "The expected text did not show a new visible occurrence after the action.",
   visibleTextMissing: "The expected text was not visible at this step.",
   visibleHeadingMissing: "The expected text did not match any visible heading at this step.",
@@ -83,7 +84,7 @@ export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElemen
   }
   const [handle] = handles;
   try {
-    const eligible = await handle.evaluate((node, { type, kind, url, flowTextInputTypes, sensitiveFlowAutocomplete }) => {
+    const eligible = await handle.evaluate((node, { type, kind, url, flowTextInputTypes, sensitiveFlowAutocomplete, flowNativeValueInputs }) => {
       if (!(node instanceof HTMLElement) || !node.isConnected || node.ownerDocument !== document ||
           node.matches(":disabled") || node.closest('[aria-disabled="true"],[inert]')) return false;
       const sensitive = new RegExp(sensitiveFlowAutocomplete);
@@ -101,6 +102,9 @@ export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElemen
         node.type === "radio" && !sensitiveAutocomplete(node);
       if (type === "number") return kind === "fill" && node instanceof HTMLInputElement && node.type === "number" &&
         !node.readOnly && node.getAttribute("aria-readonly") !== "true" && !sensitiveAutocomplete(node);
+      if (type === "slider" || type === "date" || type === "time" || type === "color")
+        return kind === "fill" && node instanceof HTMLInputElement && node.type === flowNativeValueInputs[type] &&
+          !node.readOnly && node.getAttribute("aria-readonly") !== "true" && !sensitiveAutocomplete(node);
       if (type === "textbox") {
         if (sensitiveAutocomplete(node) ||
             node.matches('[aria-readonly="true"],input[readonly],textarea[readonly]')) return false;
@@ -120,7 +124,7 @@ export async function pinFlowTarget(locator: Locator, type: SavedDiscoveryElemen
       }
       return (type === "button" && role === "button") ||
         (type === "link" && role === "link") || (type === "checkbox" && role === "checkbox");
-    }, { type, kind, url, flowTextInputTypes, sensitiveFlowAutocomplete });
+    }, { type, kind, url, flowTextInputTypes, sensitiveFlowAutocomplete, flowNativeValueInputs });
     if (!eligible || !await handle.isVisible() || !await handle.isEnabled()) throw new DiscoveryRunFailure("changed");
     return handle;
   } catch (error) {
@@ -158,4 +162,18 @@ export async function validateFlowNumber(target: ElementHandle, value: string) {
     return probe.value !== "" && probe.validity.valid;
   }, value);
   if (!valid) throw new DiscoveryRunFailure("invalidNumber");
+}
+
+export async function fillNativeFlowValue(target: ElementHandle, type: keyof typeof flowNativeValueInputs, value: string) {
+  const nativeType = flowNativeValueInputs[type];
+  const input = await target.evaluate((node, { nativeType, value }) => {
+    if (!(node instanceof HTMLInputElement) || node.type !== nativeType) return null;
+    const probe = node.cloneNode() as HTMLInputElement;
+    probe.value = value;
+    const exact = nativeType === "range" ? probe.valueAsNumber === Number(value) : probe.value === value.toLowerCase();
+    return exact && probe.validity.valid ? probe.value : null;
+  }, { nativeType, value });
+  if (input === null) throw new DiscoveryRunFailure("invalidControlValue");
+  await target.fill(input);
+  if (await target.inputValue() !== input) throw new DiscoveryRunFailure("changed");
 }

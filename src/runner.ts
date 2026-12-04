@@ -21,7 +21,8 @@ import type { RunReport, TestAction, StepResult } from "./domain.js";
 import { makeControlObservation, resolvedIntentLocator, type ControlObservation } from "./control-memory.js";
 import { captureExecutionDiscovery, type ApplicationDiscovery } from "./application-discovery.js";
 import { makeExecutionTransition, type ExecutionTransition } from "./execution-transition-memory.js";
-import { DiscoveryRunFailure, flowRunMessage, pinFlowTarget, restrictFlowPage, selectFlowOption, validateFlowNumber } from "./discovery-flow-run-policy.js";
+import { DiscoveryRunFailure, fillNativeFlowValue, flowRunMessage, pinFlowTarget, restrictFlowPage, selectFlowOption, validateFlowNumber } from "./discovery-flow-run-policy.js";
+import { isFlowNativeValueType } from "./discovery-flow-control-policy.js";
 import { captureVisibleFlowText, observeFlowText, type DiscoveryTextObservation } from "./discovery-visible-text.js";
 import type { TextRegionLocator } from "./discovery-text-region.js";
 import type { SavedDiscoveryElement } from "./discovery-element-store.js";
@@ -398,8 +399,12 @@ async function executeTest(
           }
           else if (action.kind === "hover") await target.hover();
           else if (action.kind === "fill") {
-            if (pinned && discovery?.get(step.id) === "number") await validateFlowNumber(pinned, action.value);
-            await (pinned ?? target).fill(action.value);
+            const type = discovery?.get(step.id);
+            if (pinned && type && isFlowNativeValueType(type)) await fillNativeFlowValue(pinned, type, action.value);
+            else {
+              if (pinned && type === "number") await validateFlowNumber(pinned, action.value);
+              await (pinned ?? target).fill(action.value);
+            }
           }
           else if (action.kind === "check") await (pinned ?? target).check();
           else if (action.kind === "uncheck") await (pinned ?? target).uncheck();

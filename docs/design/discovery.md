@@ -398,7 +398,7 @@ New scans distinguish qualifying native controls from custom variants and multi-
 
 ### Prototype release proposal · Remaining scanned control types
 
-The maintainer requested basic flow coverage for the remaining seven scanner categories before finishing the other Discovery release tasks. The interaction and variant boundaries below are proposed for confirmation.
+The maintainer approved basic flow coverage for the remaining seven scanner categories before finishing the other Discovery release tasks, including the interaction limits and bundled sample attachment below.
 
 | Control | Prototype interaction | Reviewed input |
 | --- | --- | --- |

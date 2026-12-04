@@ -28,6 +28,19 @@ export function createDiscoveryElementsFixture(variant: () => "original" | "appe
           }
         }
       </script>`);
+    if (request.url === "/prototype-controls") return response.end(`<!doctype html><h1>Prototype Discovery controls</h1>
+      <label>Volume <input id="volume" type="range" min="0" max="10" step="2" value="2"></label>
+      <label>Delivery date <input id="delivery-date" type="date" min="2026-01-01" max="2026-12-31"></label>
+      <label>Delivery time <input id="delivery-time" type="time" min="09:00" max="17:00" step="900"></label>
+      <label>Label colour <input id="label-colour" type="color" value="#000000"></label>
+      <button type="button" id="show-values">Show values</button>
+      <output id="values" aria-label="Saved values"></output>
+      <script>
+        document.getElementById('show-values').onclick = () => {
+          document.getElementById('values').textContent = ['volume', 'delivery-date', 'delivery-time', 'label-colour']
+            .map(id => document.getElementById(id).value).join(' / ');
+        };
+      </script>`);
     if (request.url === "/controls") return response.end(`<!doctype html><h1>Native form controls</h1>
       <label>Delivery <select id="delivery"><option value="later">Standard</option><option value="today">Express</option><option disabled>Unavailable</option></select></label>
       <fieldset><legend>Packaging</legend>
@@ -73,5 +86,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log("Discovery fixture at http://127.0.0.1:3201/");
     console.log("Manual flow fixture at http://127.0.0.1:3201/flow");
     console.log("Native form controls at http://127.0.0.1:3201/controls");
+    console.log("Prototype Discovery controls at http://127.0.0.1:3201/prototype-controls");
   });
 }

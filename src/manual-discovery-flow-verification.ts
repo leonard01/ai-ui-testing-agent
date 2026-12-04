@@ -25,6 +25,10 @@ export function mapManualFlow({ steps, url }: ResolvedManualFlow, identity: Pick
     let action: TestAction;
     switch (step.action) {
       case "fill":
+      case "set-slider":
+      case "set-date":
+      case "set-time":
+      case "set-color":
       case "enter-number": action = { kind: "fill", target, value: step.value }; break;
       case "clear": action = { kind: "fill", target, value: "" }; break;
       case "select-option": action = { kind: "select-option", target, value: step.value }; break;
