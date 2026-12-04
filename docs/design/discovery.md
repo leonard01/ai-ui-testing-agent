@@ -414,6 +414,13 @@ Step 3  Task list  [Area name]   Find text  [Buy milk]
 
 A missing or ambiguous saved area gets its own failure. The runner checks only inside the resolved area, including on a saved-flow test. The temporary captured state supplies suggestions. The saved step contains only the selected locator evidence, the editable area name and the explicitly reviewed expected text.
 
+##### Current-release task · Clarify Find text scope
+
+- [ ] Review a mockup with the maintainer. The 4 December manual check confirmed the scoped workflow works. The screenshot shows **Tasks** in both the Element dropdown and an unlabeled editable field, followed by **Area details**. The row makes it difficult to tell the active search scope, what renaming the area changes, where to enter expected text, and how to inspect captured text with a blank value.
+- Make the effective scope and expected text clear in the row. Make area renaming recognisable as a naming action, and keep the technical locator available on demand. Explain the blank-value workflow in visible text that fits at normal editor widths.
+- Show the effective scope during verification and when applying suggestions. If a suggestion came from outside the current area, make its source clear and require an explicit choice before changing scope. Reproduce the originally reported outside-area suggestion before settling that interaction.
+- Acceptance should cover a first-time user selecting **Tasks**, renaming its display name, inspecting a blank step, and saving and reopening the flow with a reviewed expectation. Verify identical scope in **Verify with test run** and in an approved test, including a failure when text appears only outside **Tasks**. Preserve existing saved locators and expectations.
+
 ##### Results area manual acceptance
 
 1. Restart `npm run start:demo`. Scan `http://127.0.0.1:3201/text-areas` under **Discovery → Elements**. Save the Task textbox, **Add task** button and **Notify only** button.
