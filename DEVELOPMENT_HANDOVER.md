@@ -22,11 +22,13 @@ The maintainer approved the Find text refinement on 4 December 2026. Independent
 
 Maintainer feedback during acceptance added a follow-up to the same Find text task. Increase the size and emphasis of **Search scope** and the active scope in the editor and verification results. See the pending visual acceptance check in the checklist.
 
-## Next Discovery task · Show saved elements clearly after a rescan
+## Current Discovery checkpoint · Show saved elements clearly after a rescan
 
-The [saved-element presentation mockup](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) is ready for review. On rediscovery, the current screen uses a read-only generated name and disabled checkbox for an overlapping position. It shows the saved name in a separate note. The proposed row leads with **Saved position** and the saved name. A scan summary distinguishes overlapping positions from addable controls, and **View saved elements** takes the user to the existing list.
+The maintainer approved the [saved-element presentation mockup](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) on 4 December 2026. An overlapping row now shows **Saved position** and the saved name. The summary counts the full scan across pages. **View saved elements** focuses the existing list heading and preserves found selections. All-saved scans hide the add controls. Unreadable saved data leaves saving unavailable, and a successful partial save prompts another scan to add the remaining controls.
 
-The existing rediscovery browser test covers a renamed saved control, the blocked duplicate and explicit confirmation for an appended control. It and the saved-element management case passed in the [latest browser sanity run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47332818336). Extend coverage after mockup approval to check the new states and focus behavior. Preserve the stored records and duplicate protection. The wrong-target execution finding in DISC-R02 has its own open correction decision.
+The new Chromium case reproduced the missing all-saved summary on the baseline. It passed after the change, including an overlapping replacement control, a saved alias, unchanged stored records and a failed saved-list read. The mixed scan test passed with whole-scan counts, keyboard focus, preserved selections and explicit confirmation for a new control. The existing bulk-selection assertions now check the status and absence of a selection control on each overlap. The scanner, save API and locator matching are intact. The wrong-target execution finding in DISC-R02 has its own open correction decision.
+
+Follow the [saved positions manual checklist](docs/manual-testing/discovery-saved-positions.md). Independent review and maintainer acceptance are pending.
 
 ## Current Discovery correction · New Flow
 
@@ -104,9 +106,9 @@ The implementation `130549a` and authoring test correction `705f415` are on the 
 
 On 4 December 2026, the maintainer confirmed the results-area workflow and requested the scope usability refinement recorded above. Broader heading targets, new interactions and authentication remain outside the approved increment.
 
-On 4 December 2026, the maintainer asked to track how Elements surfaces controls that were saved on a previous scan. The rediscovery rows showed disabled checkboxes and overlap messages without a clear route to reuse. The [saved element presentation task](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) is queued for design review.
+On 4 December 2026, the maintainer asked for a clearer way to surface controls that were saved on a previous scan. The saved positions checkpoint above records the approved design and implementation.
 
-The [DOM-change investigation](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) confirmed a same-type replacement can pass and click the wrong control in both saved-flow verification and an approved test. Move, rename, removal, type replacement and unchanged cases were also measured against independent fixture effects. Agree the correction for older positional records and approved snapshots before implementation. Both outstanding UI proposals are ready for mockup review.
+The [DOM-change investigation](docs/engineering-reviews.md#disc-r02--a-saved-position-can-run-the-wrong-control) confirmed a same-type replacement can pass and click the wrong control in both saved-flow verification and an approved test. Move, rename, removal, type replacement and unchanged cases were also measured against independent fixture effects. Agree the correction for older positional records and approved snapshots before implementation.
 
 ## Historical Codex handover — Find text in a results area (1 December 2026)
 

@@ -195,10 +195,10 @@ On rediscovery, a position that overlaps a saved locator is flagged and cannot b
 
 ### Backlog · Make previously saved elements easier to find and reuse
 
-- [ ] Review the rediscovery UI and agree a mockup before implementation. On the `/text-areas` fixture, a rescan of three saved controls showed three disabled checkboxes and **Review: overlaps saved position**. The maintainer interpreted this as being unable to add the controls. Make the saved names and how to find and reuse those controls in **Flows** clear at the point of rediscovery.
+- [x] The maintainer approved the rediscovery mockup on 4 December 2026. On the `/text-areas` fixture, a rescan of three saved controls showed three disabled checkboxes and **Review: overlaps saved position**. The maintainer interpreted this as being unable to add the controls. The design makes the saved names and how to find and reuse those controls in **Flows** clear at the point of rediscovery.
 - Acceptance should cover a scan where every position is already saved, a mix of saved and new positions, and a renamed saved control. The UI should explain why a row cannot be selected and preserve the saved name and identity. Where only a structural position matches, describe the overlap without claiming the current control is the same. Retain the existing duplicate protection and review for new additions.
 
-**Mockup for review · Discovery → Elements.** An example with two saved positions and one control available to add.
+**Approved mockup · Discovery → Elements.** An example with two saved positions and one control available to add.
 
 ```text
 Found elements
@@ -220,6 +220,8 @@ Saved position     Saved as Add task       Button
 The mockup shows the changed columns. Keep **Observed state** and **Potential interactions**. Show the saved name as plain text on overlap rows. Keep the editable name and selection checkbox on eligible rows. **View saved elements** moves focus to the existing list for the scanned URL and preserves selections. Count the entire scan across pages. When all positions are already saved, show **0 available to add** and keep the add controls out of that state. If the saved list could not be read, show the existing error and keep saving unavailable.
 
 Extend the existing rediscovery browser coverage to check the all-saved and mixed states, a renamed saved element, focus moving to the saved list when **View saved elements** is activated, and the existing explicit confirmation for adding a control. Include a same-position replacement in the presentation check so **Saved position** remains accurate even when the control changes. Compare saved records across the rescan to confirm that names, IDs and locators are preserved. The execution correction remains tracked in DISC-R02.
+
+Follow the [saved positions manual acceptance checklist](../manual-testing/discovery-saved-positions.md).
 
 ### Backlog · Investigate saved elements after DOM changes
 

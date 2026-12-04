@@ -501,7 +501,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         </form>
         <p id="element-saved-status" role="status" class="muted"></p>
         <div id="element-saved-results" class="catalog-table-wrap" hidden>
-          <h3>Saved elements</h3>
+          <h3 id="element-saved-heading" tabindex="-1">Saved elements</h3>
           <table class="catalog-table" aria-label="Saved elements">
             <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Observed state</th><th scope="col">Potential interactions</th><th scope="col">Observed at</th><th scope="col">Manage</th></tr></thead>
             <tbody id="element-saved-rows"></tbody>
@@ -515,8 +515,14 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <p id="element-scan-status" role="status" class="muted"></p>
         <div id="element-scan-results" class="catalog-table-wrap" hidden>
           <h3>Found elements</h3>
+          <p id="element-scan-summary" role="status"></p>
+          <div id="element-scan-saved-guidance" hidden>
+            <button type="button" id="element-view-saved" class="secondary" aria-controls="element-saved-results">View saved elements</button>
+            <p>Use saved names when choosing an element in Flows.</p>
+            <p class="muted">A saved position can overlap a different control after the page changes.</p>
+          </div>
           <table class="catalog-table" aria-label="Discovered elements">
-            <thead><tr><th scope="col">Select</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Observed state</th><th scope="col">Potential interactions</th></tr></thead>
+            <thead><tr><th scope="col">Select / status</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Observed state</th><th scope="col">Potential interactions</th></tr></thead>
             <tbody id="element-scan-rows"></tbody>
           </table>
           <div class="actions" aria-label="Found element pages">
@@ -6240,6 +6246,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const recall = $("element-recall-button"), save = $("element-save-button"), confirmNew = $("element-confirm-new");
       const history = $("element-scan-history"), addPage = $("element-select-page");
       const scanStatus = $("element-scan-status"), savedStatus = $("element-saved-status"), saveStatus = $("element-save-status");
+      const scanResults = $("element-scan-results"), scanSummary = $("element-scan-summary"), viewSaved = $("element-view-saved");
       const types = { button: "Button", link: "Link", textbox: "Text field", checkbox: "Checkbox", radio: "Radio button",
         dropdown: "Dropdown", file: "File input", slider: "Slider", date: "Date input", time: "Time input", number: "Number input",
         color: "Color input", disclosure: "Disclosure", switch: "Switch" };
@@ -6286,40 +6293,45 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           interaction.append(make("p", "Not supported in flows yet.", "muted"));
         return [make("td", types[element.type]), make("td", observed.join(", ")), interaction];
       }
-      const canSave = () => readable && scan && saved?.url === scan.url;
+      const hasCurrentSavedList = () => readable && scan && saved?.url === scan.url;
+      const canSave = () => hasCurrentSavedList() && !!scan.scanId;
+      const savedAtPosition = element => hasCurrentSavedList() ? storedPositions.get(element.locator.selector) : undefined;
       const found = paginate("element-scan", element => {
-        const row = make("tr"), checkbox = make("input"), name = make("input"), selectCell = make("td"), nameCell = make("td");
+        const row = make("tr"), selectCell = make("td"), nameCell = make("td");
         row.dataset.elementId = element.id;
-        const originalName = element.name;
-        const existing = storedPositions.get(element.locator.selector);
-        checkbox.type = "checkbox";
-        checkbox.checked = selected.has(element.id);
-        checkbox.disabled = busy || !canSave() || !!existing;
-        checkbox.setAttribute("aria-label", "Select " + element.name);
-        checkbox.onchange = () => {
-          if (checkbox.checked) selected.add(element.id);
-          else selected.delete(element.id);
-          confirmNew.checked = false;
-          updateActions();
-        };
-        selectCell.append(checkbox);
-        name.type = "text";
-        name.maxLength = 120;
-        name.autocomplete = "off";
-        name.value = element.name;
-        name.readOnly = !!existing;
-        name.setAttribute("aria-label", "Rename " + element.name);
-        name.addEventListener("input", () => {
-          element.name = name.value;
-          confirmNew.checked = false;
-          updateActions();
-        });
-        name.addEventListener("change", () => {
-          name.value = element.name = name.value.trim() || originalName;
+        const existing = savedAtPosition(element);
+        if (existing) {
+          selectCell.append(make("strong", "Saved position"));
+          nameCell.textContent = "Saved as " + existing.name;
+        } else {
+          const checkbox = make("input"), name = make("input"), originalName = element.name;
+          checkbox.type = "checkbox";
+          checkbox.checked = selected.has(element.id);
+          checkbox.disabled = busy || !canSave();
           checkbox.setAttribute("aria-label", "Select " + element.name);
-        });
-        nameCell.append(name);
-        if (existing) nameCell.append(make("p", existing.id === element.id ? `Saved as ${existing.name}` : `Review: overlaps saved position for ${existing.name}`, "muted"));
+          checkbox.onchange = () => {
+            if (checkbox.checked) selected.add(element.id);
+            else selected.delete(element.id);
+            confirmNew.checked = false;
+            updateActions();
+          };
+          selectCell.append(checkbox);
+          name.type = "text";
+          name.maxLength = 120;
+          name.autocomplete = "off";
+          name.value = element.name;
+          name.setAttribute("aria-label", "Rename " + element.name);
+          name.addEventListener("input", () => {
+            element.name = name.value;
+            confirmNew.checked = false;
+            updateActions();
+          });
+          name.addEventListener("change", () => {
+            name.value = element.name = name.value.trim() || originalName;
+            checkbox.setAttribute("aria-label", "Select " + element.name);
+          });
+          nameCell.append(name);
+        }
         if (manualCredentialDiscoveryEnabled && existing && !existing.flowFieldEvidence && element.flowFieldEvidence && canSave()) {
           const review = make("button", "Review input evidence", "secondary");
           review.type = "button";
@@ -6379,9 +6391,18 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         row.append(nameCell, ...elementCells(element), timeCell, controls);
         return row;
       });
-      const eligibleOnPage = () => found.current().filter(element => !storedPositions.has(element.locator.selector));
+      const eligibleOnPage = () => found.current().filter(element => !savedAtPosition(element));
       function updateActions() {
-        const available = !!canSave(), requiresReview = available && saved.elements.length > 0;
+        const count = foundElements.length;
+        const overlaps = foundElements.filter(savedAtPosition).length;
+        const unmatched = count - overlaps;
+        const available = !!canSave() && unmatched > 0, requiresReview = available && saved.elements.length > 0;
+        const summary = count + " found";
+        const availability = !canSave() && unmatched ? "Scan again to add more" : unmatched + " available to add";
+        const message = count && hasCurrentSavedList() ? `${summary} · ${overlaps} at saved positions · ${availability}` : summary;
+        if (!scanResults.hidden && scanSummary.textContent !== message) scanSummary.textContent = message;
+        $("element-scan-saved-guidance").hidden = overlaps === 0;
+        viewSaved.disabled = busy;
         $("element-save-actions").hidden = !available;
         $("element-confirm-review").hidden = !requiresReview;
         $("element-selected-count").textContent = `${selected.size} selected across all pages`;
@@ -6389,6 +6410,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         addPage.hidden = !available;
         addPage.disabled = busy || !available || eligibleOnPage().every(element => selected.has(element.id));
       }
+      viewSaved.onclick = () => $("element-saved-heading").focus();
       addPage.onclick = () => {
         if (addPage.disabled) return;
         for (const element of eligibleOnPage()) selected.add(element.id);
@@ -6398,7 +6420,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       function setBusy(value) {
         busy = value;
         url.disabled = button.disabled = recall.disabled = history.disabled = value;
-        $("element-scan-results").inert = $("element-saved-results").inert = value;
+        scanResults.inert = $("element-saved-results").inert = value;
         updateActions();
       }
       function showSaved(result, resetPage = true) {
@@ -6454,7 +6476,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         selected.clear();
         confirmNew.checked = false;
         found.show([]);
-        scanStatus.textContent = saveStatus.textContent = "";
+        scanStatus.textContent = scanSummary.textContent = saveStatus.textContent = "";
         updateActions();
       }
       url.addEventListener("input", () => {
@@ -6494,10 +6516,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             await loadSaved(scan.url);
           }
           foundElements = report.elements;
-          const count = report.elements.length;
-          const countMessage = count ? `${count} interactive ${count === 1 ? "element" : "elements"} found.` : "No standard interactive elements found.";
-          const message = report.status === "observed" ? countMessage : report.status === "partial" ? `Partial scan. ${countMessage}` : "Could not scan the page.";
-          scanStatus.textContent = [message, ...report.limitations, report.saveUnavailable, report.historyWarning].filter(Boolean).join(" ");
+          const message = report.status === "observed" ? "" : report.status === "partial" ? "Partial scan." : "Could not scan the page.";
+          const empty = report.status !== "failed" && !foundElements.length ? "No standard interactive elements found." : "";
+          scanStatus.textContent = [message, empty, ...report.limitations, report.saveUnavailable, report.historyWarning].filter(Boolean).join(" ");
           if (report.status === "observed" || report.status === "partial") void loadHistory();
         } catch (error) {
           scanStatus.textContent = error.message || "Could not scan the page.";
@@ -6514,7 +6535,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         setBusy(true);
         try {
           const result = await post("save", payload);
-          scan = null;
+          scan = { url: scan.url, scanId: null };
           showSaved(result);
           saveStatus.textContent = `Saved ${items.length} ${items.length === 1 ? "element" : "elements"}.`;
         } catch (error) {
