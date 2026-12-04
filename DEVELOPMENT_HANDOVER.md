@@ -20,6 +20,12 @@ The [corrected GitHub sanity run](https://github.com/leonard01/ai-ui-testing-age
 
 Independent review and maintainer acceptance are pending. Follow the [manual results-area checklist](docs/manual-testing/discovery-results-area.md). The saved-element presentation task and DISC-R02 remain separate release work.
 
+## Next Discovery task · Show saved elements clearly after a rescan
+
+The [saved-element presentation mockup](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) is ready for review while Find text acceptance runs. On rediscovery, the current screen uses a read-only generated name and disabled checkbox for an overlapping position. It shows the saved name in a separate note. The proposed row leads with **Saved position** and the saved name. A scan summary distinguishes overlapping positions from addable controls, and **View saved elements** takes the user to the existing list.
+
+The existing rediscovery browser test covers a renamed saved control, the blocked duplicate and explicit confirmation for an appended control. It and the saved-element management case passed in the [latest browser sanity run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47332818336). Extend coverage after mockup approval to check the new states and focus behavior. Preserve the stored records and duplicate protection. The wrong-target execution finding in DISC-R02 has its own open correction decision.
+
 ## Current Discovery correction · New Flow
 
 On 4 December 2026 the maintainer reported overwriting an existing flow when trying to make a second one at the same URL. The browser baseline confirmed that reloading kept the original flow selected and there was no **New Flow** button. The store already supported separate records through the creation option in the dropdown. The new button starts a blank draft without a saved ID, keeps the loaded URL and confirms before dropping unsaved edits. Saving the new draft uses the existing separate-record path. Existing flow edits retain their IDs. [Manual checklist](docs/manual-testing/discovery-new-flow.md).
