@@ -4,6 +4,18 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
+## Current-release decision — Discovery and Reporting; memory freeze (4 December 2026)
+
+Maintainer approved option 2: freeze advanced memory feature work and disable it comprehensively in the shipped default workspace. **[Isolation gate #163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) is a current-release blocker. Implementation is pending.** Keep existing saved elements, scan history, reusable flows, verification, saved-flow test creation/execution, ordinary generation/repair and reporting/analytics active. Authentication and advanced guided discovery remain paused.
+
+- Enforce a server-side default-off release gate for execution-derived learning, retained control/transition/prerequisite retrieval, memory-informed generation/estimation/recovery and related mutation APIs. Do not merely hide UI or default a checkbox off. No client request may enable the paused path. Retain explicit isolated test/benchmark opt-in and existing memory tests.
+- Preserve existing code, stored knowledge, provenance and user data; no destructive migration or legacy heuristic fallback. Keep ordinary current-run evidence, validation, locator repair and credential safety independent of memory.
+- Prove isolation with populated approved and legacy stores, direct requests/forged flags, restart, generation provider request inspection, action outcomes and file integrity. Verify ordinary tests, Discovery and Reporting still work; run full deterministic gate before acceptance. Provide a standalone manual checklist.
+- [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) remains open; its mutation and matched live acceptance move to the next memory release **only once #163 is verified**. No claim that the memory defect/validation is resolved. Any reactivation must satisfy #159. Preserve previous evidence and targets.
+- **DISC-R02 remains a separate current-release blocker**: fix incorrect saved-control identity after DOM changes in both flow verification and approved test execution. Do not waive it by pausing memory. Existing release safety gates, independent review and manual acceptance still apply.
+
+Finish remaining approved Discovery/reporting tasks and critical corrections rather than expand memory. Do not consume live Groq quota, merge main, tag or publish without separate approval. No application code was changed by this scope decision.
+
 ## Run Tests backlog
 
 The maintainer requested a [Run Tests and Suite Management redesign](docs/website-test-suites.md#backlog--refactor-run-tests-and-add-suite-management). Consider replacing **Execution URL** with a page selector inside the selected website suite, remove suite deletion from the run screen, and provide a dedicated management screen. Review URL overrides, older unassigned scripts and multi-page batches in the design. Implementation is pending mockup review.

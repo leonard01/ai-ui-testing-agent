@@ -1,6 +1,6 @@
 # Agent engineering instructions
 
-These are maintainer-approved working conventions for the AI UI Testing Agent. Read this file and DEVELOPMENT_HANDOVER.md before making changes. README.md, ROADMAP.md, docs/ and relevant GitHub issues provide project context. Verify actual branch HEAD, code and CI results; handover notes may become stale.
+These are maintainer-approved working conventions for the AI UI Testing Agent. Read this file and DEVELOPMENT_HANDOVER.md before making changes. README.md, ROADMAP.md, docs/ and relevant GitHub issues provide project context. Fetch the remote feature branch, inspect local status and safely synchronise before starting; preserve local uncommitted work and stop on conflicts rather than overwrite it. Verify actual branch HEAD, code and CI results; handover notes may become stale.
 
 ## Product and architecture
 
@@ -43,7 +43,7 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 - Tests must distinguish generation fidelity, schema validity, requirements preservation and execution outcome. A schema-valid draft or passing execution alone is not evidence of a correct generated test. Independently score expected actions/locators/assertions against frozen oracles.
 - Release targets: >=95% first-model-pass fidelity on representative supported scenarios, >=98% final fidelity after bounded automatic recovery, >=99% final schema acceptance; not yet demonstrated. Report clean first-pass separately and distinguish incomplete/provider-blocked runs. Compare off/empty/populated memory conditions. Do not retune on held-out acceptance data.
 - Hosted Groq quota is limited. Do NOT make live model calls, use a live CI marker/profile, or consume provider credentials unless the maintainer explicitly authorises that experiment. Mock/inject the model for deterministic tests. A successful auth check is not evidence of inference availability.
-- Current controlled-memory release blocker #159 is separate from authentication discovery. Do not treat a green deterministic suite as closing an outstanding live/safety gate.
+- Release scope decision 4 December: advanced memory is frozen; #163 requires verified default-off isolation before #159 can be deferred. #159 remains open and blocks future memory reactivation. DISC-R02 is a separate current-release blocker; do not waive it. Do not treat a green deterministic suite as closing outstanding safety gates.
 
 ## Credentials and safety
 
@@ -54,6 +54,8 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 
 ## Scope boundaries
 
+- Current release is Discovery, deterministic flow reuse and Reporting. Implement the approved memory isolation gate #163, retain all stored knowledge/code/tests and explicit isolated test opt-in, and defer new memory features and #159 acceptance until the next memory release. Follow the current handover, not historical milestones. No ordinary client can turn the paused features back on. Authentication remains paused. Keep current-run diagnostics, repair, Discovery persistence and ordinary validation active.
+
 - Current approved Discovery work: standalone Find text steps check exact visible text in flow order. A blank Find text value opens temporary observation and must be filled before a flow-derived test can be approved. Preserve existing linked new-occurrence checks and signed tests, and keep captures out of stored evidence and learning. Agree later scope before implementation. Authentication and credential-backed manual flows remain paused. No live provider calls, main merge or release. Stop for independent review.
 - Account overrides in Test Instructions, post-generation editor and per-execution selection are explicitly deferred until discovery is complete, with a zero-AI-call design. Preserve intentional invalid credentials in negative tests.
-- SSO/MFA and bounded autonomous exploration are later phases. API testing is later; current focus is discovery and memory effectiveness.
+- SSO/MFA and bounded autonomous exploration are later phases. API testing is later; current focus is Discovery, reusable automation, Reporting and release stabilization; memory effectiveness resumes in the next release.
