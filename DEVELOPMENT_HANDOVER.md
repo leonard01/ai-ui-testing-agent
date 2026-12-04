@@ -48,7 +48,7 @@ Implementation `28f8023`, routing and scan guidance correction `93b3966`, and ed
 
 Manual feedback on `/target-identity` exposed insufficient recovery guidance on rescan. **Target changed** now follows the older saved identity in **Found elements** and **Saved elements** even when the current control is already saved. The found row names the target to reselect in Flows. The existing deletion guard names the dependent flows and explains how to edit them before deleting an element. [Updated manual steps](docs/manual-testing/discovery-target-identity.md#b-confirm-the-replacement-is-blocked).
 
-The expanded Chromium recovery case failed on the baseline at the missing found-row status. It passed locally after the correction, including the subsequent rescan, the blocked delete, explicit flow reselection and a new approved execution. The prior element and signed test remain intact.
+The expanded Chromium recovery case failed on the baseline at the missing found-row status. It passed locally after the correction, including the subsequent rescan, the blocked delete, explicit flow reselection and a new approved execution. The prior element and signed test remain intact. Follow-up commit `6367fd5` passed [deterministic sanity CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47363255621) with typecheck, build, 423 unit tests and 107 browser cases. Live Groq was skipped.
 
 ## Current Discovery checkpoint · Find text scope
 
