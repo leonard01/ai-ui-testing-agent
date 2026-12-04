@@ -443,19 +443,13 @@ A missing or ambiguous saved area gets its own failure. The runner checks only i
 
 ##### Current-release task · Clarify Find text scope
 
-- [ ] Review a mockup with the maintainer. The 4 December manual check confirmed the scoped workflow works. The screenshot shows **Tasks** in both the Element dropdown and an unlabeled editable field, followed by **Area details**. The row makes it difficult to tell the active search scope, what renaming the area changes, where to enter expected text, and how to inspect captured text with a blank value.
-- Make the effective scope and expected text clear in the row. Make area renaming recognisable as a naming action, and keep the technical locator available on demand. Explain the blank-value workflow in visible text that fits at normal editor widths.
-- Show the effective scope during verification and when applying suggestions. If a suggestion came from outside the current area, make its source clear and require an explicit choice before changing scope. Reproduce the originally reported outside-area suggestion before settling that interaction.
-- Acceptance should cover a first-time user selecting **Tasks**, renaming its display name, inspecting a blank step, and saving and reopening the flow with a reviewed expectation. Verify identical scope in **Verify with test run** and in an approved test, including a failure when text appears only outside **Tasks**. Preserve existing saved locators and expectations.
+The maintainer confirmed the scoped workflow on 4 December and approved a clearer editor after seeing **Tasks** twice in the same row. The Find text row now labels **Search scope** and **Expected text**. Scope shows **Whole page**, **Visible headings** or **Saved area · <display name>**. Open **Area settings** to edit the **Area display name** and inspect its read-only locator. The blank-value instructions appear beside the expected text field.
 
-**Mockup for review.** Label **Search scope** and **Expected text** directly. Put **Area display name** and the read-only locator under **Area settings**. Show the blank-value instructions outside the input. The verification result names the effective scope, and each captured suggestion names its source area when known.
+Verification and captured text name the effective scope. **Use as expected text** fills the expected value in that scope. On a whole-page result, **Use this area** explicitly selects a source area. The existing deterministic runner limits a scoped capture to that area. The bundled fixture returns zero captured matches when only **Notifications** shows the text and the check targets **Tasks**. The original outside-area suggestion report still needs reproduction on the page where it occurred.
 
 ##### Results area manual acceptance
 
-1. Restart `npm run start:demo`. Scan `http://127.0.0.1:3201/text-areas` under **Discovery → Elements**. Save the Task textbox, **Add task** button and **Notify only** button.
-2. Create a flow that enters `Buy milk`, clicks **Add task**, then has a blank **Visible page text → Find text** step. Save and verify. Search for `Buy milk`. Confirm that **Tasks** and **Notifications** appear as separate areas.
-3. Choose **Use this area** for **Tasks**. Rename it to **Task list**, enter `Buy milk` as the expected text, save and verify. All three steps should pass. **Area details** displays the locator evidence while the Element column uses the alias.
-4. Change the click to **Notify only**, save and verify. The scoped check should fail even though the notification shows `Buy milk`. Restore **Add task**, save, then generate and approve a test through **New Test → Use saved flow**. Confirm the review shows the saved area and the test passes.
+Use the [step-by-step results-area checklist](../manual-testing/discovery-results-area.md) to select and rename **Tasks**, inspect its captured text, reopen a saved flow and check outcomes through flow verification and an approved test.
 
 ```text
 Step   Element             Interaction   Value

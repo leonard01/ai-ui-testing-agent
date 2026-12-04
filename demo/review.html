@@ -330,6 +330,11 @@
     .manual-flow-table th:nth-child(2), .manual-flow-table th:nth-child(3) { min-width: 9rem; }
     .manual-flow-table th:nth-child(4) { min-width: 12rem; }
     .manual-flow-step-controls { display:flex; flex-wrap:wrap; gap:6px; }
+    .manual-flow-field-label { display:block; margin:0 0 5px; }
+    .manual-flow-field-help { margin:5px 0 0; white-space:normal; }
+    .manual-flow-area-settings { margin-top:8px; }
+    .manual-flow-area-settings label { margin-top:8px; }
+    .manual-flow-area-settings p, .manual-flow-result-scope { margin:4px 0; }
     .catalog-table { width:100%; border-collapse:collapse; font-size:13px; text-align:left; }
     .catalog-table th { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#52667c; background:#f5f8fb; }
     .catalog-table th,.catalog-table td { padding:10px 9px; border-bottom:1px solid #dce3ed; vertical-align:middle; overflow-wrap:anywhere; }
@@ -628,6 +633,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           <ol id="manual-flow-run-steps"></ol>
           <section id="manual-flow-text-observation" aria-labelledby="manual-flow-text-heading" hidden>
             <h4 id="manual-flow-text-heading"></h4>
+            <p id="manual-flow-text-scope" class="muted" hidden></p>
             <p id="manual-flow-text-expectation"></p>
             <label for="manual-flow-text-search">Search captured text</label>
             <input id="manual-flow-text-search" type="search" maxlength="500" autocomplete="off">
@@ -6551,6 +6557,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       const pageTextElement = "page-text";
       const headingTextElement = "heading-text";
       const scopedTextElement = "scoped-text";
+      const areaScope = region => "Saved area · " + (region.alias.trim() || "Unnamed area");
+      const textScope = step => step.region ? areaScope(step.region) : step.target === "heading" ? "Visible headings" : "Whole page";
+      const areaKindLabels = { list: "List", region: "Region", status: "Status message" };
       const actionFor = step => isTextCheck(step) ? { id: step.action, needsValue: true }
         : choicesFor(findElement(step.elementId)).find(action => action.id === step.action);
       async function loadFlowAccounts() {
@@ -6634,6 +6643,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         textObservation = undefined;
         textSearch.value = "";
         observationPanel.hidden = true;
+        $("manual-flow-text-scope").hidden = true;
         $("manual-flow-text-results").replaceChildren();
         $("manual-flow-text-expectation").textContent = "";
       }
@@ -6641,6 +6651,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         check.value = value;
         clearVerification();
         render();
+        if (check.action === "find-text") status.textContent = "Expected text set. Search scope · " + textScope(check);
         $("manual-flow-value-" + check.id).focus();
       }
       function renderTextObservation() {
@@ -6650,8 +6661,11 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         const independent = draft.steps[index]?.action === "find-text";
         const check = independent ? draft.steps[index] : draft.steps[index + 1];
         const headings = check?.target === "heading";
-        $("manual-flow-text-heading").textContent = (check?.region ? `Visible text in ${check.region.alias} at step ` :
-          headings ? "Visible headings at step " : independent ? "Visible text at step " : "Visible text after step ") + (index + 1);
+        $("manual-flow-text-heading").textContent = (headings ? "Visible headings at step " :
+          independent ? "Visible text at step " : "Visible text after step ") + (index + 1);
+        const scopeNote = $("manual-flow-text-scope");
+        scopeNote.hidden = !independent;
+        if (independent) scopeNote.textContent = "Search scope · " + textScope(check);
         $("manual-flow-text-expectation").textContent = !expectation ? "" : expectation.mode === "visible"
           ? `Expected ${JSON.stringify(expectation.text)} to be visible${headings ? " in a heading" : ""}. Found ${expectation.after} exact matches.`
           : `Expected ${JSON.stringify(expectation.text)} to appear again or for the first time. Before ${expectation.before}, after ${expectation.after}.`;
@@ -6665,6 +6679,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           const row = make("li");
           row.append(make("span", text), make("span", headings ? ` · ${count} ${count === 1 ? "heading" : "headings"}` :
             newCount ? ` · ${newCount} new` : ` · ${count} already visible`, "muted"));
+          if (independent && check.region) row.append(make("span", ` · Within ${check.region.alias}`, "muted"));
           if (canEdit && (independent || newCount) && !truncated) {
             const use = make("button", "Use as expected text", "secondary");
             use.type = "button";
@@ -6674,7 +6689,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           if (independent && !check.region && !headings) {
             const locations = make("ul");
             for (const { region, count } of areas) {
-              const place = make("li"), label = { list: "List", region: "Region", status: "Status message" }[region.locator.kind];
+              const place = make("li"), label = areaKindLabels[region.locator.kind];
               const sameName = areas.filter(area => area.region.alias === region.alias).length > 1;
               const identity = sameName ? ` · ${label}${region.locator.by === "id" ? " #" + region.locator.value : ""}` : "";
               place.append(make("span", `${region.alias}${identity || " · " + label}${count > 1 ? ` · ${count} matches` : ""}`));
@@ -6686,7 +6701,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
                   check.region = structuredClone(region);
                   clearVerification();
                   render();
-                  $("manual-flow-area-name-" + check.id).focus();
+                  $("manual-flow-element-" + check.id).focus();
                 };
                 place.append(" ", choose);
               }
@@ -6735,20 +6750,25 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           row.dataset.stepId = step.id;
           element.id = "manual-flow-element-" + step.id;
           interaction.id = "manual-flow-action-" + step.id;
-          element.setAttribute("aria-label", `Step ${number} element`);
+          element.setAttribute("aria-label", `Step ${number} ${textCheck ? "search scope" : "element"}`);
           interaction.setAttribute("aria-label", `Step ${number} interaction`);
           const available = findElement(step.elementId);
-          element.append(new Option(step.elementId && !available ? "Saved element unavailable" : "Choose a saved element", ""));
-          if (!draft.account) element.append(new Option("Visible page text", pageTextElement), new Option("Visible heading", headingTextElement));
-          if (step.region && !draft.account) element.append(new Option(step.region.alias, scopedTextElement));
+          const placeholder = textCheck ? "Clear step" : step.elementId && !available ? "Saved element unavailable" : "Choose a saved element";
+          element.append(new Option(placeholder, ""));
+          if (!draft.account) element.append(new Option(textCheck ? "Whole page" : "Visible page text", pageTextElement),
+            new Option(textCheck ? "Visible headings" : "Visible heading", headingTextElement));
+          if (step.region && !draft.account) element.append(new Option(areaScope(step.region), scopedTextElement));
+          const elementOptions = textCheck ? make("optgroup") : element;
+          if (textCheck) elementOptions.label = "Saved controls";
           for (const item of loaded.elements) {
             const note = item.availabilityNote;
             const option = new Option(choicesFor(item).length
               ? item.name + (note ? " (" + note + ")" : "")
               : item.name + " (unavailable: " + (note || "Interaction not supported yet") + ")", item.id);
             option.disabled = !choicesFor(item).length;
-            element.append(option);
+            elementOptions.append(option);
           }
+          if (textCheck && loaded.elements.length) element.append(elementOptions);
           const textElement = step.region ? scopedTextElement : step.target === "heading" ? headingTextElement : pageTextElement;
           element.value = textCheck && !draft.account ? textElement : available?.id ?? "";
           if (textCheck) {
@@ -6802,11 +6822,21 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             if (step.action === "set-time") value.placeholder = "HH:mm";
             if (step.action === "set-color") value.placeholder = "#336699";
             value.setAttribute("aria-label", textCheck ? `Step ${number} expected text` : `Step ${number} value`);
-            if (textCheck) value.placeholder = step.target === "heading" ? "Exact heading text, or blank to search" :
-              isLegacyTextCheck(step) ? "Exact new text" : "Exact text, or blank to search";
+            if (textCheck) {
+              value.placeholder = isLegacyTextCheck(step) ? "Exact new text" : "Enter exact text";
+              const expectedLabel = make("label", "Expected text", "manual-flow-field-label");
+              expectedLabel.htmlFor = value.id;
+              valueCell.append(expectedLabel);
+            }
             value.setAttribute("aria-describedby", "manual-flow-help");
             value.oninput = () => { step.value = value.value; clearVerification(); updateControls(); };
             valueCell.append(value);
+            if (step.action === "find-text") {
+              const help = make("p", "Leave blank to inspect captured text during verification.", "muted manual-flow-field-help");
+              help.id = "manual-flow-expected-help-" + step.id;
+              value.setAttribute("aria-describedby", "manual-flow-help " + help.id);
+              valueCell.append(help);
+            }
           }
           if (step.action === "username" || step.action === "password") {
             const profile = accounts.find(item => item.id === draft.account?.accountId);
@@ -6844,6 +6874,11 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
               return "manual-flow-element-" + draft.steps[Math.min(index, draft.steps.length - 1)]?.id;
             }),
           );
+          if (textCheck) {
+            const scopeLabel = make("label", "Search scope", "manual-flow-field-label");
+            scopeLabel.htmlFor = element.id;
+            elementCell.append(scopeLabel);
+          }
           elementCell.append(element);
           if (step.region) {
             const alias = make("input");
@@ -6854,14 +6889,18 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             alias.value = step.region.alias;
             alias.oninput = () => {
               step.region.alias = alias.value;
-              element.selectedOptions[0].textContent = alias.value || "Saved text area";
+              element.selectedOptions[0].textContent = areaScope(step.region);
               clearVerification();
               updateControls();
             };
-            const details = make("details");
+            const details = make("details", null, "manual-flow-area-settings");
             const { by, kind, value } = step.region.locator;
-            details.append(make("summary", "Area details"), make("code", `${kind} · ${by === "id" ? "ID" : "Label"} ${value}`));
-            elementCell.append(alias, details);
+            const displayNameLabel = make("label", "Area display name");
+            displayNameLabel.htmlFor = alias.id;
+            const locator = make("p", "Locator · ", "muted");
+            locator.append(make("code", `${areaKindLabels[kind]} · ${by === "id" ? "ID" : "Label"} ${value}`));
+            details.append(make("summary", "Area settings"), displayNameLabel, alias, locator);
+            elementCell.append(details);
           }
           actionCell.append(interaction);
           if (isLegacyTextCheck(step) && draft.steps[index - 1]?.id !== step.afterStepId)
@@ -7030,6 +7069,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
           runSteps.replaceChildren(...result.steps.map(step => {
             const row = make("li", `${step.action} — ${step.element} · ${labels[step.status]}${step.reason ? ": " + step.reason : ""}`);
             row.dataset.stepId = step.id;
+            const definition = draft.steps.find(item => item.id === step.id);
+            if (definition?.action === "find-text")
+              row.append(make("p", "Search scope · " + textScope(definition), "muted manual-flow-result-scope"));
             return row;
           }));
           textObservation = result.textObservation;

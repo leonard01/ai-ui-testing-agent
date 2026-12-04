@@ -1,4 +1,4 @@
-# Development handover · 2 December 2026
+# Development handover · 4 December 2026
 
 ## Start here
 
@@ -7,6 +7,14 @@ Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authenticatio
 ## Run Tests backlog
 
 The maintainer requested a [Run Tests and Suite Management redesign](docs/website-test-suites.md#backlog--refactor-run-tests-and-add-suite-management). Consider replacing **Execution URL** with a page selector inside the selected website suite, remove suite deletion from the run screen, and provide a dedicated management screen. Review URL overrides, older unassigned scripts and multi-page batches in the design. Implementation is pending mockup review.
+
+## Current Discovery checkpoint · Find text scope
+
+The [approved Find text scope refinement](docs/design/discovery.md#current-release-task--clarify-find-text-scope) is implemented. In **Discovery → Flows**, a Find text step displays **Search scope** and **Expected text**. **Area settings** contains the editable display name and read-only locator. The blank-value hint explains how to inspect captured text. The verification result names the active scope. **Use as expected text** fills the value, and **Use this area** explicitly scopes a whole-page observation.
+
+The change is in the editor and verification display. It uses the existing deterministic capture and stored area locator, so renaming an area preserves its identity. The Chromium baseline failed before the fix at the missing scope label. The first corrected run confirmed that an expected value shown only in Notifications produces zero matches for Tasks. The original report of suggestions from outside a saved area remains pending reproduction on the page where it happened.
+
+Independent review and maintainer acceptance are pending. Follow the [manual results-area checklist](docs/manual-testing/discovery-results-area.md). The saved-element presentation task and DISC-R02 remain separate release work.
 
 ## Current Discovery correction · New Flow
 
@@ -82,7 +90,7 @@ The [first full CI run](https://github.com/leonard01/ai-ui-testing-agent/actions
 
 The implementation `130549a` and authoring test correction `705f415` are on the feature branch. The corrected [full deterministic CI run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46662685258) passed typecheck, build, capability checks, 422 unit tests, 12 smoke tests and all 390 browser and runner cases. Live Groq was skipped. The maintainer accepted the increment on 2 December 2026. Independent review remains pending. [Visible heading manual acceptance checklist](docs/design/discovery.md#visible-heading-manual-acceptance).
 
-On 4 December 2026, the maintainer confirmed the results-area workflow works and requested a [current-release usability task](docs/design/discovery.md#current-release-task--clarify-find-text-scope). The screenshot shows **Tasks** twice in the same row, with a dropdown, an unlabeled area name, and **Area details**. Agree a mockup that makes the selected scope, expected value, blank-value search and locator details clear. The earlier report about suggestions from outside the area remains a separate reproduction within this task. Use the [standalone results-area checklist](docs/manual-testing/discovery-results-area.md) for the fixture baseline and the original suggestion scenario. Broader heading targets, new interactions and authentication remain outside the approved increment.
+On 4 December 2026, the maintainer confirmed the results-area workflow and requested the scope usability refinement recorded above. Broader heading targets, new interactions and authentication remain outside the approved increment.
 
 On 4 December 2026, the maintainer asked to track how Elements surfaces controls that were saved on a previous scan. The rediscovery rows showed disabled checkboxes and overlap messages without a clear route to reuse. The [saved element presentation task](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) is queued for design review.
 

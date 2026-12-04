@@ -317,6 +317,12 @@ test("choose a dynamically rendered results area and reject the same text in a t
     await page.getByLabel("Flow page URL", { exact: true }).fill(f.url);
     await button("Load saved flows").click();
     await page.getByLabel("Saved flow", { exact: true }).selectOption(selection.id);
+    const scope = page.getByLabel("Step 3 search scope", { exact: true });
+    await expect(scope.locator("option:checked")).toHaveText("Whole page");
+    const checkRow = page.getByRole("table", { name: "Flow steps" }).locator("tbody tr").nth(2);
+    await expect(checkRow.getByText("Search scope", { exact: true })).toBeVisible();
+    await expect(checkRow.getByText("Expected text", { exact: true })).toBeVisible();
+    await expect(checkRow).toContainText("Leave blank to inspect captured text during verification.");
     await button("Verify with test run").click();
     const results = page.locator("#manual-flow-text-results");
     const search = page.getByLabel("Search captured text", { exact: true });
@@ -328,21 +334,54 @@ test("choose a dynamically rendered results area and reject the same text in a t
     await expect(results.getByRole("button", { name: /Use this area/ })).toHaveCount(0);
     await search.fill("Review report");
     await results.getByRole("button", { name: "Use this area · Tasks", exact: true }).click();
-    await page.getByLabel("Step 3 area name", { exact: true }).fill("Task list");
-    await page.getByLabel("Step 3 expected text", { exact: true }).fill("Review report");
-    const [response] = await Promise.all([
-      page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/save")), button("Save flow").click(),
-    ]);
-    expect(response.ok()).toBe(true);
-    const scoped = await response.json();
+    await expect(scope.locator("option:checked")).toHaveText("Saved area · Tasks");
+    const displayName = page.getByLabel("Step 3 area name", { exact: true });
+    await expect(displayName).toBeHidden();
+    await checkRow.getByText("Area settings", { exact: true }).click();
+    await expect(checkRow.getByText("Area display name", { exact: true })).toBeVisible();
+    await displayName.fill("Task list");
+    await expect(scope.locator("option:checked")).toHaveText("Saved area · Task list");
+    await expect(checkRow).toContainText("List · Label Tasks");
+    async function saveFlow() {
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/save")), button("Save flow").click(),
+      ]);
+      expect(response.ok()).toBe(true);
+      return response.json();
+    }
+    await saveFlow();
+    await button("Verify with test run").click();
+    await expect(page.locator("#manual-flow-verdict")).toContainText("Observation ready");
+    await expect(page.locator("#manual-flow-text-scope")).toHaveText("Search scope · Saved area · Task list");
+    await search.fill("Review report");
+    await expect(results).toContainText("Within Task list");
+    await expect(results.getByRole("button", { name: /Use this area/ })).toHaveCount(0);
+    await results.getByRole("button", { name: "Use as expected text", exact: true }).click();
+    const expectedText = page.getByLabel("Step 3 expected text", { exact: true });
+    await expect(expectedText).toHaveValue("Review report");
+    await expect(scope.locator("option:checked")).toHaveText("Saved area · Task list");
+    const scoped = await saveFlow();
     const region = { alias: "Task list", locator: { by: "label", kind: "list", value: "Tasks" } };
     expect(scoped.flows[0].steps[2]).toEqual({ ...check, value: "Review report", region });
     const scopedSelection = { ...selection, expectedRevision: scoped.revision };
     const verify = async () => (await f.post("manual-discovery-flows/verify", scopedSelection)).json();
-    expect(await verify()).toMatchObject({ status: "passed", passed: 3 });
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/recall")),
+      button("Load saved flows").click(),
+    ]);
+    await expect(scope.locator("option:checked")).toHaveText("Saved area · Task list");
+    await expect(expectedText).toHaveValue("Review report");
     f.variant("toast-only");
-    const toastOnly = await verify();
+    const [toastResponse] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/verify")),
+      button("Verify with test run").click(),
+    ]);
+    const toastOnly = await toastResponse.json();
     expect(toastOnly).toMatchObject({ status: "failed", failed: 1, textObservation: { entries: [], expectation: { after: 0 } } });
+    await expect(page.locator("#manual-flow-run-steps li").nth(2)).toContainText("Search scope · Saved area · Task list");
+    await search.fill("Review report");
+    await expect(results.getByRole("button", { name: "Use as expected text" })).toHaveCount(0);
+    await expect(scope.locator("option:checked")).toHaveText("Saved area · Task list");
     expect(f.events).toContain("added:Review report");
     for (const [variant, reason] of [["missing-area", "not found"], ["duplicate-area", "More than one area"]] as const) {
       f.variant(variant);
