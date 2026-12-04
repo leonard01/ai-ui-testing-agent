@@ -18,13 +18,13 @@ Implementation `856819f` and heading regression update `c496f91` are on the feat
 
 The [corrected GitHub sanity run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47332818336) passed typecheck, build, 423 unit tests and all 103 browser cases on `c496f91`. Live Groq was skipped.
 
-Independent review and maintainer acceptance are pending. Follow the [manual results-area checklist](docs/manual-testing/discovery-results-area.md). The saved-element presentation task and DISC-R02 remain separate release work.
+The maintainer approved the Find text refinement on 4 December 2026. Independent review remains pending. The [manual results-area checklist](docs/manual-testing/discovery-results-area.md) includes the remaining visual check. The saved-element presentation task and DISC-R02 remain separate release work.
 
 Maintainer feedback during acceptance added a follow-up to the same Find text task. Increase the size and emphasis of **Search scope** and the active scope in the editor and verification results. See the pending visual acceptance check in the checklist.
 
 ## Next Discovery task · Show saved elements clearly after a rescan
 
-The [saved-element presentation mockup](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) is ready for review while Find text acceptance runs. On rediscovery, the current screen uses a read-only generated name and disabled checkbox for an overlapping position. It shows the saved name in a separate note. The proposed row leads with **Saved position** and the saved name. A scan summary distinguishes overlapping positions from addable controls, and **View saved elements** takes the user to the existing list.
+The [saved-element presentation mockup](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) is ready for review. On rediscovery, the current screen uses a read-only generated name and disabled checkbox for an overlapping position. It shows the saved name in a separate note. The proposed row leads with **Saved position** and the saved name. A scan summary distinguishes overlapping positions from addable controls, and **View saved elements** takes the user to the existing list.
 
 The existing rediscovery browser test covers a renamed saved control, the blocked duplicate and explicit confirmation for an appended control. It and the saved-element management case passed in the [latest browser sanity run](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47332818336). Extend coverage after mockup approval to check the new states and focus behavior. Preserve the stored records and duplicate protection. The wrong-target execution finding in DISC-R02 has its own open correction decision.
 
