@@ -54,6 +54,8 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 
 ## Scope boundaries
 
+- Approved v0.3 presentation-only refresh: [#168](https://github.com/leonard01/ai-ui-testing-agent/issues/168) and [design](docs/design/testlattice-ui-refresh.md). Apply TestLattice branding and theme/layout improvements incrementally; preserve functionality and safety gates. No mockup-only features, no changes to runner/storage/API contracts, no live AI or release actions. Use the standalone visual/manual acceptance checklist.
+
 - Current release is Discovery, deterministic flow reuse and Reporting. Implement the approved memory isolation gate #163, retain all stored knowledge/code/tests and explicit isolated test opt-in, and defer new memory features and #159 acceptance until the next memory release. Follow the current handover, not historical milestones. No ordinary client can turn the paused features back on. Authentication remains paused. Keep current-run diagnostics, repair, Discovery persistence and ordinary validation active.
 
 - Current approved Discovery work: standalone Find text steps check exact visible text in flow order. A blank Find text value opens temporary observation and must be filled before a flow-derived test can be approved. Preserve existing linked new-occurrence checks and signed tests, and keep captures out of stored evidence and learning. Agree later scope before implementation. Authentication and credential-backed manual flows remain paused. No live provider calls, main merge or release. Stop for independent review.

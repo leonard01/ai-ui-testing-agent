@@ -34,6 +34,8 @@ The current focus is browser-based UI testing. We intend to reach a stable, usef
 
 **Approved release scope (4 December 2026):** freeze advanced memory feature development and ship it disabled after [#163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) passes. Keep the deterministic Discovery lifecycle, saved elements and flows, ordinary tests, reporting and run trends. Next release: application memory and intelligence (exact version number to be agreed). Preserve all memory work and existing data. The historical development sequence below describes the broader roadmap, not all current-release deliverables. Authentication remains paused. DISC-R02 remains a current-release blocker.
 
+**Approved v0.3 visual refresh:** [#168](https://github.com/leonard01/ai-ui-testing-agent/issues/168) — TestLattice branding and bounded dark/light presentation refresh, responsive layout, existing navigation and reporting styling. [Design and acceptance](docs/design/testlattice-ui-refresh.md). Deliver incrementally before final candidate regression; retain broader #106 workspace work for later. No expansion of execution or memory scope.
+
 #### Current release sequence
 
 | Order | Milestone | Exit criteria |
