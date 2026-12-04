@@ -198,6 +198,11 @@ On rediscovery, a position that overlaps a saved locator is flagged and cannot b
 - [ ] Review the rediscovery UI and agree a mockup before implementation. On the `/text-areas` fixture, a rescan of three saved controls showed three disabled checkboxes and **Review: overlaps saved position**. The maintainer interpreted this as being unable to add the controls. Make the saved names and how to find and reuse those controls in **Flows** clear at the point of rediscovery.
 - Acceptance should cover a scan where every position is already saved, a mix of saved and new positions, and a renamed saved control. The UI should explain why a row cannot be selected and preserve the saved name and identity. Where only a structural position matches, describe the overlap without claiming the current control is the same. Retain the existing duplicate protection and review for new additions.
 
+### Backlog · Investigate saved elements after DOM changes
+
+- [ ] Save an element on a controlled fixture, reference it in a flow, and approve a test from that flow. Change one thing at a time on the same URL. Move the control so its locator changes, change its accessible name or type in place, remove it, and replace it with a different control of the same type at the original position. Include an unchanged case for comparison.
+- For each case, record what **Found elements** and **Saved elements** show after rediscovery, whether the stored identity or locator changes, and what the existing flow and approved test actually interact with. Give fixture controls distinct observable effects so a passing verdict can be checked against the intended target. Record missing or ambiguous targets, duplicate candidates and any wrong-target execution. Findings inform a later design decision before reconciliation or locator changes are implemented.
+
 
 ## 13. Element management refinements — next handover
 

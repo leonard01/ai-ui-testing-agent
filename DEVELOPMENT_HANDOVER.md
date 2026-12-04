@@ -64,6 +64,8 @@ The maintainer deferred the results-area editor usability issue. Applying a text
 
 On 4 December 2026, the maintainer asked to track how Elements surfaces controls that were saved on a previous scan. The rediscovery rows showed disabled checkboxes and overlap messages without a clear route to reuse. The [saved element presentation task](docs/design/discovery.md#backlog--make-previously-saved-elements-easier-to-find-and-reuse) is queued for design review.
 
+The maintainer also requested an [investigation into saved elements after DOM changes](docs/design/discovery.md#backlog--investigate-saved-elements-after-dom-changes). Reproduce moved, changed, removed and same-type replacement controls with a local fixture. Compare rediscovery and stored references with the actual target used by the existing flow and approved test. The failure mode remains unconfirmed.
+
 ## Historical Codex handover — Find text in a results area (1 December 2026)
 
 The maintainer accepted standalone Find text and approved narrowing it to a user-chosen area. A page-wide observation now shows a distinct location for each identifiable match. The editor lets the user choose one area for the step and edit its alias. The selected locator is a unique ID or an explicit name within a supported list, region or status kind. A named ancestor can identify an otherwise anonymous wrapper. Inspect-only results remain available where there is no identifiable area. Empty or not-yet-rendered areas can be discovered after the flow action creates content. Verification and approved saved-flow tests require the saved area to exist uniquely and search only within it. The capture remains temporary. See the [results area manual acceptance](docs/design/discovery.md#results-area-manual-acceptance).
