@@ -78,6 +78,8 @@ Acceptance for the current Discovery release requires the deterministic Discover
 
 Require all deterministic regressions and critical safety/requirement-preservation checks to pass, and actionable recovery guidance for all supported failure categories exercised by the acceptance suite. Distinguish generation fidelity from runtime execution and human review. Do not count incomplete runs, quota errors or unavailable sites as passes; report them separately and require completion of the planned acceptance evaluation before declaring the target met. Do not retune on the held-out acceptance set. Preserve independent expectations and report results by workflow/site family as well as aggregate rates. No release readiness claim from a six-case exploratory memory benchmark.
 
+**Next-release priority (after v0.3):** [#164 — Reusable flow components and deterministic test composition](https://github.com/leonard01/ai-ui-testing-agent/issues/164). Extract reusable components from complete flows or selected substeps, and compose tests from components, flows and individual steps without AI. Scope includes parameterisation, versioned references, dependency and state validation, and component-aware reporting in staged increments. Detailed design requires maintainer agreement; no implementation in v0.3. Coordinate with #130 and the deterministic application-memory roadmap.
+
 ### v0.5 — Professional test workspace and platform foundations
 - Consistent design system, dark/light themes, optional alternative dark theme and system preference; persist selection and validate accessibility contrast.
 - Refine test explorer, editor, test organisation, evidence and failure investigation. Consider visual element inspection and scoped DOM assertions based on backlog priority.
