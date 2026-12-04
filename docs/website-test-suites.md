@@ -52,3 +52,11 @@ This is deliberately a simple local folder-based implementation, without a datab
 - A website with more than 10 approved scripts is still visible; select up to 10 per execution batch. Multiple batches can run sequentially.
 - The URL is **captured at approval time** and is not automatically inferred by AI from test steps. Past execution results have their own recorded execution URL where available, but older saved scripts require explicit assignment to a website.
 - Changing a website suite's URL requires resaving its test scripts under the desired origin. A generic rename/move feature is outside the first prototype.
+
+## Backlog · Refactor Run Tests and add suite management
+
+- [ ] Mock up **Website suite → Page URL → Test**. Keep the existing origin grouping and use the selected suite's recorded page URLs to populate the second dropdown. Show the full start URL clearly and filter the test choices to that page. For example, the `http://127.0.0.1:3201` suite would offer `http://127.0.0.1:3201/flow` and `http://127.0.0.1:3201/prototype-controls` when it has scripts for both.
+- [ ] Assess replacing the editable **Execution URL** with the page selector. Confirm how ordinary tests that use URL overrides, older scripts with no recorded URL, and batches spanning more than one page should work before removing the field. Preserve the exact approved start URL for saved-flow tests and existing website scope validation.
+- [ ] Remove **Delete this website test suite** from **Run Tests**. Mock up a dedicated **Suite Management** screen that shows website suites, their page URLs and their tests. Put suite deletion there with an explicit confirmation showing the website and number of affected scripts. Preserve historical reports and existing deletion safeguards.
+
+Check the design with similar tests on two paths on one origin, a suite with one page, an older unassigned script, and both single and batch execution. Review the mockups before implementation. Named collections of tests are a separate design question from the current URL-based grouping.

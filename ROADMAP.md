@@ -68,6 +68,7 @@ Require all deterministic regressions and critical safety/requirement-preservati
 ### v0.5 — Professional test workspace and platform foundations
 - Consistent design system, dark/light themes, optional alternative dark theme and system preference; persist selection and validate accessibility contrast.
 - Refine test explorer, editor, test organisation, evidence and failure investigation. Consider visual element inspection and scoped DOM assertions based on backlog priority.
+- Review a page selector within website suites in Run Tests and move suite deletion into dedicated Suite Management. [Run Tests backlog](docs/website-test-suites.md#backlog--refactor-run-tests-and-add-suite-management).
 - Review daily run trends and their History drilldown, then scope version-aware comparisons separately. Continue improving requirement coverage, AI usage and reproducibility. [Reporting design](docs/design/reporting.md).
 - Strengthen existing CLI/headless execution and CI/CD integration; portable results and framework interoperability.
 - Prepare a modular architecture with shared lifecycle, reporting, memory and AI services; extract boundaries through real reuse rather than speculative rewriting.

@@ -4,6 +4,10 @@
 
 Repository `leonard01/ai-ui-testing-agent`, branch `feat/discovery-authentication`. Confirm HEAD and CI before making changes. Read [AGENTS.md](AGENTS.md), the [Discovery design](docs/design/discovery.md), the [engineering reviews](docs/engineering-reviews.md), [README](README.md), and [roadmap](ROADMAP.md). Use deterministic fixtures and injected providers. The maintainer has reserved live Groq calls, main merges, and releases for separate approval. Authentication issue [#160](https://github.com/leonard01/ai-ui-testing-agent/issues/160) and the related manual credential work are paused.
 
+## Run Tests backlog
+
+The maintainer requested a [Run Tests and Suite Management redesign](docs/website-test-suites.md#backlog--refactor-run-tests-and-add-suite-management). Consider replacing **Execution URL** with a page selector inside the selected website suite, remove suite deletion from the run screen, and provide a dedicated management screen. Review URL overrides, older unassigned scripts and multi-page batches in the design. Implementation is pending mockup review.
+
 ## Current Discovery correction · New Flow
 
 On 4 December 2026 the maintainer reported overwriting an existing flow when trying to make a second one at the same URL. The browser baseline confirmed that reloading kept the original flow selected and there was no **New Flow** button. The store already supported separate records through the creation option in the dropdown. The new button starts a blank draft without a saved ID, keeps the loaded URL and confirms before dropping unsaved edits. Saving the new draft uses the existing separate-record path. Existing flow edits retain their IDs. [Manual checklist](docs/manual-testing/discovery-new-flow.md).
