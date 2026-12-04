@@ -50,6 +50,8 @@ Manual feedback on `/target-identity` exposed insufficient recovery guidance on 
 
 The expanded Chromium recovery case failed on the baseline at the missing found-row status. It passed locally after the correction, including the subsequent rescan, the blocked delete, explicit flow reselection and a new approved execution. The prior element and signed test remain intact. Follow-up commit `6367fd5` passed [deterministic sanity CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/47363255621) with typecheck, build, 423 unit tests and 107 browser cases. Live Groq was skipped.
 
+The maintainer confirmed that recovery on `/target-identity` works. Independent review remains pending.
+
 ## Current Discovery checkpoint · Find text scope
 
 The [approved Find text scope refinement](docs/design/discovery.md#current-release-task--clarify-find-text-scope) is implemented. In **Discovery → Flows**, a Find text step displays **Search scope** and **Expected text**. **Area settings** contains the editable display name and read-only locator. The blank-value hint explains how to inspect captured text. The verification result names the active scope. **Use as expected text** fills the value, and **Use this area** explicitly scopes a whole-page observation.
