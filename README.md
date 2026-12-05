@@ -24,11 +24,28 @@ The next memory release builds on the preserved code, tests and stored knowledge
 
 **v0.3 known limitations:** [Draft release notes](CHANGELOG.md#030--testlattice-discovery-and-reporting-unpublished-release-notes-draft) explain the bounded initial DOM scan, generic element names, single-page sequential flows, restricted controls/authentication, incomplete evidence and nondeterministic AI. Dynamic controls absent from the initial DOM cannot yet be discovered within a flow. **Discovery-based testing is single-page only:** a button/link that navigates to another path on the same website cannot complete that transition in a v0.3 Discovery flow. Scan and test supported subpages independently; reviewed multi-page navigation is planned under [#170](https://github.com/leonard01/testlattice/issues/170). Ordinary reviewed tests retain their separate navigation contract. This is a pre-release document; final release validation is pending.
 
-## Next milestone — v0.4 Advanced Discovery and flow composition POC
+## Next milestones — incremental Discovery releases and flow composition
 
-**Maintainer decision — 5 December 2026:** v0.4 is Advanced Discovery and whole-flow composition POC. Core: [#169](https://github.com/leonard01/testlattice/issues/169) safe human-readable found-element labels/context and initial state; [#170](https://github.com/leonard01/testlattice/issues/170) Scan after this step, reviewed terminal same-origin navigation and destination scanning; [#164](https://github.com/leonard01/testlattice/issues/164) multiple whole saved page-specific flows selected/reordered in New Test, revision-pinned approval, one shared browser session and flow-level results. Do not reload or navigate automatically between flows to mask a failed transition. Use #171 full lifecycle regression. URL query/fragment policy and changed-element recovery require separately scoped design. Richer state comparison, visual highlighting and #165 A/B local evidence recording are secondary. Separate component records, partial extraction, parameters, graph builder, runtime branching and AI are not v0.4 core. [Release plan](docs/design/v0.4-component-release.md). No change to v0.3; start only after release and explicit next-sprint approval. Memory isolation #163, future reactivation gate #159, authentication pause and target identity safeguards remain.
+**Approved incremental release strategy — 5 December 2026.** During the pre-1.0 POC, use small, independently releasable increments: `0.x.y` sub-releases may introduce focused backward-compatible functionality as well as fixes; `0.x.0` milestones mark major new capabilities or architectural changes. This is an explicit project convention, not strict Semantic Versioning. Every published release requires applicable full deterministic regression on its final candidate, manual acceptance, independent review, updated coverage ledger and release notes, verified version and explicit maintainer publication approval. Do not bundle unrelated features or hold a completed release for later milestones.
 
-Full components and graphical construction are provisionally v0.5, dynamic testing v0.6, optional intelligence v0.7, and API testing v0.8.
+| Version | Scope | Task |
+| --- | --- | --- |
+| v0.3.0 | Discovery, single-page flows, reporting and TestLattice branding | Current frozen release |
+| v0.3.1 | Human-readable found-element labels and context | [#169](https://github.com/leonard01/testlattice/issues/169) |
+| v0.3.2 | Initial element state and same-page Scan after this step | [#170 A/B](https://github.com/leonard01/testlattice/issues/170) |
+| v0.3.3 | Reviewed terminal same-origin navigation and destination scanning; separate page-local flows | [#170 D](https://github.com/leonard01/testlattice/issues/170) |
+| v0.4.0 | Multiple saved flows, one browser session, multi-page execution and flow-level reporting (component POC) | [#164](https://github.com/leonard01/testlattice/issues/164) |
+| v0.4.1 | Per-step screenshots and playback | [#165 A/B](https://github.com/leonard01/testlattice/issues/165), provisional |
+| v0.4.2 | Component extraction and management | #164, provisional |
+| v0.4.3 | Typed reusable static parameters | #164, provisional |
+| v0.5.0 | Graphical test construction | #164, provisional |
+| v0.6 | Runtime variables, dynamic assertions and conditions | Provisional |
+| v0.7 | Application intelligence and optional AI | Provisional |
+| v0.8 | REST API testing | Provisional |
+
+The v0.3.3 release verifies an explicitly approved final navigation action and supports scanning the destination in the same authoring session. It does not yet compose multiple page-local flows into one approved test. State-dependent destination authoring can replay the relevant preceding flow/prefix; general multi-flow replay and shared-session composed execution are v0.4.0. Keep query/fragment handling, richer state comparison, highlighting and changed-element UX separately scoped; do not force them into a release. No automatic navigation between composed flows, unreviewed cross-origin transitions, credentials, memory reactivation, or AI. #163, #159, DISC-R02 and #171 continue to apply.
+
+[Detailed delivery plan](docs/design/v0.4-component-release.md). The prior combined v0.4 plan is superseded for scheduling; underlying scope and safety requirements are retained. No changes to the frozen v0.3.0 release. Later release numbers are directional.
 
 ## Historical intelligence development — preserved for a later release
 

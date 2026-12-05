@@ -17,9 +17,15 @@ The current focus is browser-based UI testing. We intend to establish reusable U
 | Milestone | Focus | Status |
 | --- | --- | --- |
 | v0.1–v0.2 | Natural-language browser tests, human review, Playwright execution, incremental editing, early site memory | Existing prototype |
-| v0.3 | Reliable UI test lifecycle, deterministic Discovery and flow reuse, reporting, TestLattice visual refresh | Feature freeze · presentation and release validation |
-| v0.4 | Advanced Discovery, reviewed multi-page navigation and whole-flow composition POC | Planned — next primary release |
-| v0.5 | Full reusable component architecture, typed static parameters and visual construction | Provisional |
+| v0.3.0 | Reliable UI test lifecycle, deterministic Discovery and flow reuse, reporting, TestLattice visual refresh | Feature freeze · release validation |
+| v0.3.1 | Human-readable found-element details | Planned next sub-release |
+| v0.3.2 | Initial state and same-page dynamic Discovery | Planned |
+| v0.3.3 | Reviewed terminal navigation and destination scanning | Planned |
+| v0.4.0 | Whole-flow composition and shared-session multi-page testing POC | Planned milestone |
+| v0.4.1 | Per-step screenshot recording and playback | Provisional |
+| v0.4.2 | Component extraction and management | Provisional |
+| v0.4.3 | Reusable static parameters | Provisional |
+| v0.5.0 | Graphical test construction | Provisional |
 | v0.6 | Runtime data, dynamic assertions, conditional flows and branch coverage | Provisional |
 | v0.7 | Application intelligence, optional AI and memory reactivation gates | Provisional |
 | v0.8 | Initial REST API testing and shared platform integration | Provisional |
@@ -50,12 +56,34 @@ The current focus is browser-based UI testing. We intend to establish reusable U
 | 4 | Deliver the TestLattice visual refresh [#168](https://github.com/leonard01/ai-ui-testing-agent/issues/168) | Capture the baseline, then refresh the theme, branding, workspace, existing screens and reports. Verify responsive and accessible presentation and preserve workflow behaviour. [Visual acceptance checklist](docs/manual-testing/testlattice-ui-refresh.md). |
 | 5 | Validate the release candidate | Run full deterministic regression on the candidate and reconcile applicable safety and quality gates. Obtain explicit maintainer approval before merging, tagging or publishing. |
 
-### v0.4 — Advanced Discovery and flow composition POC
+### v0.3.x — Incremental Discovery; v0.4.0 — Flow composition POC
 
-**Maintainer decision — 5 December 2026:** v0.4 is Advanced Discovery and whole-flow composition POC. Core: [#169](https://github.com/leonard01/testlattice/issues/169) safe human-readable found-element labels/context and initial state; [#170](https://github.com/leonard01/testlattice/issues/170) Scan after this step, reviewed terminal same-origin navigation and destination scanning; [#164](https://github.com/leonard01/testlattice/issues/164) multiple whole saved page-specific flows selected/reordered in New Test, revision-pinned approval, one shared browser session and flow-level results. Do not reload or navigate automatically between flows to mask a failed transition. Use #171 full lifecycle regression. URL query/fragment policy and changed-element recovery require separately scoped design. Richer state comparison, visual highlighting and #165 A/B local evidence recording are secondary. Separate component records, partial extraction, parameters, graph builder, runtime branching and AI are not v0.4 core. [Release plan](docs/design/v0.4-component-release.md). No change to v0.3; start only after release and explicit next-sprint approval. Memory isolation #163, future reactivation gate #159, authentication pause and target identity safeguards remain.
+**Approved incremental release strategy — 5 December 2026.** During the pre-1.0 POC, use small, independently releasable increments: `0.x.y` sub-releases may introduce focused backward-compatible functionality as well as fixes; `0.x.0` milestones mark major new capabilities or architectural changes. This is an explicit project convention, not strict Semantic Versioning. Every published release requires applicable full deterministic regression on its final candidate, manual acceptance, independent review, updated coverage ledger and release notes, verified version and explicit maintainer publication approval. Do not bundle unrelated features or hold a completed release for later milestones.
 
-### v0.5 — Full component architecture (provisional)
-- Extend #164 beyond whole-flow POC: extract selected steps, separate component library if justified, versioned dependencies, typed static parameters, visual sequential builder and richer component reporting. Scope each increment after POC acceptance.
+| Version | Scope | Task |
+| --- | --- | --- |
+| v0.3.0 | Discovery, single-page flows, reporting and TestLattice branding | Current frozen release |
+| v0.3.1 | Human-readable found-element labels and context | [#169](https://github.com/leonard01/testlattice/issues/169) |
+| v0.3.2 | Initial element state and same-page Scan after this step | [#170 A/B](https://github.com/leonard01/testlattice/issues/170) |
+| v0.3.3 | Reviewed terminal same-origin navigation and destination scanning; separate page-local flows | [#170 D](https://github.com/leonard01/testlattice/issues/170) |
+| v0.4.0 | Multiple saved flows, one browser session, multi-page execution and flow-level reporting (component POC) | [#164](https://github.com/leonard01/testlattice/issues/164) |
+| v0.4.1 | Per-step screenshots and playback | [#165 A/B](https://github.com/leonard01/testlattice/issues/165), provisional |
+| v0.4.2 | Component extraction and management | #164, provisional |
+| v0.4.3 | Typed reusable static parameters | #164, provisional |
+| v0.5.0 | Graphical test construction | #164, provisional |
+| v0.6 | Runtime variables, dynamic assertions and conditions | Provisional |
+| v0.7 | Application intelligence and optional AI | Provisional |
+| v0.8 | REST API testing | Provisional |
+
+The v0.3.3 release verifies an explicitly approved final navigation action and supports scanning the destination in the same authoring session. It does not yet compose multiple page-local flows into one approved test. State-dependent destination authoring can replay the relevant preceding flow/prefix; general multi-flow replay and shared-session composed execution are v0.4.0. Keep query/fragment handling, richer state comparison, highlighting and changed-element UX separately scoped; do not force them into a release. No automatic navigation between composed flows, unreviewed cross-origin transitions, credentials, memory reactivation, or AI. #163, #159, DISC-R02 and #171 continue to apply.
+
+[Detailed delivery plan](docs/design/v0.4-component-release.md). The prior combined v0.4 plan is superseded for scheduling; underlying scope and safety requirements are retained. No changes to the frozen v0.3.0 release. Later release numbers are directional.
+
+### v0.4.x–v0.5.0 — Component evolution (provisional)
+- v0.4.1: #165 A/B local evidence recording and replay, independently scoped after core composition.
+- v0.4.2: #164 extraction/library and component lifecycle management with immutable approved snapshots.
+- v0.4.3: typed author-supplied static parameters and explicit bindings.
+- v0.5.0: initial visual sequential construction; later branching remains v0.6. Agree each scope separately.
 
 ### v0.6 — Dynamic deterministic automation (provisional)
 - Remaining #164 runtime capture, typed outputs, arithmetic and dynamic assertions, bounded observation, IF/ELSE, AND/OR/NOT and additional Boolean operators as useful.

@@ -48,7 +48,7 @@ Native controls and compound form elements are catalogued in the HTML standard. 
 
 ## Later coverage candidates
 
-**Prioritised for v0.4:** [#170 — dynamic elements and discovery within flows](https://github.com/leonard01/ai-ui-testing-agent/issues/170). Start with state labels and same-page selected-step scan; broader contexts remain separate.
+**Prioritised for v0.3.2 (same-page) and v0.3.3 (terminal navigation):** [#170 — dynamic elements and discovery within flows](https://github.com/leonard01/ai-ui-testing-agent/issues/170). Start with state labels and same-page selected-step scan; broader contexts remain separate.
 
 - [ ] Selection and navigation widgets. Combobox and listbox, tabs, menus and menu buttons, accordion, tree and treegrid, interactive grid, breadcrumbs, pagination, carousel, and toolbar.
 - [ ] Overlays and dialogs. Open, close, accept, dismiss, move focus into the dialog, and return focus. Treat browser prompts, popovers and tooltips as distinct cases.

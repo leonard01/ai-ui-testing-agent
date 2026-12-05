@@ -1,5 +1,7 @@
 # Deterministic Discovery lifecycle regression
 
+**Incremental release policy (5 December 2026):** #171 applies independently to v0.3.0, v0.3.1, v0.3.2, v0.3.3 and v0.4.0 onwards. Extend measured coverage for the capabilities actually shipping in each release; do not require later features to satisfy earlier gates. In v0.3.3 test reviewed terminal navigation and destination scan; in v0.4.0 add full composed multi-page execution and shared-state journeys. Full deterministic candidate regression and manual/independent acceptance before each release.
+
 Maintainer request, 5 December 2026 · [#171](https://github.com/leonard01/testlattice/issues/171). QA-only expansion within v0.3's frozen supported functionality, maintained as a release invariant afterwards. Proposed bands and coverage gates below are engineering acceptance targets, not measured coverage or a claim that the tests already exist.
 
 ## Baseline
