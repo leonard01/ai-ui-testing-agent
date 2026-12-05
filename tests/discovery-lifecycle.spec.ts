@@ -38,6 +38,22 @@ test.describe("Discovery full UI lifecycle", () => {
   test.describe("bundled Discovery fixture", () => {
     const fixture = () => createDiscoveryElementsFixture(undefined, false, () => true);
 
+    test("scan-pagination · save controls from separate result pages and click in order", async ({ page, browser }) => {
+      const app = fixture();
+      const second = "button:nth-of-type(2)";
+      const last = "button:nth-of-type(23)";
+      try {
+        await exerciseDiscoveryLifecycle(page, browser, {
+          id: "scan-pagination", url: `${await listenOnLoopback(app)}/`,
+          controls: { [second]: "Second fixture button", [last]: "Final fixture button" },
+          steps: [click(last), click(second)],
+          state: { [last]: "Fixture button 23", [second]: "Fixture button 2" },
+          effects: [{ selector: last, event: "click", value: "Fixture button 23" },
+            { selector: second, event: "click", value: "Fixture button 2" }],
+        });
+      } finally { await closeFixture(app); }
+    });
+
     test("expanded-flow · long mixed flow with a late mismatch and skipped action", async ({ page, browser }) => {
       const app = fixture();
       const checkbox = "#task-result ~ section input[type=checkbox]";
@@ -132,8 +148,24 @@ test.describe("Discovery full UI lifecycle", () => {
       try {
         await exerciseDiscoveryLifecycle(page, browser, {
           id: "scoped-area", url: `${await listenOnLoopback(app)}/text-areas`, controls: { "#task": "Task", [add]: "Add task" },
-          steps: [fill("#task", "Review evidence"), click(add), text("")], area: { name: "Tasks", value: "Review evidence" },
+          steps: [fill("#task", "Review evidence"), click(add), text("")],
+          area: { name: "Tasks", sample: "Review evidence", expected: "Review evidence" },
           state: { "ul li": "Review evidence", "[role=status]": "Review evidence" },
+        });
+      } finally { await closeFixture(app); }
+    });
+
+    test("scoped-area-mismatch · reject exact text shown only outside Tasks", async ({ page, browser }) => {
+      const app = fixture();
+      const add = "body > button:first-of-type";
+      const notify = "body > button:nth-of-type(2)";
+      try {
+        await exerciseDiscoveryLifecycle(page, browser, {
+          id: "scoped-area-mismatch", url: `${await listenOnLoopback(app)}/text-areas`,
+          controls: { "#task": "Task", [add]: "Add task", [notify]: "Notify only" },
+          steps: [fill("#task", "List item"), click(add), fill("#task", "Notification only"), click(notify), text("")],
+          area: { name: "Tasks", sample: "List item", expected: "Notification only" }, failure: 4,
+          state: { "ul li": "List item", "[role=status]": "Notification only" },
         });
       } finally { await closeFixture(app); }
     });

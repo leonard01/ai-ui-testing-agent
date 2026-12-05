@@ -17,7 +17,7 @@ type Scenario = {
   effects?: Effect[];
   failure?: number;
   assertionFailure?: boolean;
-  area?: { name: string; value: string };
+  area?: { name: string; sample: string; expected: string };
   restartBeforeHistory?: boolean;
   scanLimitations?: string[];
 };
@@ -172,12 +172,12 @@ export async function exerciseDiscoveryLifecycle(page: Page, browser: Browser, s
       const observation = await submit("Verify with test run", "manual-discovery-flows/verify");
       expect(observation.status).toBe("observed");
       expect(observation.steps.at(-1).status).toBe("observed");
-      await field("Search captured text").fill(area.value);
+      await field("Search captured text").fill(area.sample);
       await button(`Use this area · ${area.name}`).click();
       const expected = field(`Step ${steps.length} expected text`);
-      await expected.fill(area.value);
+      await expected.fill(area.expected);
       saved = await submit("Save flow", "manual-discovery-flows/save");
-      expect(saved.flows[0].steps.at(-1)).toMatchObject({ value: area.value, region: { alias: area.name } });
+      expect(saved.flows[0].steps.at(-1)).toMatchObject({ value: area.expected, region: { alias: area.name } });
     }
     const flow = saved.flows.find((flow: { name: string }) => flow.name === id);
     expect(flow.steps.map(({ action }: Step) => action)).toEqual(steps.map(({ action }) => action));
@@ -201,7 +201,7 @@ export async function exerciseDiscoveryLifecycle(page: Page, browser: Browser, s
     expect(draft.definition.steps.slice(1).map(({ id }: { id: string }) => id)).toEqual(flow.steps.map(({ id }: { id: string }) => id));
     for (let index = 0; index < steps.length; index++) {
       const step = steps[index];
-      const value = area && index === steps.length - 1 ? area.value : step.value;
+      const value = area && index === steps.length - 1 ? area.expected : step.value;
       if (step.action === "find-text") expect(draft.definition.steps[index + 1].action).toMatchObject({ match: "exact", expected: value });
       else {
         expect(draft.flowSource.steps[index].elementId).toBe(ids.get(step.target));
