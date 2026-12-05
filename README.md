@@ -8,11 +8,11 @@ The new product name was selected on 4 December 2026. [Branding and public websi
 
 **Project direction:** [Product roadmap — from UI testing to a unified AI-native testing platform](ROADMAP.md) · [Roadmap discussion and feedback](https://github.com/leonard01/ai-ui-testing-agent/issues/103)
 
-**v0.2.0 release candidate · AI-assisted browser test creation, review and execution · Playwright-powered**
+**v0.3.0 release candidate · Deterministic Discovery, reusable flows and test reporting · Playwright-powered**
 
 **Describe a test in plain English, generate proposed browser steps, review or edit them, and execute the approved test.** No test automation code is needed for the primary web UI workflow.
 
-> **Release status (23 November 2026):** v0.2.0 is **ready to publish** following the maintainer's completed manual testing and green CI on `main` (3/3 independent E2E smoke tests; 119/119 browser regression tests). The package version is `0.2.0`. **No Git tag or GitHub Release has been published yet.** This is a local QA prototype, not a production-ready autonomous testing platform.
+> **Release status:** v0.3.0 is prepared for final acceptance and review. See the [draft release notes](CHANGELOG.md#030--testlattice-discovery-and-reporting-unpublished-release-notes-draft) for the scope, limitations and publication checks.
 
 ## Current development release — v0.3 Discovery and Reporting (4 December 2026)
 
@@ -121,6 +121,7 @@ Deferred intelligence priorities (not v0.4): review the live comparison; expand 
 
 | Version | Scope | State |
 | --- | --- | --- |
+| **v0.3.0** | Discovery, approved reusable single-page flows, reporting and TestLattice branding | Release candidate |
 | **v0.2.0** | Incremental AI reinterpretation; working drafts and existing-test editing; per-website login-prerequisite memory proof of concept; Run Tests UI improvements; generation diagnostics; guarded HTTP 403 handling; search-flow correctness fixes | **Ready to publish** — manual acceptance and CI passed; tag and GitHub release pending |
 | **v0.1.0** | Baseline prototype: plain-English to reviewed JSON tests, Playwright execution, repair assistance, suites, history, traceability and standalone export | Baseline functionality; check [GitHub Releases](https://github.com/leonard01/ai-ui-testing-agent/releases) for published versions |
 

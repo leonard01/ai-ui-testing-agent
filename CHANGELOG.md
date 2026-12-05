@@ -4,7 +4,7 @@ This project is a pre-1.0 prototype. During the pre-1.0 POC, use small, independ
 
 ## [0.3.0] — TestLattice: Discovery and Reporting (unpublished release-notes draft)
 
-The project is being renamed from AI UI Testing Agent to TestLattice. v0.3 establishes a deterministic way to discover application controls, build and verify reusable single-page flows, create approved executable tests, and investigate results. AI-assisted natural-language generation remains available as a separate authoring option. The following notes describe the intended frozen release scope; final candidate verification, visual refresh acceptance, version bump and publication remain separate release gates.
+TestLattice v0.3.0 establishes a deterministic way to discover application controls, build and verify reusable single-page flows, create approved executable tests, and investigate results. AI-assisted natural-language generation remains available as a separate authoring option. The release candidate uses package version `0.3.0` and is pending final validation and acceptance.
 
 **TestLattice is an actively developed proof of concept (POC), not a production-ready testing platform.** Each release is intended to expand supported functionality and improve reliability through development, feedback and regression testing. Current coverage is deliberately limited; successful tests on one site do not guarantee compatibility with other websites. The bundled test sites are the recommended starting point for evaluating the capabilities of the current release when used with TestLattice.
 
@@ -29,7 +29,7 @@ These controlled examples give a practical indication of current functionality, 
 - Live target identity and actionability checks. Changed, ambiguous or legacy unverified targets require explicit review, reselection and fresh test approval rather than silent replacement.
 - Flow verification explains when a saved link leads to another page on the same site. [Reviewed terminal same-site navigation is planned for v0.3.3](docs/design/v0.4-component-release.md#incremental-delivery).
 - Detailed run reports and suite failure triage, expected/observed evidence where recorded, offline HTML export, historical trends, pass/fail heatmap and History drilldown.
-- TestLattice branding and dark/light visual refresh (#168) are included in the planned release; confirm actual implementation and acceptance before publication.
+- TestLattice branding and a dark, light and system appearance selector. The final visual acceptance pass covers Discovery, authoring, Results and Reports (#168).
 
 ### Known limitations — read before using Discovery and flows
 - **Initial-state inventory, not full application discovery.** The scanner inspects a bounded rendering of one page (currently up to 2,000 DOM nodes and 200 supported controls). It may return supported controls already in the DOM that are hidden, disabled or read-only; these are observations, not proof that the control will become available or usable. Controls created only after an interaction (e.g. opening a modal or revealing a form) cannot be found by the initial scan if absent from the DOM. There is no general scan-after-flow-step authoring operation, automatic exploration or state graph in v0.3. Find new text captures bounded text after selected interactions, not a reusable control inventory. [Dynamic Discovery #170](https://github.com/leonard01/ai-ui-testing-agent/issues/170) is planned for v0.3.2.
@@ -43,7 +43,7 @@ These controlled examples give a practical indication of current functionality, 
 - **Environment and platform.** Local Playwright/Chromium browser-testing prototype, not a hosted multi-user QA service. Suite execution is serial; no dedicated API/mobile/load testing. Protected sites may block automation; no CAPTCHA or access-control bypass. Use authorised synthetic test environments and reviewed data, particularly for interactions with side effects.
 
 ### Verification and publication
-The final release candidate must complete the applicable independent review, manual acceptance, safety gates and full deterministic regression. Earlier green CI and acceptance checkpoints are documented in [DEVELOPMENT_HANDOVER.md](DEVELOPMENT_HANDOVER.md); do not represent them as final-candidate results. Live hosted-model experiments require separate approval. Before publishing, update the actual version, final feature list, verified test totals/commit, known limitations and release links. No tag or release is implied by this draft.
+Finalize these notes once the candidate completes independent review, manual acceptance, safety checks and full deterministic regression. Record the verified commit and test totals alongside the [development handover](DEVELOPMENT_HANDOVER.md). Applicable live hosted-model experiments require separate approval.
 
 ## [0.2.0] — Release-ready; Git tag and GitHub release pending
 
