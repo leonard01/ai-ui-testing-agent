@@ -1,0 +1,45 @@
+name: External generation site preflight
+
+on:
+  push:
+    branches: [feat/live-regression-harness]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    if: >-
+      github.repository == 'leonard01/ai-ui-testing-agent' &&
+      github.ref == 'refs/heads/feat/live-regression-harness' &&
+      (github.event_name == 'workflow_dispatch' ||
+       contains(github.event.head_commit.message, '[run-external-preflight]'))
+    # Only eligible inspection jobs compete for this group. An unrelated
+    # documentation push must not cancel an active preflight.
+    concurrency:
+      group: external-site-preflight
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: node --test tests/unit/external-generation-sites.test.mjs tests/unit/live-regression.test.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Inspect public candidates and reserves without invoking the model
+        run: node scripts/check-external-generation-sites.mjs
+      - uses: actions/upload-artifact@v6
+        if: ${{ always() }}
+        with:
+          name: external-site-preflight
+          path: external-site-preflight.json
+          if-no-files-found: ignore
+          retention-days: 7

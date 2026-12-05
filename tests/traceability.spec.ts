@@ -20,13 +20,17 @@ test.beforeEach(async ({ browser }) => {
 });
 
 test.afterEach(async () => {
-  await new Promise<void>((resolve, reject) =>
-    server.close((error) => error ? reject(error) : resolve()));
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+    server.closeAllConnections();
+  });
   await rm(dir, { force: true, recursive: true });
 });
 
 async function fixture(page: import("@playwright/test").Page) {
   await page.goto(url);
+  await page.locator("#test-name").fill("Add, complete and delete a task");
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill(
     "Add Prepare interview, complete it, then delete it and check the count.");
   await page.getByLabel("Generate with").selectOption("fixture");
@@ -63,10 +67,11 @@ test("reviewer maps requirements, sees gaps and persists only explicit links", a
   for (const checkbox of await page.locator(".step input[type=checkbox]").all()) {
     await checkbox.check();
   }
-  await page.locator("#test-name").fill("Add, complete and delete a task");
+  await page.locator("#save-test-name").fill("Add, complete and delete a task");
   await page.getByRole("button", { name: "Save Test" }).click();
   await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
-  const savedId = await page.getByLabel("Test script", { exact: true }).inputValue();
+  await page.locator("#nav-run").click();
+  const savedId = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
   const saved = JSON.parse(await readFile(await approvedPath(dir, savedId), "utf8"));
   expect(saved.requirements).toEqual([
     { id: "R1", text: "Task creation is visible", stepIds: ["enter", "visible"] },
@@ -86,7 +91,8 @@ test("reviewer maps requirements, sees gaps and persists only explicit links", a
     .toHaveAttribute("href", "/api/tests/" + savedId + "/traceability");
 
   // Existing saved scripts may be edited without losing links or requiring JSON edits.
-  await page.getByRole("button", { name: "Edit selected saved test in review form" }).click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Edit test" }).click();
   await expect(rows).toHaveCount(3);
   await rows.nth(0).locator("summary").click();
   await expect(rows.nth(0).locator('input[value="enter"]')).toBeChecked();

@@ -6,28 +6,45 @@ import {
   chromium,
   type Browser,
   type BrowserContext,
+  type ElementHandle,
   type Page,
   type Locator,
 } from "playwright";
-import { parseTestDefinition } from "./schema.js";
+import { parseDiscoveryRunDefinition, parseTestDefinition } from "./schema.js";
+import { requiresExactText } from "./assertion-repair-policy.js";
 import { assertCredentialsReviewed } from "./credential-guard.js";
+import { coverageWarnings } from "./requirement-preservation.js";
 import { ensureAllowedNavigation } from "./inspect.js";
 import { installBrowserRequestPolicy } from "./browser-request-policy.js";
-import { SEARCH_RESULT_ITEM_SELECTOR } from "./search-results.js";
-import { AmbiguousIntentError, discoverTarget, findLocatorAlternatives, findAssertionAlternatives, captureAssertionSearchIndex, type AssertionSearchEntry } from "./discovery.js";
+import { AmbiguousIntentError, discoverTarget, findLocatorAlternatives, findAssertionAlternatives, captureAssertionSearchIndex, captureElementSearchIndex, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
 import type { RunReport, TestAction, StepResult } from "./domain.js";
+import { makeControlObservation, resolvedIntentLocator, type ControlObservation } from "./control-memory.js";
+import { captureExecutionDiscovery, type ApplicationDiscovery } from "./application-discovery.js";
+import { makeExecutionTransition, type ExecutionTransition } from "./execution-transition-memory.js";
+import { attachFlowDemoFile, DiscoveryRunFailure, fillNativeFlowValue, flowRunMessage, pinFlowTarget, restrictFlowPage, selectFlowOption, setFlowDisclosure, validateFlowNumber } from "./discovery-flow-run-policy.js";
+import { isFlowNativeValueType } from "./discovery-flow-control-policy.js";
+import { captureVisibleFlowText, observeFlowText, type DiscoveryTextObservation } from "./discovery-visible-text.js";
+import type { TextRegionLocator } from "./discovery-text-region.js";
+import type { SavedDiscoveryElement } from "./discovery-element-store.js";
 
 export interface RunOptions {
   baseURL: string;
   outputDir: string;
   headed?: boolean;
   timeoutMs?: number;
+  /** Private, optional learning channel; not part of public run reports. */
+  onVerifiedControl?: (observation: ControlObservation, stepId: string, label?:string) => void;
+  onVerifiedTransition?: (observation: ExecutionTransition, stepId: string, label?:string) => void;
   onAssertionSearchIndex?: (stepId: string, entries: AssertionSearchEntry[]) => void;
+  onElementSearchIndex?: (stepId: string, entries: ElementSearchEntry[]) => void;
 }
 type Target = Exclude<TestAction, { kind: "navigate" | "assert-url" }>["target"];
 function locate(page: Page, target: Target): Locator {
   if (target.by === "role") {
-    const matches = page.getByRole(target.role, { name: target.name, exact: true });
+    const scope = "within" in target ? target.within : undefined;
+    const container = scope ? page.getByRole(scope.role).filter({has:page.getByText(scope.text,{exact:true})}) : page;
+    let matches = container.getByRole(target.role, { name: target.name, exact: true });
+    if ("hasText" in target && target.hasText) matches = matches.filter({has:page.getByText(target.hasText,{exact:true})});
     return "nth" in target && target.nth !== undefined ? matches.nth(target.nth) : matches;
   }
   if (target.by === "label")
@@ -64,6 +81,38 @@ export async function runTest(
   options: RunOptions,
   suppliedBrowser?: Browser,
 ): Promise<RunReport> {
+  return executeTest(input, options, suppliedBrowser);
+}
+
+type FlowTargets = ReadonlyMap<string, Pick<SavedDiscoveryElement, "type" | "identityFingerprint">>;
+type FlowTextCapture = {
+  afterStepId?: string;
+  findSteps?: ReadonlySet<string>;
+  regions?: ReadonlyMap<string, TextRegionLocator>;
+  headingSteps?: ReadonlySet<string>;
+  inspectStepId?: string;
+  onResult?: (stepId: string, observation: DiscoveryTextObservation) => void;
+};
+
+/** Restricted, in-memory entry point for saved Discovery flows. */
+export async function runDiscoveryFlow(
+  input: unknown,
+  baseURL: string,
+  discoveryTargets: FlowTargets,
+  suppliedBrowser?: Browser,
+  timeoutMs?: number,
+  textCapture?: FlowTextCapture,
+): Promise<RunReport> {
+  return executeTest(input, { baseURL, timeoutMs }, suppliedBrowser, discoveryTargets, textCapture);
+}
+
+async function executeTest(
+  input: unknown,
+  options: Omit<RunOptions, "outputDir"> & { outputDir?: string },
+  suppliedBrowser?: Browser,
+  discovery?: FlowTargets,
+  textCapture?: FlowTextCapture,
+): Promise<RunReport> {
   const started = performance.now();
   const report: RunReport = {
     schemaVersion: 1,
@@ -76,17 +125,21 @@ export async function runTest(
     artifacts: {},
     evidenceErrors: [],
   };
-  const outputDir = resolve(options.outputDir);
+  const outputDir = options.outputDir === undefined ? undefined : resolve(options.outputDir);
+  let flowPage: Awaited<ReturnType<typeof restrictFlowPage>> | undefined;
   let browser: Browser | undefined,
     context: BrowserContext | undefined,
     page: Page | undefined;
   let tracing = false;
   try {
-    const definition = parseTestDefinition(input);
-    // Fail before opening a browser if a draft placeholder reached the runner.
-    assertCredentialsReviewed(definition);
+    const definition = discovery ? parseDiscoveryRunDefinition(input) : parseTestDefinition(input);
+    // Ordinary tests can include reviewed credentials. Discovery accepts
+    // literal fixture values and checks public-control eligibility separately.
+    if (!discovery) assertCredentialsReviewed(definition);
     report.testId = definition.id;
     report.title = definition.title;
+    const unresolvedCoverage = coverageWarnings(definition);
+    if (unresolvedCoverage.length) report.coverageWarnings = unresolvedCoverage.map(row=>({id:row.id,text:row.text,issue:row.issue || "No valid executable step mapping."}));
     const timeout = options.timeoutMs ?? 5000;
     if (!Number.isInteger(timeout) || timeout < 1 || timeout > 60000)
       throw new Error("timeoutMs must be an integer between 1 and 60000");
@@ -97,26 +150,54 @@ export async function runTest(
       base.password
     )
       throw new Error("baseURL must be an HTTP(S) URL without credentials");
-    for (const step of definition.steps) {
+    const inspectIndex = definition.steps.findIndex(step => step.id === textCapture?.inspectStepId);
+    for (const [index, step] of definition.steps.entries()) {
       if (step.action.kind === "navigate") navigationURL(step.action.url, base);
       if (step.action.kind === "assert-url") navigationURL(step.action.expected, base);
+      if (discovery && (index ? step.action.kind !== "assert-text" && !discovery.has(step.id) : step.action.kind !== "navigate" || step.action.url !== base.href))
+        throw new DiscoveryRunFailure("setup");
+      if (discovery && step.action.kind === "assert-text") {
+        const independent = textCapture?.findSteps?.has(step.id);
+        if ((!step.action.expected.trim() && !(independent && inspectIndex > 0 && index >= inspectIndex && textCapture?.onResult)) ||
+            (!independent && (index <= 1 || !discovery.has(definition.steps[index - 1].id)))) throw new DiscoveryRunFailure("setup");
+      }
     }
-    await mkdir(outputDir, { recursive: true });
+    if (outputDir) await mkdir(outputDir, { recursive: true });
     browser =
       suppliedBrowser ?? (await chromium.launch({ headless: !options.headed }));
-    context = await browser.newContext({ serviceWorkers: "block" });
+    context = await browser.newContext({ serviceWorkers: "block", ...(discovery && { acceptDownloads: false }) });
     context.setDefaultTimeout(timeout);
     context.setDefaultNavigationTimeout(timeout);
     await installBrowserRequestPolicy(context, base.origin);
-    await context.tracing.start({
-      screenshots: true,
-      snapshots: true,
-      sources: true,
-    });
-    tracing = true;
+    if (outputDir) {
+      await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+      tracing = true;
+    }
     page = await context.newPage();
+    if (discovery) flowPage = await restrictFlowPage(context, page, base.href, timeout);
     report.status = "passed";
-    for (const step of definition.steps) {
+    // Capture at most four eligible clicks per run. Only a matching main
+    // document response supplies the status; missing status is partial evidence.
+    let documentURL="",documentStatus:number|null=null,transitionAttempts=0;
+    if(options.onVerifiedTransition)page.on("response",response=>{
+      try{
+        if(response.request().isNavigationRequest()&&response.frame()===page?.mainFrame()){
+          documentURL=response.url();documentStatus=response.status();
+        }
+      }catch{/* Detached frame or document response; no observation. */}
+    });
+    const observedDocumentStatus=(url:string)=>{
+      try{
+        const a=new URL(url),b=new URL(documentURL);
+        a.hash="";b.hash="";
+        return a.href===b.href?documentStatus:null;
+      }catch{return null;}
+    };
+    let visibleTextBeforeAction: Awaited<ReturnType<typeof captureVisibleFlowText>> | undefined;
+    let visibleTextAtStart: typeof visibleTextBeforeAction;
+    const initialRegionText = new Map<string, Awaited<ReturnType<typeof captureVisibleFlowText>>>();
+    let observationComplete = false;
+    for (const [index, step] of definition.steps.entries()) {
       const result: StepResult = {
         id: step.id,
         description: step.description,
@@ -130,15 +211,55 @@ export async function runTest(
         durationMs: 0,
       };
       report.steps.push(result);
-      if (report.status !== "passed") continue;
+      if (report.status !== "passed" || observationComplete) continue;
       const stepStarted = performance.now();
       let checkingAssertion = false;
+      let pinned: ElementHandle | undefined;
       try {
         const action = step.action;
+        if (action.kind === "assert-text") {
+          result.expected = action.expected;
+          result.exactTextRequired = requiresExactText(definition, step);
+          if (action.scope === "search-results") result.assertionScope = action.scope;
+          result.textMatch = action.match ?? "exact";
+        }
         if (action.kind === "navigate") {
-          await page.goto(navigationURL(action.url, base), {
+          const response = await page.goto(navigationURL(action.url, base), {
             waitUntil: "domcontentloaded",
           });
+          if (flowPage) {
+            await flowPage.check();
+            if (!response?.ok()) throw new DiscoveryRunFailure("setup");
+            if (textCapture?.findSteps?.size && textCapture.onResult) {
+              if (Array.from(textCapture.findSteps).some(id => !textCapture.headingSteps?.has(id) && !textCapture.regions?.has(id)))
+                visibleTextAtStart = await captureVisibleFlowText(page);
+              for (const region of textCapture.regions?.values() ?? []) {
+                const key = JSON.stringify(region);
+                if (!initialRegionText.has(key)) initialRegionText.set(key, await captureVisibleFlowText(page, { region }));
+              }
+            }
+          }
+        } else if (flowPage && action.kind === "assert-text") {
+          checkingAssertion = true;
+          const independent = textCapture?.findSteps?.has(step.id);
+          const region = textCapture?.regions?.get(step.id);
+          const headingsOnly = textCapture?.headingSteps?.has(step.id);
+          const before = headingsOnly ? undefined : region ? initialRegionText.get(JSON.stringify(region)) :
+            independent ? visibleTextAtStart : visibleTextBeforeAction;
+          if (!independent && !before) throw new DiscoveryRunFailure("action");
+          await flowPage.check();
+          const { observation, matched, areaError } = await observeFlowText(page, before, timeout, action.expected || undefined,
+            independent ? "visible" : "new", { region, headingsOnly, includeLocations: !!(independent && textCapture?.onResult && !region && !headingsOnly) });
+          await flowPage.check();
+          if (areaError) throw new DiscoveryRunFailure(areaError === "ambiguous" ? "textRegionAmbiguous" : "textRegionMissing");
+          if (textCapture?.inspectStepId === step.id) {
+            textCapture.onResult?.(step.id, observation);
+            observationComplete = true;
+          } else if (!matched) {
+            textCapture?.onResult?.(independent ? step.id : definition.steps[index - 1].id, observation);
+            const mismatch = headingsOnly ? "visibleHeadingMissing" : independent ? "visibleTextMissing" : "newTextMissing";
+            throw new DiscoveryRunFailure(observation.truncated ? "textCaptureLimit" : mismatch);
+          }
         } else if (action.kind === "assert-url") {
           checkingAssertion = true;
           result.expected = navigationURL(action.expected, base);
@@ -158,27 +279,36 @@ export async function runTest(
           // satisfy a search-result requirement. Inspect result CARDS only.
           checkingAssertion = true;
           result.expected = action.expected;
-          result.textMatch = "contains";
+          result.textMatch = action.match ?? "exact";
           const expected = normalize(action.expected);
-          const cards = page.locator(SEARCH_RESULT_ITEM_SELECTOR);
-          const escaped = expected.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
-          const matches = cards.filter({ hasText: new RegExp(escaped, "i") });
+          if (action.target.by === "role" && action.target.within) {
+            const scope = action.target.within;
+            await page.getByRole(scope.role).filter({has:page.getByText(scope.text,{exact:true})}).waitFor({state:"attached",timeout});
+          }
+          if (["text","intent","label","placeholder"].includes(action.target.by)) {
+            result.observedIsDiagnostic = true;
+            result.observed = "Search-result assertions require an explicit record locator, not a query-text or form locator";
+            throw new Error(result.observed);
+          }
+          const cards = locate(page, action.target);
           const deadline = performance.now() + timeout;
-          let found = false;
           while (true) {
             const count = await cards.count();
-            const matchedCount = await matches.count();
-            for (let i = 0; i < Math.min(matchedCount, 30); i++) {
-              const candidate = matches.nth(i);
-              if (!await candidate.isVisible()) continue;
-              result.observed = normalize(await candidate.innerText()).slice(0, 500);
-              found = true;
+            // hasText searches hidden descendants too. Match only rendered
+            // text from a visible record, then keep that same text as evidence.
+            const visibleRecords = await cards.filter({ visible: true }).evaluateAll(nodes =>
+              nodes.map(node => (node as HTMLElement).innerText ?? ""));
+            const matched = visibleRecords.map(normalize).find(value =>
+              action.match === "contains" ? value.includes(expected) : value === expected);
+            if (matched !== undefined) {
+              result.observedIsDiagnostic = false;
+              result.observed = matched.slice(0, 500);
               break;
             }
-            if (found) break;
+            result.observedIsDiagnostic = true;
             result.observed = count === 0
               ? "No identifiable search-result cards on the page"
-              : count + " result card(s) found, but none contains " + JSON.stringify(expected);
+              : count + " result card(s) found, but none " + (action.match === "contains" ? "contains " : "equals ") + JSON.stringify(expected) + " in visible record text";
             const remaining = deadline - performance.now();
             if (remaining <= 0) {
               throw new Error("Search-result assertion failed: " + result.observed +
@@ -188,7 +318,8 @@ export async function runTest(
           }
         } else {
           let target: Locator;
-          if (action.target.by === "intent") {
+          // Hover has a concrete locator by schema and must never invoke discovery.
+          if (action.kind !== "hover" && action.target.by === "intent") {
             const { locator, evidence } = await discoverTarget(
               page, action.target,
               action.kind === "uncheck" ? "check" :
@@ -198,31 +329,92 @@ export async function runTest(
             result.resolution = evidence;
             target = locator;
           } else {
+            if (action.target.by === "role" && "within" in action.target && action.target.within) {
+              const scope = action.target.within;
+              const container = page.getByRole(scope.role).filter({has:page.getByText(scope.text,{exact:true})});
+              // A strict wait refuses duplicate containers, even if just one contains the requested control.
+              await container.waitFor({state:"attached",timeout});
+            }
             target = locate(page, action.target);
-            // Backward compatibility for reviewed scripts whose AI draft
-            // confused visible placeholder text with a real HTML label.
-            // Never guess among several matches or change a saved locator.
-            if ((action.kind === "fill" || action.kind === "press") &&
-                action.target.by === "label" && await target.count() === 0) {
-              const alternative = page.getByPlaceholder(action.target.value, { exact: true });
-              if (await alternative.count() === 1 && await alternative.isVisible()) {
-                target = alternative;
-                result.resolution = {
-                  intent: action.target.value, method: "live-dom",
-                  tag: await alternative.evaluate(el => el.tagName.toLowerCase()),
-                  role: "textbox", name: action.target.value,
-                  nearby: "", locator: "exact placeholder fallback " +
-                    JSON.stringify(action.target.value),
-                  candidatesInspected: 1,
-                };
-              }
+
+          }
+          if (flowPage) {
+            await flowPage.check();
+            pinned = await pinFlowTarget(target, discovery!.get(step.id)!, action.kind, base.href);
+            await flowPage.check();
+            const next = definition.steps[index + 1];
+            if (textCapture?.afterStepId === step.id || next?.action.kind === "assert-text" && !textCapture?.findSteps?.has(next.id)) {
+              visibleTextBeforeAction = await captureVisibleFlowText(page);
             }
           }
-          if (action.kind === "click") await target.click();
-          else if (action.kind === "fill") await target.fill(action.value);
-          else if (action.kind === "check") await target.check();
-          else if (action.kind === "uncheck") await target.uncheck();
-          else if (action.kind === "select-option") await target.selectOption(action.value);
+          let controlObservation: ControlObservation | null = null;
+          let controlLabel:string|undefined;
+          if (options.onVerifiedControl) {
+            try {
+              let candidate = makeControlObservation(base.href, page.url(), action);
+              const locator=action.target;
+              if(candidate)controlLabel=locator.by==="role"?locator.name:locator.by==="label"||locator.by==="placeholder"?locator.value:undefined;
+              if (!candidate && result.resolution && action.target.by === "intent") {
+                const canonical = resolvedIntentLocator(action, result.resolution);
+                if (canonical) {
+                  const exact = locate(page, canonical);
+                  // The live intent resolver uses operation eligibility filters.
+                  // Never learn a broader locator unless it uniquely identifies
+                  // that exact same element without those filters.
+                  if (await exact.count() === 1 && await target.and(exact).count() === 1){
+                    candidate = makeControlObservation(base.href, page.url(), {...action,target:canonical} as TestAction);
+                    if(candidate)controlLabel=canonical.name;
+                  }
+                }
+              }
+              if (candidate && await target.count() === 1 && await target.isVisible())
+                controlObservation = candidate;
+            } catch { /* Learning must never change execution. */ }
+          }
+          if (pinned && discovery?.get(step.id)?.type === "file") await attachFlowDemoFile(pinned);
+          else if (action.kind === "click") {
+            let before:ApplicationDiscovery|undefined,observedName:string|undefined;
+            if(options.onVerifiedTransition&&transitionAttempts<4){
+              try{
+                const canonical=action.target.by==="intent"&&result.resolution
+                  ?resolvedIntentLocator(action,result.resolution):action.target;
+                if(canonical?.by==="role"&&canonical.role==="button"&&canonical.name&&
+                   canonical.name.length<=80&&Object.keys(canonical).every(k=>["by","role","name"].includes(k))){
+                  transitionAttempts++;
+                  const exact=page.getByRole("button",{name:canonical.name,exact:true});
+                  if(await exact.count()===1&&await target.count()===1&&await target.and(exact).count()===1&&await target.isVisible()&&await target.isEnabled()){
+                    before=await captureExecutionDiscovery(page,base.origin,observedDocumentStatus(page.url()));
+                    observedName=canonical.name;
+                  }
+                }
+              }catch{/* Optional observation never changes the action. */}
+            }
+            await (pinned ?? target).click();
+            if(before?.status==="observed"&&observedName){
+              try{
+                const after=await captureExecutionDiscovery(page,base.origin,observedDocumentStatus(page.url()));
+                const observation=makeExecutionTransition(before,after,base.origin,observedName);
+                if(observation)options.onVerifiedTransition?.(observation,step.id,observedName);
+              }catch{/* Optional observation never changes the verdict. */}
+            }
+          }
+          else if (action.kind === "hover") await target.hover();
+          else if (action.kind === "fill") {
+            const type = discovery?.get(step.id)?.type;
+            if (pinned && type && isFlowNativeValueType(type)) await fillNativeFlowValue(pinned, type, action.value);
+            else {
+              if (pinned && type === "number") await validateFlowNumber(pinned, action.value);
+              await (pinned ?? target).fill(action.value);
+            }
+          }
+          else if (pinned && discovery?.get(step.id)?.type === "disclosure" && (action.kind === "check" || action.kind === "uncheck"))
+            await setFlowDisclosure(pinned, action.kind === "check");
+          else if (action.kind === "check") await (pinned ?? target).check();
+          else if (action.kind === "uncheck") await (pinned ?? target).uncheck();
+          else if (action.kind === "select-option") {
+            if (pinned) await selectFlowOption(pinned, action.value);
+            else await target.selectOption(action.value);
+          }
           else if (action.kind === "press") await target.press(action.key);
           else if (action.kind === "assert-count") {
             // Zero elements is a valid expectation; do not require an attached target.
@@ -240,7 +432,21 @@ export async function runTest(
               }
               await delay(Math.min(50, remaining));
             }
+          } else if (action.kind === "assert-visible") {
+            // Visibility is existential over the original locator's match set.
+            // An explicit nth is already applied by locate(); never broaden it.
+            const deadline = performance.now() + timeout;
+            await target.first().waitFor({ state: "attached", timeout });
+            checkingAssertion = true;
+            result.expected = "visible";
+            // Filter before first(): a hidden first match must not mask a
+            // later visible match. Playwright retries against the live DOM.
+            await target.filter({ visible: true }).first().waitFor({
+              state: "visible", timeout: Math.max(1, Math.ceil(deadline - performance.now())),
+            });
+            result.observed = "visible";
           } else {
+            // Text comparisons still require exactly one element.
             // Missing or ambiguous targets are execution errors.
             await target.waitFor({ state: "attached", timeout });
             if ((await target.count()) !== 1)
@@ -264,11 +470,24 @@ export async function runTest(
                   );
                 }
                 const readTimeout = Math.max(150, Math.ceil(remaining));
-                result.observed = normalize(
-                  (await target.textContent({ timeout: readTimeout })) ?? "",
-                );
-                if (action.match === "contains"
-                  ? result.observed.includes(expectedText) : result.observed === expectedText) break;
+                // Read visibility and rendered text together so a hidden
+                // element cannot pass even an empty-text assertion. Never
+                // fall back to textContent, which includes hidden descendants.
+                const rendered = await target.evaluate(node => {
+                  if (!node.isConnected || !node.getClientRects().length ||
+                      getComputedStyle(node).visibility !== "visible" ||
+                      !node.getBoundingClientRect().width || !node.getBoundingClientRect().height) return null;
+                  return node instanceof HTMLElement ? node.innerText : null;
+                }, undefined, { timeout: readTimeout });
+                if (rendered !== null) {
+                  result.observed = normalize(rendered);
+                  result.observedIsDiagnostic = false;
+                  if (action.match === "contains"
+                    ? result.observed.includes(expectedText) : result.observed === expectedText) break;
+                } else {
+                  result.observed = "Assertion target is not visible or has no rendered HTML text";
+                  result.observedIsDiagnostic = true;
+                }
                 const timeLeft = deadline - performance.now();
                 if (timeLeft <= 0) {
                   throw new Error(
@@ -277,15 +496,32 @@ export async function runTest(
                 }
                 await delay(Math.min(50, timeLeft));
               }
-            } else {
-              result.expected = "visible";
-              await target.waitFor({ state: "visible", timeout });
-              result.observed = "visible";
             }
           }
+          // Only report after the actual action completed successfully.
+          // The review server stages observations for explicit human approval.
+          if (controlObservation) {
+            try { options.onVerifiedControl?.(controlObservation,step.id,controlLabel); }
+            catch { /* Learning must never change execution. */ }
+          }
+        }
+        if (flowPage && action.kind !== "navigate") await flowPage.check();
+        if (flowPage && textCapture?.afterStepId === step.id && visibleTextBeforeAction) {
+          const { observation } = await observeFlowText(page, visibleTextBeforeAction, timeout);
+          await flowPage.check();
+          textCapture.onResult?.(step.id, observation);
         }
         result.status = "passed";
       } catch (error) {
+        if (discovery) {
+          const failedTextCheck = error instanceof DiscoveryRunFailure &&
+            (error.reason === "newTextMissing" || error.reason === "visibleTextMissing" || error.reason === "textCaptureLimit" ||
+             error.reason === "visibleHeadingMissing" || error.reason === "textRegionMissing" || error.reason === "textRegionAmbiguous");
+          result.status = report.status = failedTextCheck && !flowPage?.blocked() ? "assertion-failed" : "execution-error";
+          result.error = flowPage?.blocked() ? flowRunMessage.navigation : error instanceof DiscoveryRunFailure ? error.message
+            : step.action.kind === "navigate" ? flowRunMessage.setup : flowRunMessage.action;
+          continue;
+        }
         result.status = checkingAssertion
           ? "assertion-failed"
           : "execution-error";
@@ -308,7 +544,7 @@ export async function runTest(
           } catch {
             // Keep the failed assertion even if diagnostic search fails.
           }
-        } else if (page && (step.action.kind === "click" || step.action.kind === "fill") &&
+        } else if (page && (step.action.kind === "click" || step.action.kind === "fill" || step.action.kind === "press") &&
           step.action.target.by !== "intent" && result.status === "execution-error" &&
           /Timeout.*exceeded|strict mode violation|waiting for getBy/i.test(message(error))) {
           try {
@@ -317,7 +553,7 @@ export async function runTest(
             // resolves to exactly one element. Never override app action failures.
             if (await currentLocator.count() !== 1) {
               const alternatives = await findLocatorAlternatives(
-                page, step.action.target, step.action.kind,
+                page, step.action.target, step.action.kind, step.description,
               );
               if (alternatives.candidates.length) result.locatorAlternatives = alternatives;
             } else if (step.action.kind === "click" &&
@@ -372,6 +608,7 @@ export async function runTest(
               const alternatives = await findAssertionAlternatives(
                 page, step.action.target, step.action.kind,
                 step.action.kind === "assert-text" ? step.action.expected : undefined,
+                step.action.kind === "assert-text",
               );
               result.assertionAlternatives = alternatives; // Keep original locator/query even with no suggested matches.
             }
@@ -389,17 +626,27 @@ export async function runTest(
             // Failed assertion and its screenshot remain available.
           }
         }
+        if (page && options.onElementSearchIndex && !page.isClosed()) {
+          try {
+            const entries = await captureElementSearchIndex(page);
+            options.onElementSearchIndex(step.id, entries);
+            result.elementSearchAvailable = entries.length > 0;
+          } catch {
+            // Optional evidence must not replace the original execution verdict.
+          }
+        }
         result.error = message(error);
         report.status = result.status;
       } finally {
+        if (pinned) await pinned.dispose().catch(() => {});
         result.durationMs = Math.round(performance.now() - stepStarted);
       }
     }
   } catch (error) {
     report.status = "execution-error";
-    report.error = message(error);
+    report.error = discovery ? flowRunMessage.setup : message(error);
   } finally {
-    if (report.status !== "passed" && page) {
+    if (outputDir && report.status !== "passed" && page) {
       try {
         await page.screenshot({
           path: join(outputDir, "failure.png"),
@@ -411,7 +658,7 @@ export async function runTest(
         report.evidenceErrors.push(`Screenshot: ${message(error)}`);
       }
     }
-    if (context && tracing) {
+    if (outputDir && context && tracing) {
       try {
         await context.tracing.stop(
           report.status === "passed"
@@ -424,6 +671,7 @@ export async function runTest(
       }
     }
     try {
+      await flowPage?.settle();
       await context?.close();
     } catch (error) {
       report.evidenceErrors.push(`Context cleanup: ${message(error)}`);
@@ -436,11 +684,10 @@ export async function runTest(
       }
     }
     report.durationMs = Math.round(performance.now() - started);
-    await mkdir(outputDir, { recursive: true });
-    await writeFile(
-      join(outputDir, "report.json"),
-      JSON.stringify(report, null, 2) + "\n",
-    );
+    if (outputDir) {
+      await mkdir(outputDir, { recursive: true });
+      await writeFile(join(outputDir, "report.json"), JSON.stringify(report, null, 2) + "\n");
+    }
   }
   return report;
 }

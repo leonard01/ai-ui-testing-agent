@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "LOCAL-LONG02",
+      "url": "http://127.0.0.1:3000/",
+      "description": "Add a task called Review report.\nAdd a task called Prepare presentation.\nVerify that both tasks are visible.\nDelete Review report.\nVerify that Review report is no longer visible.\nDelete Prepare presentation.\nVerify that Prepare presentation is no longer visible.",
+      "mode": "generation-only",
+      "source": "User-reported exact reproduction, #125",
+      "promptVerified": true
+    },
+    {
+      "id": "XS01",
+      "url": "https://demo.playwright.dev/todomvc/",
+      "description": "Add \"Review report\"; verify visible.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS02",
+      "url": "https://demo.playwright.dev/todomvc/",
+      "description": "Add \"Review report\" and \"Prepare presentation\"; verify both visible.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS03",
+      "url": "https://demo.playwright.dev/todomvc/",
+      "description": "Add \"Review report\"; mark completed; select Completed filter; verify visible; independently check completion and filter.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS04",
+      "url": "https://demo.playwright.dev/todomvc/",
+      "description": "Add \"Alpha\" and \"Beta\"; complete Alpha; select Active; verify Beta visible; independently check Alpha excluded.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS05",
+      "url": "https://demo.playwright.dev/todomvc/",
+      "description": "Add \"Alpha\" and \"Beta\"; delete Alpha; verify Beta remains; independently check Alpha absent.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS06",
+      "url": "https://www.saucedemo.com/",
+      "description": "Log in; add Sauce Labs Backpack; open cart; verify Backpack visible.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS07",
+      "url": "https://www.saucedemo.com/",
+      "description": "Log in; add Backpack and Bike Light; open cart; verify both visible.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS08",
+      "url": "https://www.saucedemo.com/",
+      "description": "Log in; add both; open cart; remove Backpack; verify Bike Light visible; independently check Backpack absent.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS09",
+      "url": "https://www.saucedemo.com/",
+      "description": "Log in; sort price low to high; open Sauce Labs Onesie; verify title; return to products; independently check sorting.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS10",
+      "url": "https://www.saucedemo.com/",
+      "description": "Log in; open cart without adding products; verify Your Cart heading; independently check empty cart.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS11",
+      "url": "https://www.selenium.dev/selenium/web/web-form.html",
+      "description": "Enter \"Example\" into Text input; verify value independently.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS12",
+      "url": "https://www.selenium.dev/selenium/web/web-form.html",
+      "description": "Select Two from Dropdown (select); verify selected value independently.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS13",
+      "url": "https://www.selenium.dev/selenium/web/web-form.html",
+      "description": "Check Default checkbox; verify checked state independently.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS14",
+      "url": "https://www.selenium.dev/selenium/web/web-form.html",
+      "description": "Select Default radio; verify selected state independently.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS15",
+      "url": "https://www.selenium.dev/selenium/web/web-form.html",
+      "description": "Enter dummy text and submit form; verify Received! message.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS16",
+      "url": "https://the-internet.herokuapp.com/dynamic_loading/1",
+      "description": "Click Start; verify Hello World! visible.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS17",
+      "url": "https://the-internet.herokuapp.com/dynamic_loading/2",
+      "description": "Click Start; verify Hello World! visible.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS18",
+      "url": "https://the-internet.herokuapp.com/add_remove_elements/",
+      "description": "Click Add Element twice; verify two Delete buttons (or independently count).",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS19",
+      "url": "https://the-internet.herokuapp.com/add_remove_elements/",
+      "description": "Click Add Element; click Delete; verify Add Element visible; independently check Delete absent.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS20",
+      "url": "https://the-internet.herokuapp.com/checkboxes",
+      "description": "Check first checkbox; verify state independently; record ambiguity if not resolvable.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS21",
+      "url": "https://the-internet.herokuapp.com/",
+      "description": "Open Dropdown; verify Dropdown List heading.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS22",
+      "url": "https://the-internet.herokuapp.com/dropdown",
+      "description": "Select Option 2; independently verify selected value.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS23",
+      "url": "https://the-internet.herokuapp.com/",
+      "description": "Open Checkboxes; verify Checkboxes heading.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS24",
+      "url": "https://the-internet.herokuapp.com/",
+      "description": "Open Inputs; enter 42; independently verify value.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    },
+    {
+      "id": "XS25",
+      "url": "https://the-internet.herokuapp.com/",
+      "description": "Open Dynamic Loading; open Example 2; verify Start visible.",
+      "mode": "generation-only",
+      "source": "docs/cross-site-live-baseline.md",
+      "note": "Source contains combined instructions and independent observations; review and freeze exact prompt before live submission."
+    }
+  ]
+}

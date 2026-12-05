@@ -27,22 +27,150 @@ async function request(url: string, body: unknown) {
   });
   return { status: response.status, body: await response.json() };
 }
-async function seedHistoricalRun(dir: string, url: string | null, time: string) {
+async function seedHistoricalRun(dir: string, url: string | null, time: string, options: {
+  title?: string;
+  verdict?: "passed" | "assertion-failed" | "execution-error";
+  state?: "finished" | "error" | "running";
+  suiteId?: string;
+} = {}) {
   const id = randomUUID();
   const folder = join(dir, "run-results", id);
   await mkdir(folder, { recursive: true });
   const report = {
-    schemaVersion: 1, testId: id, title: "Historical case " + id.slice(0, 8),
-    status: "passed", startedAt: time, durationMs: 120,
+    schemaVersion: 1, testId: id, title: options.title ?? "Historical case " + id.slice(0, 8),
+    status: options.verdict ?? "passed", startedAt: time, durationMs: 120,
     steps: [], artifacts: {}, evidenceErrors: [],
   };
-  await writeFile(join(folder, "report.json"), JSON.stringify(report));
+  const state = options.state ?? "finished";
+  if (state === "finished") await writeFile(join(folder, "report.json"), JSON.stringify(report));
   await writeFile(join(folder, "run-metadata.json"), JSON.stringify({
     schemaVersion: 1, fileId: "reviewed-1700000000000-deadbeef.json",
-    startedAt: time, state: "finished", ...(url ? { baseURL: url } : {}),
+    startedAt: time, state, suiteId: options.suiteId, ...(url ? { baseURL: url } : {}),
+    ...(state === "error" ? { error: "Synthetic runner error for the original report only" } : {}),
   }));
   return id;
 }
+
+test.describe("Run trends", () => {
+  test.use({ timezoneId: "Europe/London" });
+
+  test("switches heatmap outcomes and charts, opens the recorded run and preserves day and scope", async ({ browser, page }) => {
+    const dir = await mkdtemp(join(tmpdir(), "history-trends-"));
+    let server: Server | undefined;
+    const site = "https://tasks.example.test";
+    const otherSite = "https://catalogue.example.test";
+    const suiteId = randomUUID();
+    const fileId = "reviewed-1700000000000-deadbeef.json";
+    const instant = "2026-07-10T23:20:00.000Z";
+    const earlier = "2026-07-10T22:59:00.000Z";
+    try {
+      const single = await seedHistoricalRun(dir, site + "/tasks?private=unused", instant, { title: "Standalone pass" });
+      const suitePass = await seedHistoricalRun(dir, site, instant, { title: "Suite pass", suiteId });
+      const failure = await seedHistoricalRun(dir, site, "2026-07-10T23:25:00.000Z", { title: "Wrong task count", verdict: "assertion-failed", suiteId });
+      const error = await seedHistoricalRun(dir, site, "2026-07-10T23:29:00.000Z", { state: "error", suiteId });
+      const reportError = await seedHistoricalRun(dir, site, "2026-07-09T23:29:00.000Z", { title: "Navigation error", verdict: "execution-error" });
+      await seedHistoricalRun(dir, site, earlier, { title: "Earlier pass" });
+      await seedHistoricalRun(dir, site, "2026-07-09T21:00:00.000Z", { title: "Passing day" });
+      await seedHistoricalRun(dir, site, instant, { state: "running" });
+      await seedHistoricalRun(dir, otherSite, instant, { title: "Catalogue pass" });
+      const suite = join(dir, "run-results", "suites", suiteId);
+      await mkdir(suite, { recursive: true });
+      await writeFile(join(suite, "report.json"), JSON.stringify({
+        id: suiteId, state: "finished", startedAt: instant, finishedAt: "2026-07-10T23:30:00.000Z", baseURL: site,
+        tests: [
+          { fileId, title: "Suite pass", state: "finished", verdict: "passed", runId: suitePass },
+          { fileId, title: "Wrong task count", state: "finished", verdict: "assertion-failed", runId: failure },
+          { fileId, title: "Could not run", state: "error", runId: error },
+        ],
+      }));
+
+      let app = await start(dir, browser);
+      server = app.server;
+      const params = new URLSearchParams({ siteUrl: site, through: "2026-07-12", days: "7", timeZone: "Europe/London" });
+      const readTrends = async () => (await (await fetch(app.url + "/api/history/trends?" + params)).json());
+      const initial = await readTrends();
+      expect(initial).toMatchObject({ available: { first: "2026-07-09", last: "2026-07-11" }, sites: [otherSite, site] });
+      expect(initial.days).toHaveLength(7);
+      expect(initial.days.find((day: { date: string }) => day.date === "2026-07-11")).toMatchObject({
+        counts: { passed: 2, "assertion-failed": 1, "execution-error": 1 },
+        runs: [
+          { id: error, verdict: "execution-error" }, { id: failure, verdict: "assertion-failed" },
+          ...[single, suitePass].sort().reverse().map(id => ({ id, verdict: "passed" })),
+        ],
+      });
+      expect(initial.days.find((day: { date: string }) => day.date === "2026-07-10")).toMatchObject({
+        counts: { passed: 1, "assertion-failed": 0, "execution-error": 1 },
+        runs: [expect.objectContaining({ verdict: "passed" }), expect.objectContaining({ id: reportError })],
+      });
+      expect(JSON.stringify(initial)).not.toMatch(/private=unused|Synthetic runner error|\bsteps\b|\bartifacts\b/);
+      for (const query of ["days=31", "through=2026-02-30", "timeZone=Unknown%2FZone"]) {
+        expect((await fetch(app.url + "/api/history/trends?" + query)).status).toBe(400);
+      }
+
+      await page.goto(app.url);
+      await page.getByRole("button", { name: "Test Execution History", exact: true }).click();
+      await page.getByRole("button", { name: "Run trends", exact: true }).click();
+      const trends = page.getByRole("region", { name: "Run trends" });
+      const chart = trends.locator("#history-trend-chart");
+      const through = trends.getByLabel("Through");
+      await through.fill("2026-07-12");
+      const dayCell = chart.locator('button[data-date="2026-07-11"]');
+      await expect(dayCell).toHaveAttribute("data-count", "3");
+      await trends.getByLabel("Website", { exact: true }).selectOption(site);
+      await expect(dayCell).toHaveAttribute("data-count", "2");
+      await dayCell.click();
+      await expect(dayCell).toHaveAttribute("aria-pressed", "true");
+      await expect(dayCell).toHaveCSS("background-color", "rgb(107, 197, 144)");
+      const rows = trends.getByRole("table").getByRole("row");
+      await expect(rows.nth(1)).toContainText(/Standalone pass|Suite pass/);
+      await expect(rows).toHaveCount(3);
+      await trends.getByRole("radio", { name: "Failed", exact: true }).check();
+      await expect(dayCell).toHaveAttribute("data-count", "2");
+      await expect(dayCell).toHaveCSS("background-color", "rgb(239, 156, 166)");
+      await expect(rows.nth(1)).toContainText("Execution error");
+      await expect(rows.nth(2)).toContainText("Wrong task count");
+      await rows.nth(2).getByRole("button", { name: "Open run" }).click();
+      await expect(page.locator("#run-report-meta")).toContainText(failure);
+      await page.getByRole("button", { name: "Back to history", exact: true }).click();
+      await expect(dayCell).toHaveAttribute("aria-pressed", "true");
+      await expect(trends.getByRole("radio", { name: "Failed", exact: true })).toBeChecked();
+      await expect(trends.getByLabel("Inspect day")).toHaveValue("2026-07-11");
+      await expect(through).toHaveValue("2026-07-12");
+      await expect(trends.getByLabel("Website", { exact: true })).toHaveValue(site);
+
+      const chartType = trends.getByLabel("Chart type");
+      await chartType.selectOption("bars");
+      await expect(chart.getByRole("img", { name: /^Stacked bars/ })).toBeVisible();
+      await expect(rows).toHaveCount(5);
+      await chartType.selectOption("line");
+      await expect(chart.getByRole("img", { name: /^Line chart/ })).toBeVisible();
+      await expect(rows).toHaveCount(5);
+      await expect(trends.locator("#history-trend-status")).toHaveText("2 passed · 1 assertion failed · 1 execution error");
+      await chartType.selectOption("heatmap");
+      await expect(dayCell).toHaveCSS("background-color", "rgb(239, 156, 166)");
+      await chart.locator('button[data-date="2026-07-12"]').click();
+      await expect(trends.locator("#history-trend-status")).toHaveText("No retained runs on this day.");
+      const passingDay = chart.locator('button[data-date="2026-07-09"]');
+      await passingDay.click();
+      await expect(passingDay.locator("strong")).toHaveText("0");
+      await expect(trends.locator("#history-trend-status")).toHaveText("No failed runs on this day.");
+      await trends.getByLabel("Inspect day").selectOption("2026-07-10");
+      await expect(trends.locator("#history-trend-status")).toHaveText("0 assertion failed · 1 execution error");
+      await trends.getByLabel("Date range").selectOption("30");
+      await expect(chart.locator("button[data-date]")).toHaveCount(30);
+      await expect(trends.getByLabel("Inspect day")).toHaveValue("2026-07-10");
+
+      await stop(server);
+      server = undefined;
+      app = await start(dir, browser);
+      server = app.server;
+      expect(await readTrends()).toEqual(initial);
+    } finally {
+      if (server) await stop(server);
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
 async function seedMany(dir: string) {
   const websiteA = "https://www.saucedemo.com";
   const websiteB = "https://demo.playwright.dev";
@@ -90,7 +218,11 @@ test("website suite dropdown paginates 10 executions and includes singles withou
     await page.goto(app.url);
     await expect(page.locator("#history-panel")).toBeHidden();
     await expect(page.locator("#history-suite-list .history-entry")).toHaveCount(0);
-    await page.getByRole("button", { name: "Show History" }).click();
+    await page.locator("#nav-diagnostics").click();
+    await expect(page.locator("#history-site")).toHaveValue("__all__");
+    await expect(page.locator("#history-suite-list .history-entry")).toHaveCount(10);
+    await expect(page.locator("#history-page-info")).toContainText("Page 1 of 2");
+    await page.locator("#history-site").selectOption(websiteA);
     await expect(page.locator("#history-site")).toHaveValue(websiteA);
     await expect(page.locator("#history-suite-list .history-entry")).toHaveCount(10);
     await expect(page.locator("#history-suite-list .history-entry").first())
@@ -105,9 +237,9 @@ test("website suite dropdown paginates 10 executions and includes singles withou
     await page.locator("#history-site").selectOption(websiteB);
     await expect(page.locator("#history-suite-list .history-entry")).toHaveCount(3);
     await expect(page.locator("#history-page-info")).toContainText("Page 1 of 1");
-    await page.getByRole("button", { name: "Hide History" }).click();
+    await page.locator("#nav-run").click();
     await expect(page.locator("#history-panel")).toBeHidden();
-    await page.getByRole("button", { name: "Show History" }).click();
+    await page.locator("#nav-diagnostics").click();
     await expect(page.locator("#history-site")).toHaveValue(websiteB);
     await expect(page.locator("#history-suite-list .history-entry")).toHaveCount(3);
   } finally {
@@ -137,15 +269,20 @@ test("Delete All History requires confirmation, removes reports globally but kee
     })).status).toBe(400);
 
     await page.goto(app.url);
-    await page.getByRole("button", { name: "Show History" }).click();
+    await page.locator("#nav-diagnostics").click();
     await expect(page.locator("#history-suite-list .history-entry")).toHaveCount(10);
+    await page.getByRole("button", { name: "Run trends", exact: true }).click();
+    await page.getByLabel("Through").fill("2026-11-21");
+    await expect(page.locator('#history-trend-chart button[data-date="2026-11-21"]')).toHaveAttribute("data-count", "16");
     page.once("dialog", (dialog) => dialog.dismiss());
     await page.getByRole("button", { name: "Delete All History" }).click();
     const stillThere = await (await fetch(app.url + "/api/history")).json();
     expect(stillThere.sites).toHaveLength(3);
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Delete All History" }).click();
-    await expect(page.locator("#history-status")).toContainText("No completed execution history");
+    await expect(page.locator("#history-status")).toContainText("0 of 0 saved executions");
+    await expect(page.locator("#history-trend-coverage")).toContainText("No retained runs for this website");
+    await expect(page.locator('#history-trend-chart button[data-date="2026-11-21"]')).toHaveAttribute("data-empty", "true");
     await expect(page.locator("#history-suite-list .history-entry")).toHaveCount(0);
     expect((await (await fetch(app.url + "/api/history")).json()).sites).toHaveLength(0);
     expect((await fetch(app.url + "/api/runs/" + seeded.ids[0])).status).toBe(404);

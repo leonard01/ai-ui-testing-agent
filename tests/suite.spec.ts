@@ -160,6 +160,7 @@ test("suite holds the shared execution lock and forbids replacing queued cases",
 
 test("suite UI selects saved cases and drills into failure evidence", async ({ page }) => {
   await page.goto(url);
+  await page.locator("#nav-run").click();
   await page.getByLabel("Test suite (website URL)").selectOption("__legacy__");
   const list = page.locator("#suite-test-list input[type=checkbox]");
   await expect(list).toHaveCount(3);
@@ -167,11 +168,22 @@ test("suite UI selects saved cases and drills into failure evidence", async ({ p
   await list.nth(1).check();
   await expect(page.locator("#suite-selection-status")).toContainText("2 tests selected");
   await expect(page.getByRole("button", { name: "Run selected suite" })).toBeEnabled();
-  await page.getByRole("button", { name: "Run selected suite" }).click();
+  let releasePolling!: () => void;
+  const polling = new Promise<void>(resolve => { releasePolling = resolve; });
+  await page.route(/\/api\/suites\/[a-f0-9-]{36}$/, async route => {
+    await polling;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await page.getByRole("button", { name: "Run selected suite" }).click();
+    await expect(page.locator("#suite-status")).toContainText("Suite running");
+    await expect(page.locator("#suite-result-filter")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Copy suite summary" })).toHaveCount(0);
+  } finally { releasePolling(); }
   await expect(page.locator("#suite-status")).toContainText("Suite complete", { timeout: 30000 });
-  await expect(page.locator("#suite-summary")).toContainText("1 passed, 1 failed");
+  await expect(page.locator("#suite-summary")).toContainText("1 passed, 1 assertion failed, 0 execution errors");
   await expect(page.locator("#suite-results .run-step")).toHaveCount(2);
-  await expect(page.locator("#suite-results")).toContainText("ASSERTION-FAILED");
+  await expect(page.locator("#suite-results")).toContainText("Assertion failed");
   await expect(page.getByRole("link", { name: "Open suite JSON report" })).toBeVisible();
   const button = page.getByRole("button", { name: "View details for Expected failure" });
   await button.click();
@@ -183,9 +195,10 @@ test("suite UI selects saved cases and drills into failure evidence", async ({ p
 
 test("Run Tests panel contains both one-script tools and multi-script execution without a separate upper selector", async ({ page }) => {
   await page.goto(url);
+  await page.locator("#nav-run").click();
   await page.getByLabel("Test suite (website URL)").selectOption("__legacy__");
   const panel = page.locator("#suite-panel");
-  await expect(panel.getByRole("heading", { name: "Run Tests", exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Select tests", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Run a test suite" })).toHaveCount(0);
   // Everything lives in one panel: website, script selection, shared timeout,
   // edit/delete/export/traceability, single run and batch selection.
@@ -199,8 +212,8 @@ test("Run Tests panel contains both one-script tools and multi-script execution 
 
   await selectSavedScript(page, fileIds[0]);
   await expect(panel.getByRole("button", { name: "Run selected test" })).toBeEnabled();
-  await expect(panel.getByRole("button", { name: "Edit selected saved test in review form" })).toBeEnabled();
-  await expect(panel.getByRole("button", { name: "Delete selected test script" })).toBeEnabled();
+  await expect(panel.getByRole("button", { name: "Edit test" })).toBeEnabled();
+  await expect(panel.getByRole("button", { name: "Delete test" })).toBeEnabled();
   await expect(panel.getByRole("link", { name: "Export Playwright (.spec.ts)" })).toHaveAttribute(
     "href", /\/api\/tests\/reviewed-.*\/export\.ts\?/);
   await expect(panel.getByRole("link", { name: "View requirement matrix (JSON)" })).toBeVisible();
@@ -209,6 +222,9 @@ test("Run Tests panel contains both one-script tools and multi-script execution 
   await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 25000 });
   await expect(page.locator("#run-summary")).toContainText("PASSED");
 
+  await expect(page.locator("#execution-panel")).toBeHidden();
+  await expect(page.locator("#results-panel")).toBeVisible();
+  await page.locator("#nav-run").click();
   const boxes = panel.locator("#suite-test-list input[type=checkbox]");
   await boxes.nth(0).check();
   await boxes.nth(1).check();
@@ -216,7 +232,9 @@ test("Run Tests panel contains both one-script tools and multi-script execution 
   await panel.getByRole("button", { name: "Run selected suite" }).click();
   await expect(page.locator("#suite-status")).toContainText("Suite complete", { timeout: 30000 });
   await expect(page.locator("#suite-results .run-step")).toHaveCount(2);
-  // History must stay below both result sections.
-  await expect(page.locator("#history-controls")).toBeVisible();
-  await expect(page.locator("#history-panel")).toBeHidden();
+  // Results must not expose configuration controls; history belongs to Diagnostics.
+  await expect(page.locator("#execution-panel")).toBeHidden();
+  await expect(page.locator("#history-controls")).toBeHidden();
+  await page.locator("#nav-diagnostics").click();
+  await expect(page.locator("#diagnostics-panel #history-panel")).toBeVisible();
 });

@@ -18,6 +18,10 @@ There is **no separate Individual runs history list**. Every new single-script r
 
 Previously recorded runs without a valid website URL remain accessible under **Older / unknown website**. Website history remains visible even if the approved test scripts were subsequently deleted.
 
+## Run trends
+
+Open **Run trends** in History to see retained individual test runs by start date in your browser's time zone. Select a website and a seven- or 30-day window. The heatmap switches between passed and failed runs. Stacked bars and lines show passed runs, assertion failures and execution errors separately. Use **Inspect day** or select a heatmap day to reopen a run. Each retained suite member counts once. Suite summaries add no extra runs.
+
 ## Delete All History
 
 **Delete All History** (inside the expanded history section) permanently deletes **all website suites' execution histories**, including run reports, screenshots, traces and saved batch summaries. This is global, **not limited to the selected website**. The browser asks for explicit confirmation; the server also requires an exact deletion confirmation token.

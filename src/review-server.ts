@@ -1,3 +1,4 @@
+import { estimateModelTokens } from "./token-estimation.js";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, type Dirent } from "node:fs";
 import { mkdir, readFile, readdir, rm, unlink, writeFile, rmdir } from "node:fs/promises";
@@ -6,17 +7,47 @@ import { join, resolve, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { generateDraft, GeneratedDraftValidationError, InspectionAccessError, type ModelProvider } from "./generation.js";
+import { assertInstructionCoverageReviewed } from "./requirement-preservation.js";
 import { draftQualityWarnings } from "./draft-diagnostics.js";
 import { generateIncrementalProposal } from "./incremental-generation.js";
 import { fixtureProvider } from "./local-providers.js";
-import { groqProvider, GroqProviderError, GroqTransportError } from "./hosted-providers.js";
+import { effectiveGroqMode, requestGroq, GroqProviderError, GroqTransportError } from "./hosted-providers.js";
+import { createUsageStore, summarizeUsage, type UsageRecord } from "./ai-usage.js";
+import { createResponseCapture } from "./response-diagnostics.js";
 import { parseTestDefinition } from "./schema.js";
+import { requiresExactText } from "./assertion-repair-policy.js";
 import { assertCredentialsReviewed, unresolvedCredentialSteps } from "./credential-guard.js";
-import { getApplicationMemory, getMemorySuggestions, observeSuccessfulRun } from "./application-memory.js";
+import { getApplicationMemory, type MemorySuggestion } from "./application-memory.js";
+import { getControlMemoryContext, retainApprovedControls, classifyControlObservation, type ControlObservation } from "./control-memory.js";
+import { retainApprovedTransitions, classifyTransitionObservation, type ExecutionTransition } from "./execution-transition-memory.js";
 import { listDraftsWithDiagnostics, readDraft, saveDraft, draftSchema, deleteDraft } from "./draft-storage.js";
 import { ensureAllowedNavigation } from "./inspect.js";
-import { searchCapturedAssertionText, type AssertionSearchEntry } from "./discovery.js";
-import { runTest } from "./runner.js";
+import {filterInitialMemoryHints} from "./initial-memory-validation.js";
+import { discoverApplication, saveApplicationDiscovery, discoveryPageURLs, discoverApplicationPages, discoveryLimits, scanPageElements } from "./application-discovery.js";
+import { canonicalDiscoveryPageURL, createDiscoveryElementStore, DiscoveryElementStoreError } from "./discovery-element-store.js";
+import { createManualDiscoveryFlowStore } from "./manual-discovery-flow-store.js";
+import { runMappedManualFlow, verifyManualDiscoveryFlow } from "./manual-discovery-flow-verification.js";
+import { flowRunMessage } from "./discovery-flow-run-policy.js";
+import { createSavedFlowTests, isSavedFlowTest, savedFlowTestView } from "./saved-flow-tests.js";
+import { createDiscoveryScanHistory } from "./discovery-scan-history.js";
+import { createGuidedDiscovery } from "./guided-discovery.js";
+import { readDiscoveryFlowWorkspace, saveDiscoveryFlowWorkspace, DiscoveryFlowStorageError } from "./discovery-flow-storage.js";
+import { DiscoveryCredentialVaultError } from "./discovery-credential-vault.js";
+import { createDiscoveryCredentials } from "./discovery-credentials.js";
+import { createManualDiscoveryAccounts } from "./manual-discovery-accounts.js";
+import { createManualDiscoveryCredentialStore } from "./manual-discovery-credentials.js";
+import { runManualCredentialFlow } from "./manual-credential-flow-runner.js";
+import { createDiscoveryAuth, supportsDiscoveryAuthEntry } from "./discovery-auth.js";
+import { suggestDiscoveryAuthentication } from "./discovery-auth-suggestions.js";
+import { readDiscoveryKnowledge, updateDiscoveryName, updateDiscoveryNames } from "./discovery-knowledge.js";
+import { getReconciledDiscoveryHints } from "./discovery-generation.js";
+import { searchCapturedAssertionText, searchCapturedElements, type ElementSearchEntry, type AssertionSearchEntry } from "./discovery.js";
+import { runTest, type RunOptions } from "./runner.js";
+import { renderRunReportHtml, runReportContentPolicy } from "./run-report-html.js";
+import { historySiteOf, runTrends } from "./run-trends.js";
+import {makeExecutionApproval,executionStepFingerprint} from "./execution-approval.js";
+import {makeGenerationMemoryTrace,saveGenerationMemoryTrace,readGenerationMemoryTrace,memoryTraceEntry,memoryTraceSource} from "./generation-memory-trace.js";
+import {readExecutionQuarantine,isExecutionQuarantined,quarantineExecutionStep} from "./execution-memory-quarantine.js";
 import { preflightSelectors } from "./preflight.js";
 import { generatePlaywrightSpec } from "./export.js";
 import { buildTraceabilityReport } from "./traceability.js";
@@ -31,6 +62,13 @@ const MAX_RUN_HISTORY = 1000;
 const MAX_SUITE_HISTORY = 1000;
 const HISTORY_PAGE_SIZE = 10;
 const MAX_SUITE_CASES = 10;
+const MAX_ELEMENT_EVIDENCE_RUNS = 20;
+const ELEMENT_EVIDENCE_TTL_MS = 30 * 60 * 1000;
+const advancedDiscoveryRoutes = new Set([
+  "/api/discovery-knowledge", "/api/discovery-knowledge/name", "/api/discovery-knowledge/names",
+  "/api/discover-application", "/api/discover-pages", "/api/guided-discovery/start",
+  "/api/guided-discovery/capture", "/api/guided-discovery/attest", "/api/guided-discovery/close",
+]);
 
 type RunJob = {
   id: string;
@@ -42,8 +80,10 @@ type RunJob = {
   error?: string;
   /** Short-lived DOM evidence held in memory, never included in reports. */
   assertionSearchIndex?: Map<string, AssertionSearchEntry[]>;
+  elementSearchIndex?: { capturedAt: number; entries: Map<string, ElementSearchEntry[]> };
   suiteId?: string;
   baseURL?: string;
+  learning?: {capturedAt:number;controls:Map<string,ControlObservation>;transitions:Map<string,ExecutionTransition>;labels:Map<string,string>;approved:Set<string>};
 };
 
 type SuiteEntry = {
@@ -135,7 +175,7 @@ function verifyNavigations(definition: TestDefinition, base: URL): void {
 
 function firstFailure(report: RunReport) {
   return report.steps.find((step) =>
-    step.status === "assertion-failed" || step.status === "execution-error",
+    step?.status === "assertion-failed" || step?.status === "execution-error",
   );
 }
 
@@ -148,6 +188,11 @@ export function diagnoseRun(report: RunReport): { kind: string; explanation: str
   };
   const step = firstFailure(report);
   const error = step?.error ?? report.error ?? "";
+  if (report.executionKind === "saved-flow") return {
+    kind: report.error ? "flow-setup" : "flow-interaction",
+    explanation: error || "The saved-flow run could not complete.",
+    suggestion: "Check the page or update the flow in Discovery, then generate and review a new test.",
+  };
   if (report.status === "assertion-failed") return {
     kind: "assertion-mismatch",
     explanation: "The browser found the assertion target, but its content did not match the expected result.",
@@ -175,22 +220,186 @@ export function diagnoseRun(report: RunReport): { kind: string; explanation: str
   };
 }
 
+// Share only a small projection of a report. Arbitrary runner messages can
+// contain entered values, local paths, or URLs even when the target is ordinary.
+const savedFlowDiagnostics = new Set<string>(Object.values(flowRunMessage));
+const sensitiveReportLabel = /\b(?:login|log in|sign[ -]?in|user[ -]?name|password|passcode|passphrase|credentials?|token|secret|api[ _-]?key|authorization|bearer)\b/iu;
+const privateReportText = /[A-Za-z][A-Za-z0-9+.-]*:\/\/|www\.|[\\/][A-Za-z0-9_.~-]+[\\/]|(?:^|\s)[/\\]\S|\b[A-Z]:[\\/]|@|[A-Za-z0-9_-]{30,}|[\u0000-\u001f\u007f]/iu;
+// Descriptions of value-entry actions can include their authored inputs.
+const portableStepNameKinds = new Set(["click", "hover", "check", "uncheck", "assert-text", "assert-visible", "assert-count"]);
+
+function containsPrivateReportText(value: unknown) {
+  return typeof value === "string" && (sensitiveReportLabel.test(value) || privateReportText.test(value));
+}
+
+function shareReportText(value: unknown) {
+  return typeof value === "string" && value.length <= 500 && !containsPrivateReportText(value) ? value : undefined;
+}
+
+function failureShareDetails(report: RunReport, diagnosis: ReturnType<typeof diagnoseRun>) {
+  const step = firstFailure(report);
+  const comparable = step?.status === "assertion-failed" &&
+    (step.actionKind === "assert-text" || step.actionKind === "assert-count" || step.actionKind === "assert-visible");
+  const sensitive = [report.title, step?.description, step?.expected, step?.observed]
+    .some(containsPrivateReportText);
+  const rawError = step?.error ?? report.error;
+  const diagnostic = report.executionKind === "saved-flow"
+    ? rawError && savedFlowDiagnostics.has(rawError) ? rawError : undefined
+    : diagnosis.kind === "assertion-mismatch" && step?.observedIsDiagnostic
+      ? "The runner could not record a comparison value for this assertion."
+      : diagnosis.explanation;
+  return {
+    testName: !sensitive ? shareReportText(report.title) : undefined,
+    stepDescription: comparable && !sensitive ? shareReportText(step.description) : undefined,
+    expected: comparable && !sensitive ? shareReportText(step.expected) : undefined,
+    observed: comparable && !sensitive && !step.observedIsDiagnostic ? shareReportText(step.observed) : undefined,
+    diagnostic,
+  };
+}
+
 /**
  * Lightweight loopback-only test review UI. No API keys are sent to the browser.
  * Saving an approved draft never executes it. Safe for local development only:
  * there is deliberately no public-network listener or user authentication.
  */
-export async function createReviewServer(outputDir = "generated", suppliedBrowser?: Browser, groqOverride?: ModelProvider) {
-  const html = await readFile(new URL("../demo/review.html", import.meta.url));
+export async function createReviewServer(outputDir = "generated", suppliedBrowser?: Browser, groqOverride?: ModelProvider, discoveryVaultKey?: string,
+  authenticationDiscovery = false, { experimentalMemory = false, advancedDiscovery: guidedDiscoveryOptIn = false, manualCredentialDiscovery = false } = {}) {
+  // Only an isolated server created for tests or benchmarks can opt in.
+  const advancedDiscovery = experimentalMemory && guidedDiscoveryOptIn;
+  const authenticationDiscoveryEnabled = experimentalMemory && authenticationDiscovery;
+  // Temporary release gate: production reinterpretation is disabled; injected mock providers retain regression coverage.
+  const incrementalReinterpretationEnabled = groqOverride !== undefined;
+  const html = (await readFile(new URL("../demo/review.html", import.meta.url), "utf8")).replace(
+    "const incrementalReinterpretationEnabled = false;",
+    "const incrementalReinterpretationEnabled = " + incrementalReinterpretationEnabled + ";",
+  ).replace("const authenticationDiscoveryEnabled = false;", "const authenticationDiscoveryEnabled = " + authenticationDiscoveryEnabled + ";")
+    .replace("const advancedDiscoveryEnabled = false;", "const advancedDiscoveryEnabled = " + advancedDiscovery + ";")
+    .replace("const experimentalMemoryEnabled = false;", "const experimentalMemoryEnabled = " + experimentalMemory + ";")
+    .replace("const manualCredentialDiscoveryEnabled = false;", "const manualCredentialDiscoveryEnabled = " + manualCredentialDiscovery + ";");
   const savedDir = resolve(outputDir);
+  const discoveryElements = createDiscoveryElementStore(savedDir);
+  const manualCredentials = createManualDiscoveryCredentialStore(savedDir, discoveryVaultKey);
+  const manualFlows = createManualDiscoveryFlowStore(savedDir, discoveryElements, manualCredentials, manualCredentialDiscovery);
+  const savedFlowTests = createSavedFlowTests(savedDir, manualFlows);
+  let flowVerificationRunning = false;
+  const discoveryScanHistory = createDiscoveryScanHistory(savedDir);
+  const discoveryCredentials = createDiscoveryCredentials(savedDir, discoveryVaultKey);
+  const manualAccounts = createManualDiscoveryAccounts(savedDir, manualCredentials);
+  const discoveryAuth = createDiscoveryAuth(savedDir, discoveryVaultKey);
+  const authOperations = {
+    prepare: discoveryAuth.prepare, run: discoveryAuth.run, retain: discoveryAuth.retain,
+    list: discoveryAuth.list, quarantine: discoveryAuth.quarantine,
+    suggest: (input: unknown) => suggestDiscoveryAuthentication(input, suppliedBrowser),
+  };
   const resultsDir = resolve(outputDir === "generated" ? "run-results" : join(outputDir, "run-results"));
+  const usageStore = createUsageStore(join(savedDir,"ai-usage"));
+  function trackAI(operation: UsageRecord["operation"]) {
+    const capture = createResponseCapture();
+    const operationId=randomUUID();
+    const records: UsageRecord[]=[];
+    let modelCall=0, storageFailed=false;
+    const provider: ModelProvider=async request=>{
+      const call=++modelCall;
+      capture.start(call, effectiveGroqMode(request.responseMode));
+      const output = groqOverride ? await groqOverride(request) : await requestGroq(request,fetch,async attempt=>{
+        try { records.push(await usageStore.record(operationId,operation,call,attempt)); }
+        catch { storageFailed=true; records.push({...attempt,id:randomUUID(),operationId,operation,modelCall:call}); }
+      }, raw=>capture.providerError(call,raw), evidence=>capture.evidence(call,evidence));
+      capture.raw(call, output);
+      return output;
+    };
+    return {operationId,provider, observeResponse: capture.observe, snapshot:async (validation: "accepted" | "rejected")=>{
+      if (records.length) {
+        try { await usageStore.recordResult({operationId,validation}); }
+        catch { storageFailed=true; }
+      }
+      return {operationId,records,storageFailed,modelCalls:modelCall,summary:summarizeUsage(records), responseDiagnostics: capture.snapshot()};
+    }};
+  }
   const jobs = new Map<string, RunJob>();
   const suites = new Map<string, SuiteJob>();
   let activeRun: string | null = null;
   let activePreflight = false;
   let activeDeletion = false;
+  let activeLearning = false;
+  function captureLearning(job:RunJob,stepId:string,observation:ControlObservation|ExecutionTransition,label?:string){
+    job.learning??={capturedAt:Date.now(),controls:new Map(),transitions:new Map(),labels:new Map(),approved:new Set()};
+    if("before" in observation){if(job.learning.transitions.size<4)job.learning.transitions.set(stepId,observation);}
+    else if(job.learning.controls.size<128)job.learning.controls.set(stepId,observation);
+    if(label&&label.length<=80&&(job.learning.controls.has(stepId)||job.learning.transitions.has(stepId)))job.learning.labels.set(stepId,label);
+  }
+  function learningOptions(job: RunJob): Pick<RunOptions, "onVerifiedControl" | "onVerifiedTransition"> {
+    if (!experimentalMemory) return {};
+    return {
+      onVerifiedControl: (observation, stepId, label) => captureLearning(job, stepId, observation, label),
+      onVerifiedTransition: (observation, stepId, label) => captureLearning(job, stepId, observation, label),
+    };
+  }
+  function pruneLearning(){
+    const now=Date.now();
+    const candidates=[...jobs.values()].filter(job=>{
+      if(job.learning&&job.state!=="running"&&now-job.learning.capturedAt>=ELEMENT_EVIDENCE_TTL_MS)delete job.learning;
+      return !!job.learning&&job.state!=="running";
+    });
+    while(candidates.length>MAX_ELEMENT_EVIDENCE_RUNS){const old=candidates.shift();if(old)delete old.learning;}
+  }
+  async function learningSummary(job:RunJob){
+    pruneLearning();
+    const pending=job.learning,url=job.baseURL;
+    if(job.state!=="finished"||!pending||!job.report||!url)return [];
+    const quarantine=await readExecutionQuarantine(savedDir,url).catch(()=>null);
+    return Promise.all(job.report.steps.filter(step=>step.status==="passed"&&(pending.controls.has(step.id)||pending.transitions.has(step.id)||pending.approved.has(step.id))).map(async step=>{
+      const control=pending.controls.get(step.id),transition=pending.transitions.get(step.id);
+      const controlStatus=control?await classifyControlObservation(savedDir,url,control):null;
+      const transitionStatus=transition?await classifyTransitionObservation(savedDir,url,transition):null;
+      const retained=pending.approved.has(step.id);
+      const statuses=[controlStatus,transitionStatus].filter(s=>s!==null);
+      const blocked=quarantine===null?"unavailable":isExecutionQuarantined(quarantine,makeExecutionApproval(job.id,job.report!,step.id))?"quarantined":null;
+      const status=blocked??(retained?"known":statuses.includes("unavailable")?"unavailable":statuses.includes("conflict")?"conflict":
+        statuses.every(s=>s==="known")?"known":statuses.includes("stale")?"stale":"new");
+      const prefix=job.report!.steps.slice(0,job.report!.steps.indexOf(step)).map(s=>s.id);
+      return {stepId:step.id,control:!!control,transition:!!transition,retained,controlStatus,transitionStatus,status,
+        targetLabel:pending.labels.get(step.id),
+        controlEvidence:control?{operation:control.operation,strategy:control.strategy,role:control.role}:null,
+        transitionEvidence:transition?{samePage:transition.before.page===transition.after.page,
+          beforeState:transition.before.state.slice(0,12),afterState:transition.after.state.slice(0,12),
+          beforeVisibleControls:transition.before.controls.filter(c=>c.visible).length,
+          afterVisibleControls:transition.after.controls.filter(c=>c.visible).length}:null,
+        precedingStepIds:prefix
+      };
+    }));
+  }
+  async function learningQuarantineSummary(job:RunJob){
+    if(job.state!=="finished"||!job.report||!job.baseURL)return [];
+    const roots=await readExecutionQuarantine(savedDir,job.baseURL).catch(()=>null);
+    if(!roots)return [];
+    let blocked=false;
+    return job.report.steps.filter(step=>step.status==="passed").map(step=>{
+      blocked=blocked||roots.has(executionStepFingerprint(job.id,step.id));
+      return {stepId:step.id,quarantined:blocked};
+    });
+  }
+  const guidedDiscovery=createGuidedDiscovery(savedDir,suppliedBrowser);
 
+  function pruneElementEvidence() {
+    const now = Date.now();
+    const retained = [...jobs.values()].filter(job => {
+      if (job.elementSearchIndex && now - job.elementSearchIndex.capturedAt >= ELEMENT_EVIDENCE_TTL_MS) delete job.elementSearchIndex;
+      return !!job.elementSearchIndex;
+    });
+    while (retained.length > MAX_ELEMENT_EVIDENCE_RUNS) {
+      const oldest = retained.shift();
+      if (oldest) delete oldest.elementSearchIndex;
+    }
+  }
+  function retainElementEvidence(job: RunJob, stepId: string, entries: ElementSearchEntry[]) {
+    if (!entries.length) return;
+    job.elementSearchIndex ??= { capturedAt: Date.now(), entries: new Map() };
+    job.elementSearchIndex.entries.set(stepId, entries);
+    pruneElementEvidence();
+  }
   function registerRun(fileId: string, suiteId?: string, baseURL?: string): RunJob {
+    pruneElementEvidence();
     const id = randomUUID();
     const job: RunJob = {
       id, fileId, state: "running", startedAt: new Date().toISOString(),
@@ -238,6 +447,9 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
   // no secret inputs, browser state or captured DOM evidence are stored here.
   async function persistRun(job: RunJob, state: "finished" | "error"): Promise<void> {
     await mkdir(job.outputDir, { recursive: true });
+    if (state === "finished" && job.report?.executionKind === "saved-flow") {
+      await writeFile(join(job.outputDir, "report.json"), JSON.stringify(job.report, null, 2) + "\n");
+    }
     await writeFile(join(job.outputDir, "run-metadata.json"), JSON.stringify({
       schemaVersion: 1, fileId: job.fileId, suiteId: job.suiteId,
       startedAt: job.startedAt, state, error: job.error, baseURL: job.baseURL,
@@ -363,7 +575,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
   // A website is the saved test suite, whether the user executed one
   // script or a sequential batch. Expose one unified history per website.
   // Individual reports remain available inside a batch, not in a second list.
-  function historySnapshot(requestedSite = "", requestedPage = 1) {
+  function historySnapshot(requestedSite = "", requestedPage = 1, verdict = "", search = "") {
     type HistoryEntry = {
       kind: "batch" | "single";
       id: string;
@@ -373,16 +585,11 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       title: string;
       summary: { total: number; passed: number; failed: number; errors: number };
     };
-    const siteOf = (base?: string) => {
-      if (!base) return "__legacy__";
-      try { return websiteOrigin(base); }
-      catch { return "__legacy__"; }
-    };
     const entries: HistoryEntry[] = [];
     for (const suite of suites.values()) {
       if (suite.state !== "finished") continue;
       const data = suiteSnapshot(suite);
-      const siteUrl = siteOf(suite.baseURL);
+      const siteUrl = historySiteOf(suite.baseURL);
       entries.push({
         kind: "batch", id: suite.id, siteUrl,
         startedAt: suite.startedAt, verdict: data.verdict === "passed" ? "passed" : "failed",
@@ -395,7 +602,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     for (const run of jobs.values()) {
       // Batch members are counted exclusively under their suite execution.
       if (run.suiteId || run.state === "running") continue;
-      const siteUrl = siteOf(run.baseURL);
+      const siteUrl = historySiteOf(run.baseURL);
       const passed = run.report?.status === "passed";
       entries.push({
         kind: "single", id: run.id, siteUrl,
@@ -416,21 +623,42 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       label: siteUrl === "__legacy__" ? "Older / unknown website" : siteUrl,
       executions,
     }));
-    const selectedSiteUrl = requestedSite || sites[0]?.siteUrl || "";
-    const matching = entries.filter((entry) => entry.siteUrl === selectedSiteUrl);
+    const selectedSiteUrl = requestedSite === "__all__" ? "__all__" : requestedSite || sites[0]?.siteUrl || "";
+    const term = search.trim().toLowerCase();
+    const scoped = entries.filter(entry =>
+      (selectedSiteUrl === "__all__" || entry.siteUrl === selectedSiteUrl) &&
+      (!term || (entry.title + " " + entry.siteUrl).toLowerCase().includes(term)));
+    const matching = scoped.filter(entry => !verdict || entry.verdict === verdict);
     const pages = Math.max(1, Math.ceil(matching.length / HISTORY_PAGE_SIZE));
     const page = Math.min(requestedPage, pages);
     return {
       sites, selectedSiteUrl, page, pages,
       pageSize: HISTORY_PAGE_SIZE, total: matching.length,
+      overallTotal: entries.length,
+      scopedTotal: scoped.length,
+      passed: scoped.filter(entry => entry.verdict === "passed").length,
+      failed: scoped.filter(entry => entry.verdict === "failed").length,
       entries: matching.slice((page - 1) * HISTORY_PAGE_SIZE, page * HISTORY_PAGE_SIZE),
     };
   }
 
-  async function readSaved(id: string): Promise<TestDefinition> {
-    const file = await findSavedFile(savedDir, id);
+  async function readApprovedFile(file: string, id: string) {
     const input = JSON.parse(await readFile(file, "utf8")) as unknown;
-    return parseTestDefinition(input);
+    if (!isSavedFlowTest(input)) return { definition: parseTestDefinition(input), flowSource: undefined, flowTest: null };
+    const flowTest = await savedFlowTests.read(input, id);
+    if (dirname(file) !== websiteDirectory(savedDir, flowTest.flow.url))
+      throw new Error("The saved-flow test is stored under the wrong website.");
+    return { ...savedFlowTestView(flowTest), flowTest };
+  }
+
+  async function readApproved(id: string) {
+    return readApprovedFile(await findSavedFile(savedDir, id), id);
+  }
+
+  async function readSaved(id: string): Promise<TestDefinition> {
+    const saved = await readApproved(id);
+    if (saved.flowTest) throw new Error("This operation is unavailable for saved-flow tests. View or run the test individually in Run Tests.");
+    return saved.definition;
   }
 
   function ensureNoExecutionForDeletion() {
@@ -439,24 +667,54 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     }
   }
 
-  async function listApproved() {
-    const paths = (await listSavedFiles(savedDir)).slice(0, 1000);
+  async function listApproved(all = false) {
+    const files = await listSavedFiles(savedDir);
+    const paths = all ? files : files.slice(0, 1000);
     const tests: Array<{
       id: string; title: string; steps: number;
       sourceUrl: string | null; siteUrl: string | null;
+      kind?: "saved-flow";
     }> = [];
     for (const entry of paths) {
       try {
-        const definition = parseTestDefinition(
-          JSON.parse(await readFile(entry.path, "utf8")) as unknown);
+        const { definition, flowTest } = await readApprovedFile(entry.path, entry.id);
         const sourceUrl = definition.sourceUrl ?? null;
         tests.push({
           id: entry.id, title: definition.title, steps: definition.steps.length,
           sourceUrl, siteUrl: sourceUrl ? websiteOrigin(sourceUrl) : null,
+          ...(flowTest && { kind: "saved-flow" as const }),
         });
       } catch { /* Skip unreadable or invalid definitions */ }
     }
     return tests;
+  }
+
+  class TestNameConflict extends Error {}
+  let persistenceTail: Promise<unknown> = Promise.resolve();
+  function serializePersistence<T>(operation: () => Promise<T>): Promise<T> {
+    const result = persistenceTail.then(operation);
+    persistenceTail = result.catch(() => {});
+    return result;
+  }
+  const nameKey = (value: string) => value.trim().toLowerCase();
+  async function assertUniqueName(name: string, sourceUrl: string | undefined, approvedId?: string, draftId?: string) {
+    const site = sourceUrl ? websiteOrigin(sourceUrl) : null;
+    const key = nameKey(name);
+    const conflict = () => new TestNameConflict("A test named \"" + name.trim() + "\" already exists in this website suite. Choose a different name.");
+    if ((await listApproved(true)).some(item => item.id !== approvedId && item.siteUrl === site && nameKey(item.title) === key)) throw conflict();
+    if (!site) return;
+    const listing = await listDraftsWithDiagnostics(savedDir, true);
+    if (listing.drafts.some(item => item.id !== draftId && item.siteUrl === site && nameKey(item.title) === key)) throw conflict();
+  }
+
+  async function writeNewApproved(sourceUrl: string | undefined, record: (id: string) => unknown) {
+    const id = "reviewed-" + Date.now() + "-" + randomUUID().slice(0, 8) + ".json";
+    const directory = sourceUrl ? websiteDirectory(savedDir, sourceUrl) : savedDir;
+    const file = join(directory, id);
+    const payload = await record(id);
+    await mkdir(directory, { recursive: true });
+    await writeFile(file, JSON.stringify(payload, null, 2) + "\n", { flag: "wx" });
+    return { id, file };
   }
 
   /**
@@ -468,7 +726,9 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
     definition: TestDefinition,
     replacesId?: string,
     base?: URL,
+    draftId?: string,
   ): Promise<{ id: string; file: string; replacedId?: string }> {
+    return serializePersistence(async () => {
     let replacedPath: string | undefined;
     if (activeDeletion) throw new Error("Cannot save a test while deleting a website suite");
     if (replacesId) {
@@ -485,11 +745,13 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       ? { ...definition, sourceUrl } : definition);
     // Working drafts may hold unresolved credentials; executable scripts may not.
     assertCredentialsReviewed(approved);
-    const id = "reviewed-" + Date.now() + "-" + randomUUID().slice(0, 8) + ".json";
-    const directory = sourceUrl ? websiteDirectory(savedDir, sourceUrl) : savedDir;
-    const file = join(directory, id);
-    await mkdir(directory, { recursive: true });
-    await writeFile(file, JSON.stringify(approved, null, 2) + "\n", { flag: "wx" });
+    assertInstructionCoverageReviewed(approved);
+    if (draftId) {
+      const draft = await readDraft(savedDir, draftId);
+      if (draft.sourceApprovedId !== replacesId || !sourceUrl || websiteOrigin(draft.baseURL) !== websiteOrigin(sourceUrl)) throw new Error("Working draft does not match the test being approved");
+    }
+    await assertUniqueName(approved.title, sourceUrl, replacesId, draftId);
+    const { id, file } = await writeNewApproved(sourceUrl, () => approved);
     if (replacesId && replacedPath) {
       try {
         await unlink(replacedPath);
@@ -509,14 +771,21 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         });
       }
     }
+    if (draftId) await deleteDraft(savedDir, draftId).catch(() => {});
     return { id, file, ...(replacesId ? { replacedId: replacesId } : {}) };
+    });
   }
 
-  function snapshot(job: RunJob) {
+  async function snapshot(job: RunJob) {
+    const diagnosis = job.report ? diagnoseRun(job.report) : undefined;
     return {
-      id: job.id, fileId: job.fileId, state: job.state, startedAt: job.startedAt,
+      id: job.id, fileId: job.fileId, state: job.state, startedAt: job.startedAt, baseURL: job.baseURL,
       report: job.report, error: job.error,
-      diagnosis: job.report ? diagnoseRun(job.report) : undefined,
+      learningCandidates: experimentalMemory ? await learningSummary(job) : [],
+      learningQuarantine: experimentalMemory ? await learningQuarantineSummary(job) : [],
+      diagnosis,
+      shareableFailure: job.report && job.report.status !== "passed" && diagnosis
+        ? failureShareDetails(job.report, diagnosis) : undefined,
       artifacts: job.report ? {
         report: "/api/runs/" + job.id + "/report.json",
         ...(job.report.artifacts.screenshot ? {
@@ -528,7 +797,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       } : {},
     };
   }
-  return createServer((req, res) => {
+  const reviewServer=createServer((req, res) => {
     void (async () => {
       const path = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
       if (path.startsWith("/api/") && !localOrigin(req)) {
@@ -549,16 +818,61 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         json(res, 200, { ok: true });
         return;
       }
+      const tracePath=/^\/api\/generation-memory\/([a-f0-9-]{36})$/.exec(path);
+      if (!experimentalMemory && (tracePath || path === "/api/application-memory" ||
+        path === "/api/learning/approve" || path === "/api/learning/quarantine")) {
+        json(res, 503, { error: "Experimental application memory is paused." });
+        return;
+      }
+      if (!advancedDiscovery && advancedDiscoveryRoutes.has(path)) {
+        json(res, 503, { error: "Advanced discovery is paused." });
+        return;
+      }
+      if(req.method==="GET"&&tracePath){
+        try{
+          const trace=await readGenerationMemoryTrace(savedDir,tracePath[1]);
+          if(!trace){json(res,404,{error:"Generation memory trace not found"});return;}
+          json(res,200,trace);
+        }catch{json(res,500,{error:"Generation memory trace unavailable"});}
+        return;
+      }
+      if (req.method === "GET" && path === "/api/ai-usage") {
+        try {
+          const all=await usageStore.list();
+          const query=new URL(req.url??"/","http://127.0.0.1").searchParams;
+          const days=Number(query.get("days")??7);
+          if (![1,7,30,0].includes(days)) { json(res,400,{error:"Invalid usage date range"}); return; }
+          const now=Date.now();
+          const records=all.filter(row=>!days || Date.parse(row.startedAt)>=now-days*86400000);
+          const minute=all.filter(row=>Date.parse(row.startedAt)>=now-60000);
+          const ids=new Set(records.map(row=>row.operationId));
+          const results=(await usageStore.results()).filter(row=>ids.has(row.operationId));
+          if (query.get("export")==="1") {
+            res.writeHead(200,{"Content-Type":"application/json; charset=utf-8","Content-Disposition":"attachment; filename=ai-experiment-results.json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
+            res.end(JSON.stringify({schemaVersion:1,records,results},null,2));
+          } else json(res,200,{records:records.slice(-200).reverse(),results,summary:summarizeUsage(records),minute:summarizeUsage(minute),totalRecords:records.length});
+        } catch { json(res,500,{error:"AI usage history unavailable"}); }
+        return;
+      }
       if (req.method === "GET" && path === "/api/history") {
         const query = new URL(req.url ?? "/", "http://127.0.0.1").searchParams;
         const siteUrl = query.get("siteUrl") ?? "";
         const page = Number(query.get("page") ?? 1);
+        const verdict = query.get("verdict") ?? "";
+        const search = query.get("search") ?? "";
         if (!Number.isSafeInteger(page) || page < 1 || page > 100_000 ||
-            siteUrl.length > 2048) {
+            siteUrl.length > 2048 || search.length > 200 || !["", "passed", "failed"].includes(verdict)) {
           json(res, 400, { error: "Invalid history page or website filter" });
           return;
         }
-        json(res, 200, historySnapshot(siteUrl, page));
+        json(res, 200, historySnapshot(siteUrl, page, verdict, search));
+        return;
+      }
+      if (req.method === "GET" && path === "/api/history/trends") {
+        const query = new URL(req.url ?? "/", "http://127.0.0.1").searchParams;
+        const trends = runTrends(jobs.values(), query);
+        if (!trends) json(res, 400, { error: "Invalid trends date range, time zone or website filter" });
+        else json(res, 200, trends);
         return;
       }
       const suitePath = /^\/api\/suites\/([a-f0-9-]{36})(?:\/(report\.json))?$/.exec(path);
@@ -569,7 +883,10 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         } else if (suitePath[2] && suite.state !== "finished") {
           json(res, 409, { error: "Test suite is still running" });
         } else {
-          json(res, 200, suiteSnapshot(suite));
+          const snapshot = suiteSnapshot(suite);
+          json(res, 200, !suitePath[2] && suite.state === "finished" ? {
+            ...snapshot, shareableTestNames: suite.entries.map(entry => shareReportText(entry.title) ?? null),
+          } : snapshot);
         }
         return;
       }
@@ -579,10 +896,10 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           const site = query.get("baseURL");
           if (!site) throw new Error("Application URL is required");
           const memory = await getApplicationMemory(savedDir, site);
-          const instructions = (query.get("instructions") ?? "").slice(0, MAX_REQUIREMENTS_CHARS);
           json(res, 200, {
             siteOrigin: websiteOrigin(site),
-            suggestions: getMemorySuggestions(memory, instructions),
+            suggestions: [],
+            legacyPrerequisiteWithheld: !!memory?.observations.authenticationBeforeShopping,
           });
         } catch {
           json(res, 400, { error: "Invalid application URL or memory request" });
@@ -655,14 +972,14 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       const savedTestPath = /^\/api\/tests\/(reviewed-\d{13}-[a-f0-9]{8}\.json)$/.exec(path);
       if (req.method === "GET" && savedTestPath) {
         try {
-          const definition = await readSaved(savedTestPath[1]);
-          json(res, 200, { id: savedTestPath[1], definition });
-        } catch {
-          json(res, 404, { error: "Saved test not found" });
+          const { definition, flowSource } = await readApproved(savedTestPath[1]);
+          json(res, 200, { id: savedTestPath[1], definition, flowSource });
+        } catch (error) {
+          json(res, 404, { error: error instanceof Error && error.message.startsWith("The saved-flow test") ? error.message : "Saved test not found" });
         }
         return;
       }
-      const resultPath = /^\/api\/runs\/([a-f0-9-]{36})(?:\/(report\.json|failure\.png|trace\.zip))?$/.exec(path);
+      const resultPath = /^\/api\/runs\/([a-f0-9-]{36})(?:\/(report\.json|failure\.png|trace\.zip|export\.html))?$/.exec(path);
       if (req.method === "GET" && resultPath) {
         const id = resultPath[1];
         if (!RUN_ID.test(id) || !jobs.has(id)) {
@@ -672,7 +989,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         const job = jobs.get(id)!;
         const artifact = resultPath[2];
         if (!artifact) {
-          json(res, 200, snapshot(job));
+          json(res, 200, await snapshot(job));
           return;
         }
         if (!job.report || job.state !== "finished" ||
@@ -683,6 +1000,38 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         if (artifact === "report.json") {
           json(res, 200, job.report);
+          return;
+        }
+        if (artifact === "export.html") {
+          const query = new URL(req.url ?? "/", "http://127.0.0.1").searchParams;
+          if ([...query].some(([key, value]) =>
+            (key !== "names" && key !== "failureDetails") || value !== "1" || query.getAll(key).length !== 1)) {
+            json(res, 400, { error: "Invalid HTML report options" });
+            return;
+          }
+          const report = job.report;
+          const names = query.has("names");
+          const includeFailure = query.has("failureDetails");
+          const failed = names || includeFailure ? firstFailure(report) : undefined;
+          const details = (names || includeFailure) && report.status !== "passed"
+            ? failureShareDetails(report, diagnoseRun(report)) : undefined;
+          const document = renderRunReportHtml(report, id, job.startedAt, {
+            title: names ? (details ? details.testName : shareReportText(report.title)) : undefined,
+            stepNames: names ? report.steps.map(step => step && portableStepNameKinds.has(step.actionKind ?? "")
+              ? (step === failed ? details?.stepDescription : shareReportText(step.description)) : undefined) : undefined,
+            failure: includeFailure && details ? {
+              index: failed ? report.steps.indexOf(failed) : -1,
+              expected: details.expected, observed: details.observed, diagnostic: details.diagnostic,
+            } : undefined,
+          });
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Content-Security-Policy": runReportContentPolicy + "; frame-ancestors 'none'",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Cross-Origin-Resource-Policy": "same-origin",
+          });
+          res.end(document);
           return;
         }
         try {
@@ -701,7 +1050,13 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
-      if (req.method !== "POST" || !["/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom"].includes(path)) {
+      const credentialAction = /^\/api\/discovery-credentials\/(status|save|remove)$/.exec(path)?.[1] as "status" | "save" | "remove" | undefined;
+      const authAction = /^\/api\/discovery-auth\/(prepare|run|retain|list|quarantine|suggest)$/.exec(path)?.[1] as keyof typeof authOperations | undefined;
+      const elementAction = /^\/api\/discovery-elements\/(scan|history|recall|save|rename|remove|classify|reviewEvidence|reviewTarget)$/.exec(path)?.[1];
+      const manualFlowAction = /^\/api\/manual-discovery-flows\/(recall|save|remove|verify|observe)$/.exec(path)?.[1] as "recall" | "save" | "remove" | "verify" | "observe" | undefined;
+      const accountAction = /^\/api\/manual-discovery-accounts\/(environments|list|create|rename|replace|remove)$/.exec(path)?.[1] as keyof typeof manualAccounts | undefined;
+      const flowTestAction = /^\/api\/saved-flow-tests\/(choices|draft|approve)$/.exec(path)?.[1];
+      if (req.method !== "POST" || (!credentialAction && !authAction && !elementAction && !manualFlowAction && !accountAction && !flowTestAction && !advancedDiscoveryRoutes.has(path) && !["/api/discovery-flows/read", "/api/discovery-flows/save", "/api/generate", "/api/regenerate-steps", "/api/save", "/api/drafts/save", "/api/drafts/delete", "/api/run", "/api/suites", "/api/preflight", "/api/delete-test", "/api/delete-site", "/api/assign-site", "/api/history/delete-all", "/api/repair", "/api/repair-target", "/api/repair-target-preview", "/api/repair-submit", "/api/repair-assertion", "/api/repair-assertion-target", "/api/search-assertion-dom", "/api/search-elements", "/api/ai-usage/assessment", "/api/estimate-tokens", "/api/learning/approve", "/api/learning/quarantine"].includes(path))) {
         json(res, 404, { error: "Not found" });
         return;
       }
@@ -709,11 +1064,214 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         json(res, 403, { error: "Requests must originate from this local review interface" });
         return;
       }
+      if (!manualCredentialDiscovery && (accountAction || elementAction === "classify" || elementAction === "reviewEvidence")) {
+        json(res, 404, { error: "Not found" });
+        return;
+      }
       let body: unknown;
       try {
         body = await readJSON(req);
       } catch (error) {
         json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+        return;
+      }
+      if (!authenticationDiscoveryEnabled && (credentialAction || authAction || path === "/api/discovery-flows/read" || path === "/api/discovery-flows/save")) {
+        json(res, 503, { error: "Authentication discovery is paused." });
+        return;
+      }
+      if (elementAction === "scan") {
+        const value = (body as { url?: unknown } | null)?.url;
+        if (typeof value !== "string" || value.length > discoveryLimits.urlChars) {
+          json(res, 400, { error: "Enter a valid HTTP or HTTPS page URL." });
+          return;
+        }
+        let url: URL;
+        try {
+          url = validatedBaseURL(value);
+        } catch {
+          json(res, 400, { error: "Enter a valid HTTP or HTTPS page URL." });
+          return;
+        }
+        try {
+          const report = await scanPageElements(url.href, suppliedBrowser);
+          const address = canonicalDiscoveryPageURL(value);
+          let historyWarning: string | undefined;
+          if (address && report.requestedPageMatched && (report.status === "observed" || report.status === "partial")) {
+            try { await discoveryScanHistory.record(address); }
+            catch { historyWarning = "The scan succeeded, but this page could not be added to scan history."; }
+          }
+          json(res, 200, { ...report, ...discoveryElements.registerScan(value, report), historyWarning });
+        } catch {
+          json(res, 502, { error: "The browser could not scan this page." });
+        }
+        return;
+      }
+      if (elementAction === "history") {
+        try { json(res, 200, { urls: await discoveryScanHistory.list() }); }
+        catch { json(res, 500, { error: "Previously scanned pages could not be read. The history file was left in place." }); }
+        return;
+      }
+      if (elementAction) {
+        try {
+          const action = elementAction as "recall" | "save" | "rename" | "remove" | "classify" | "reviewEvidence" | "reviewTarget";
+          const result = action === "remove" || action === "classify" || action === "reviewEvidence"
+            ? await discoveryElements[action](body, manualFlows.dependents)
+            : await discoveryElements[action](body);
+          json(res, 200, result);
+        } catch (error) {
+          if (error instanceof DiscoveryElementStoreError) json(res, error.status, { error: error.message });
+          else json(res, 500, { error: "Saved elements are unavailable." });
+        }
+        return;
+      }
+      if (manualFlowAction) {
+        try {
+          if (manualFlowAction === "verify" || manualFlowAction === "observe") {
+            if (flowVerificationRunning) throw new DiscoveryElementStoreError(409, "A flow verification is already running.");
+            flowVerificationRunning = true;
+            try {
+              if (manualFlowAction === "observe") {
+                const { flow, afterStepId } = await manualFlows.prepareObservation(body);
+                json(res, 200, await verifyManualDiscoveryFlow(flow, suppliedBrowser, afterStepId));
+              } else json(res, 200, await manualFlows.verify(body,
+                snapshot => verifyManualDiscoveryFlow(snapshot, suppliedBrowser),
+                (snapshot, _account, credentials) => runManualCredentialFlow(snapshot, credentials),
+              ));
+            } finally { flowVerificationRunning = false; }
+          } else json(res, 200, await manualFlows[manualFlowAction](body));
+        }
+        catch (error) {
+          if (error instanceof DiscoveryElementStoreError || error instanceof DiscoveryFlowStorageError) json(res, error.status, { error: error.message });
+          else if (error instanceof DiscoveryCredentialVaultError) json(res, 409, { error: error.message });
+          else json(res, 500, { error: manualFlowAction === "verify" || manualFlowAction === "observe" ? "Flow verification is unavailable." : "Saved flows are unavailable." });
+        }
+        return;
+      }
+      if (flowTestAction) {
+        try {
+          if (flowTestAction === "choices" || flowTestAction === "draft") {
+            json(res, 200, await savedFlowTests[flowTestAction](body));
+          } else {
+            const approved = await serializePersistence(async () => {
+              if (activeDeletion) throw new DiscoveryElementStoreError(409, "Cannot save a test while deleting a website suite.");
+              const candidate = await savedFlowTests.forApproval(body);
+              const sourceUrl = candidate.flow.url;
+              await assertUniqueName(candidate.title, sourceUrl);
+              const stored = await writeNewApproved(sourceUrl, fileId => savedFlowTests.seal({ ...candidate, fileId }));
+              savedFlowTests.forget(candidate.testId);
+              return { ...stored, sourceUrl, siteUrl: websiteOrigin(sourceUrl) };
+            });
+            json(res, 200, approved);
+          }
+        } catch (error) {
+          if (error instanceof DiscoveryElementStoreError) json(res, error.status, { error: error.message });
+          else if (error instanceof TestNameConflict) json(res, 409, { error: error.message });
+          else json(res, 500, { error: "Could not read or save the saved-flow test." });
+        }
+        return;
+      }
+      if (accountAction || credentialAction || authAction) {
+        try {
+          json(res, 200, credentialAction ? await discoveryCredentials(credentialAction, body) : accountAction ? await manualAccounts[accountAction](body) : await authOperations[authAction!](body));
+        } catch (error) {
+          if (error instanceof DiscoveryFlowStorageError) json(res, error.status, { error: error.message });
+          else if (error instanceof DiscoveryCredentialVaultError) {
+            const status = { invalid: 400, conflict: 409, unconfigured: 503, unavailable: 503 }[error.code];
+            json(res, status, { error: error.message, code: error.code });
+          } else json(res, 500, { error: "Authentication discovery unavailable" });
+        }
+        return;
+      }
+      if (path === "/api/discovery-flows/read" || path === "/api/discovery-flows/save") {
+        try {
+          const result = path.endsWith("/read")
+            ? await readDiscoveryFlowWorkspace(savedDir, body)
+            : await saveDiscoveryFlowWorkspace(savedDir, body);
+          json(res, 200, result);
+        } catch (error) {
+          if (error instanceof DiscoveryFlowStorageError)
+            json(res, error.status, {error: error.message});
+          else json(res, 500, {error: "Discovery flow storage unavailable"});
+        }
+        return;
+      }
+      if(path==="/api/learning/quarantine"){
+        const input=body as {runId?:unknown;stepId?:unknown}|null;
+        if(typeof input?.runId!=="string"||!RUN_ID.test(input.runId)||typeof input.stepId!=="string"){
+          json(res,400,{error:"Select a passed step from a completed run"});return;
+        }
+        if(activeLearning){json(res,409,{error:"Another memory operation is in progress"});return;}
+        const job=jobs.get(input.runId);
+        if(job?.state!=="finished"||!job.baseURL||!job.report||!job.report.steps.some(s=>s.id===input.stepId&&s.status==="passed")){
+          json(res,404,{error:"Passed execution step not found"});return;
+        }
+        activeLearning=true;
+        try{
+          await quarantineExecutionStep(savedDir,job.baseURL,job.id,input.stepId);
+          json(res,200,{ok:true});
+        }catch{json(res,500,{error:"Could not persist quarantine; no success is assumed"});}
+        finally{activeLearning=false;}
+        return;
+      }
+      if(path==="/api/learning/approve"){
+        const input=body as {runId?:unknown;stepIds?:unknown}|null;
+        if(typeof input?.runId!=="string"||!RUN_ID.test(input.runId)||!Array.isArray(input.stepIds)||
+           !input.stepIds.length||input.stepIds.length>128||input.stepIds.some(id=>typeof id!=="string")){
+          json(res,400,{error:"Select eligible steps from a completed run"});return;
+        }
+        if(activeLearning){json(res,409,{error:"Another learning approval is in progress"});return;}
+        const job=jobs.get(input.runId);
+        activeLearning=true;
+        try{
+          const candidates=job?await learningSummary(job):[];
+          const pending=job?.learning;
+          if(!job?.baseURL||!pending||job.state!=="finished"){
+            json(res,404,{error:"Learning evidence is no longer available; rerun the test"});return;
+          }
+          const ids=[...new Set(input.stepIds as string[])];
+          if(ids.some(id=>!candidates.some(candidate=>candidate.stepId===id))){
+            json(res,400,{error:"Only passed steps with captured evidence can be learned"});return;
+          }
+          if(candidates.some(c=>ids.includes(c.stepId)&&(c.status==="conflict"||c.status==="unavailable"||c.status==="quarantined"))){
+            json(res,409,{error:"Conflicting, quarantined or unavailable evidence cannot be retained; review memory first"});return;
+          }
+          for(const id of ids){
+            if(pending.approved.has(id))continue;
+            const control=pending.controls.get(id),transition=pending.transitions.get(id);
+            const controlStatus=control?await classifyControlObservation(savedDir,job.baseURL,control):null;
+            const transitionStatus=transition?await classifyTransitionObservation(savedDir,job.baseURL,transition):null;
+            if([controlStatus,transitionStatus].some(s=>s==="conflict"||s==="unavailable")){
+              json(res,409,{error:"Evidence changed during approval; refresh results. Earlier selections may have been retained."});return;
+            }
+            const approval=makeExecutionApproval(job.id,job.report!,id);
+            if(control){
+              if(controlStatus!=="known"&&!await retainApprovedControls(savedDir,job.baseURL,[control],approval))throw new Error("Control evidence could not be retained");
+              pending.controls.delete(id);
+            }
+            if(transition){
+              if(transitionStatus!=="known"&&!await retainApprovedTransitions(savedDir,job.baseURL,[transition],approval))throw new Error("Transition evidence could not be retained");
+              pending.transitions.delete(id);
+            }
+            pending.approved.add(id);
+          }
+          json(res,200,{ok:true,retainedStepIds:ids});
+        }catch{
+          json(res,500,{error:"Could not retain all selected evidence; some evidence may have been saved"});
+        }finally{activeLearning=false;}
+        return;
+      }
+      if (path === "/api/ai-usage/assessment") {
+        const data=body as {operationId?: unknown; assessment?: unknown}|null;
+        const id=data?.operationId;
+        const assessment=data?.assessment;
+        if (typeof id!=="string" || !RUN_ID.test(id) || (assessment!=="correct" && assessment!=="incorrect" && assessment!=="unreviewed")) {
+          json(res,400,{error:"Invalid operation assessment"}); return;
+        }
+        try {
+          if (!(await usageStore.list()).some(row=>row.operationId===id)) {json(res,404,{error:"Operation not found"});return;}
+          await usageStore.recordResult({operationId:id,assessment});
+          json(res,200,{ok:true});
+        } catch {json(res,500,{error:"Could not persist assessment"});}
         return;
       }
       if (path === "/api/drafts/save") {
@@ -748,7 +1306,11 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
               ? existing.sourceApprovedId : data.sourceApprovedId,
             updatedAt: new Date().toISOString(),
           });
-          const stored = await saveDraft(savedDir, proposed, existingId as string | undefined);
+          const stored = await serializePersistence(async () => {
+            if (proposed.sourceApprovedId) await readSaved(proposed.sourceApprovedId);
+            await assertUniqueName(definition.title, base.href, proposed.sourceApprovedId, existingId as string | undefined);
+            return saveDraft(savedDir, proposed, existingId as string | undefined);
+          });
           // Verify that the draft is not just writable/readable, but also
           // discoverable by the same list endpoint the UI uses after reload.
           const listing = await listDraftsWithDiagnostics(savedDir);
@@ -761,7 +1323,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             message: "Working draft saved and verified in the draft list. This is not a runnable test.",
           });
         } catch (error) {
-          json(res, 400, { error: error instanceof Error ? error.message : "Invalid working draft" });
+          json(res, error instanceof TestNameConflict ? 409 : 400, { error: error instanceof Error ? error.message : "Invalid working draft" });
         }
         return;
       }
@@ -772,7 +1334,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           if (data.confirmed !== true || typeof data.id !== "string") {
             throw new Error("Explicit confirmation and valid draft ID are required");
           }
-          await deleteDraft(savedDir, data.id);
+          await serializePersistence(() => deleteDraft(savedDir, data.id as string));
           json(res, 200, { deletedId: data.id });
         } catch (error) {
           json(res, 400, { error: error instanceof Error ? error.message : "Cannot delete draft" });
@@ -847,15 +1409,18 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             if (typeof input.id !== "string" || !SAVED_NAME.test(input.id)) {
               throw new Error("Invalid legacy test script ID");
             }
-            const file = await findSavedFile(savedDir, input.id);
-            const definition = await readSaved(input.id);
+            const legacyId = input.id;
+            const file = await findSavedFile(savedDir, legacyId);
+            const definition = await readSaved(legacyId);
             if (dirname(file) !== savedDir || definition.sourceUrl) {
               throw new Error("Only an unassigned legacy script can be assigned this way");
             }
             const base = validatedBaseURL(input.baseURL);
             verifyNavigations(definition, base);
+            await serializePersistence(async () => {
+            await assertUniqueName(definition.title, base.href, legacyId);
             const targetFolder = websiteDirectory(savedDir, base.href);
-            const target = join(targetFolder, input.id);
+            const target = join(targetFolder, legacyId);
             const approved = parseTestDefinition({ ...definition, sourceUrl: base.href });
             await mkdir(targetFolder, { recursive: true });
             await writeFile(target, JSON.stringify(approved, null, 2) + "\n", { flag: "wx" });
@@ -866,8 +1431,9 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
               throw error;
             }
             json(res, 200, {
-              assignedId: input.id, siteUrl: websiteOrigin(base.href),
+              assignedId: legacyId, siteUrl: websiteOrigin(base.href),
               message: "Existing test script assigned to the selected website suite.",
+            });
             });
           } else if (path === "/api/delete-test") {
             if (typeof input.id !== "string" || !SAVED_NAME.test(input.id)) {
@@ -892,8 +1458,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             // Never recursively remove arbitrary contents from a directory:
             // only remove approved JSON filenames belonging to this website.
             for (const entry of matching) {
-              const definition = parseTestDefinition(
-                JSON.parse(await readFile(entry.path, "utf8")) as unknown);
+              const { definition } = await readApprovedFile(entry.path, entry.id);
               if (!definition.sourceUrl ||
                   websiteOrigin(definition.sourceUrl) !== input.siteUrl) {
                 throw new Error("Website suite contains scripts with mismatched metadata");
@@ -907,10 +1472,99 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             });
           }
         } catch (error) {
-          json(res, 400, { error: error instanceof Error ? error.message : "Deletion failed" });
+          json(res, error instanceof TestNameConflict ? 409 : 400, { error: error instanceof Error ? error.message : "Deletion failed" });
         } finally {
           activeDeletion = false;
         }
+        return;
+      }
+      if (path === "/api/guided-discovery/start" || path === "/api/guided-discovery/capture" || path === "/api/guided-discovery/attest" || path === "/api/guided-discovery/close") {
+        const input=body as {baseURL?:unknown;sessionId?:unknown;fromCapture?:unknown;toCapture?:unknown;controlName?:unknown;reviewNames?:unknown;recordClicks?:unknown;confirmRecorded?:unknown}|null;
+        if(path==="/api/guided-discovery/close"){
+          if(typeof input?.sessionId!=="string"||!RUN_ID.test(input.sessionId)){json(res,400,{error:"Invalid guided session ID."});return;}
+          const closed=await guidedDiscovery.close(input.sessionId);
+          json(res,200,{closed});return;
+        }
+        if(activeRun||activePreflight||activeDeletion){
+          json(res,409,{error:"Finish the active browser operation first."});return;
+        }
+        if(path==="/api/guided-discovery/start"&&guidedDiscovery.isOpen()){
+          json(res,409,{error:"Close the existing guided discovery session first."});return;
+        }
+        let base:URL|undefined;
+        try{
+          if(path==="/api/guided-discovery/start")base=validatedBaseURL(input?.baseURL);
+          else if(typeof input?.sessionId!=="string"||!RUN_ID.test(input.sessionId))throw Error("Invalid guided session ID.");
+        }catch{json(res,400,{error:"Enter a valid application URL or guided session ID."});return;}
+        activePreflight=true;
+        try{
+          const result=base?await guidedDiscovery.start(base.href,input?.recordClicks===true):path==="/api/guided-discovery/attest"?
+            await guidedDiscovery.attest(input!.sessionId as string,input!.fromCapture,input!.toCapture,input!.controlName,input?.confirmRecorded===true):
+            await guidedDiscovery.capture(input!.sessionId as string,input?.reviewNames===true);
+          json(res,200,result);
+        }catch(error){
+          json(res,422,{error:error instanceof Error?error.message:"Guided discovery could not complete."});
+        }finally{activePreflight=false;}
+        return;
+      }
+      if (path === "/api/discovery-knowledge/name" || path === "/api/discovery-knowledge/names") {
+        if(activeRun||activePreflight||activeDeletion){
+          json(res,409,{error:"Finish the active application operation before changing knowledge."});return;
+        }
+        let base:URL;
+        try{base=validatedBaseURL((body as {baseURL?:unknown}|null)?.baseURL);}
+        catch{json(res,400,{error:"Enter a valid application URL."});return;}
+        activePreflight=true;
+        try{json(res,200,await (path.endsWith("/names")?updateDiscoveryNames: updateDiscoveryName)(savedDir,base.href,body));}
+        catch(error){json(res,422,{error:error instanceof Error?error.message:"Could not update the approved control name."});}
+        finally{activePreflight=false;}
+        return;
+      }
+      if (path === "/api/discovery-knowledge") {
+        let base:URL;
+        try{base=validatedBaseURL((body as {baseURL?:unknown}|null)?.baseURL);}
+        catch{json(res,400,{error:"Enter a valid application URL."});return;}
+        try{json(res,200,await readDiscoveryKnowledge(savedDir,base.href));}
+        catch{json(res,422,{error:"Could not read the stored application knowledge."});}
+        return;
+      }
+      if (path === "/api/discover-pages") {
+        if (activeRun || activePreflight || activeDeletion) {
+          json(res,409,{error:"Finish the active browser operation before discovering pages."});return;
+        }
+        let base: URL;
+        const input=body as {baseURL?:unknown;additionalURLs?:unknown;reviewNames?:unknown}|null;
+        try {
+          base=validatedBaseURL(input?.baseURL);
+          discoveryPageURLs(base.href,input?.additionalURLs);
+        }catch(error){
+          json(res,400,{error:error instanceof Error?error.message:"Invalid discovery page list."});return;
+        }
+        activePreflight=true;
+        try{
+          const pages=await discoverApplicationPages(savedDir,base.href,input?.additionalURLs,suppliedBrowser,input?.reviewNames===true);
+          json(res,200,{pages});
+        }catch{
+          json(res,422,{error:"Application page discovery could not start or complete."});
+        }finally{activePreflight=false;}
+        return;
+      }
+      if (path === "/api/discover-application") {
+        if (activeRun || activePreflight || activeDeletion) {
+          json(res,409,{error:"Finish the active browser operation before discovering an application."});return;
+        }
+        let base: URL;
+        try { base=validatedBaseURL((body as {baseURL?:unknown}|null)?.baseURL); }
+        catch { json(res,400,{error:"Enter a valid HTTP(S) application URL without credentials."});return; }
+        activePreflight=true;
+        try {
+          const discovery=await discoverApplication(base.href,suppliedBrowser);
+          const saved=discovery.requestedPageFingerprint===discovery.pageFingerprint && (discovery.status==="observed"||discovery.status==="partial");
+          if(saved)await saveApplicationDiscovery(savedDir,discovery);
+          json(res,200,{discovery,saved});
+        }catch{
+          json(res,422,{error:"Application discovery could not complete or save its observation."});
+        }finally{activePreflight=false;}
         return;
       }
       if (path === "/api/preflight") {
@@ -1071,7 +1725,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
-      if (path === "/api/repair-target") {
+      if (path === "/api/repair-target" || path === "/api/repair-target-preview") {
         try {
           if (!body || typeof body !== "object" || Array.isArray(body)) {
             throw new Error("Expected a repair request object");
@@ -1101,12 +1755,12 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             throw new Error("A complete set of live DOM alternatives is not available");
           }
           const chosen = evidence.candidates[input.candidateIndex];
-          if (!chosen || !chosen.name.trim()) {
-            throw new Error("Choose a named element from the failed run");
+          if (!chosen || (!chosen.target && !chosen.name.trim())) {
+            throw new Error("Choose a verified element from the failed run");
           }
           const identical = evidence.candidates.filter((candidate) =>
-            candidate.name === chosen.name && candidate.role === chosen.role);
-          const isDuplicate = identical.length > 1;
+            !candidate.target && candidate.name === chosen.name && candidate.role === chosen.role);
+          const isDuplicate = !chosen.target && identical.length > 1;
           if (isDuplicate && (
               !Number.isInteger(chosen.nth) || chosen.nth! < 0 ||
               chosen.matchCount !== identical.length ||
@@ -1119,33 +1773,94 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           }
           const definition = await readSaved(job.fileId);
           const step = definition.steps.find((entry) => entry.id === failed.id);
-          if (!step || (step.action.kind !== "click" && step.action.kind !== "fill") ||
+          if (!step || (step.action.kind !== "click" && step.action.kind !== "fill" && step.action.kind !== "press") ||
               JSON.stringify(step.action.target) !== JSON.stringify(evidence.attempted)) {
             throw new Error("The saved test no longer matches this run; rerun before repairing");
           }
           const role = chosen.role;
-          if (step.action.kind === "click" && role !== "button" && role !== "checkbox" ||
-              step.action.kind === "fill" && role !== "textbox") {
+          if (step.action.kind === "click" && role !== "button" && role !== "checkbox" && role !== "radio" && role !== "link" && !(role === "clickable" && chosen.target) ||
+              step.action.kind === "fill" && role !== "textbox" ||
+              step.action.kind === "press" && !["textbox", "button", "checkbox", "radio", "link", "combobox"].includes(role)) {
             throw new Error("The selected element cannot perform this action");
           }
-          // A role/name locator corresponds to the user-selected, uniquely
-          // resolved visible candidate. Do not accept arbitrary selectors.
-          if (role !== "button" && role !== "checkbox" && role !== "textbox") {
-            throw new Error("Unsupported element role");
-          }
           const previousTarget = step.action.target;
-          step.action.target = isDuplicate
-            ? { by: "role", role, name: chosen.name, nth: chosen.nth }
-            : { by: "role", role, name: chosen.name };
+          // Explicit targets come only from the server-owned failure evidence,
+          // never from the repair request. Existing role repairs remain supported.
+          let approvedTarget: typeof previousTarget;
+          if (chosen.target) {
+            approvedTarget = chosen.target;
+          } else {
+            if (role !== "button" && role !== "checkbox" && role !== "textbox") {
+              throw new Error("Unsupported element role");
+            }
+            approvedTarget = isDuplicate
+              ? { by: "role", role, name: chosen.name, nth: chosen.nth }
+              : { by: "role", role, name: chosen.name };
+          }
+          // Only exact same-action locators later in the failed test are eligible.
+          // Never propagate an indexed/ambiguous choice or cross navigation boundaries.
+          const failedIndex = definition.steps.indexOf(step);
+          const matches = [step];
+          if (!chosen.target && !isDuplicate && !("nth" in previousTarget) && (chosen.matchCount === undefined || chosen.matchCount === 1)) {
+            for (const entry of definition.steps.slice(failedIndex + 1)) {
+              if (entry.action.kind === "navigate") break;
+              if (entry.action.kind === step.action.kind &&
+                  JSON.stringify(entry.action.target) === JSON.stringify(previousTarget)) matches.push(entry);
+            }
+          }
+          const affected = matches.map(entry => ({id:entry.id, position:definition.steps.indexOf(entry)+1, description:entry.description}));
+          if (path === "/api/repair-target-preview") {
+            json(res, 200, {affected, previousTarget, approvedTarget});
+            return;
+          }
+          const all = input.scope === "all";
+          if (input.scope !== undefined && input.scope !== "single" && !all) {
+            throw new Error("Invalid repair scope");
+          }
+          if (all && (matches.length < 2 || !Array.isArray(input.confirmedStepIds) ||
+              JSON.stringify(input.confirmedStepIds) !== JSON.stringify(matches.map(entry=>entry.id)))) {
+            throw new Error("Matching steps changed or were not explicitly confirmed; review the repair again");
+          }
+          const selectedSteps = all ? matches : [step];
+          for (const entry of selectedSteps) {
+            if (entry.action.kind === "click" || entry.action.kind === "fill" || entry.action.kind === "press") entry.action.target = approvedTarget;
+          }
           const corrected = parseTestDefinition(definition);
           const { id, replacedId } = await saveApproved(corrected, job.fileId);
           json(res, 201, {
             id, replacedId, repairedStepId: step.id,
-            previousTarget, approvedTarget: step.action.target,
+            previousTarget, approvedTarget: step.action.target, repairedStepIds: selectedSteps.map(entry=>entry.id),
             message: "Corrected locator saved and failed test replaced; assertions remain unchanged. Execution has not started.",
           });
         } catch (error) {
           json(res, 400, { error: error instanceof Error ? error.message : "Invalid locator repair" });
+        }
+        return;
+      }
+      if (path === "/api/search-elements") {
+        try {
+          if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Expected an element search request");
+          const input = body as Record<string, unknown>;
+          if (typeof input.runId !== "string" || !RUN_ID.test(input.runId) ||
+              typeof input.stepId !== "string" || !input.stepId.trim() ||
+              typeof input.query !== "string" || !input.query.trim() || input.query.trim().length > 180) {
+            throw new Error("Valid run and failed step IDs and a 1–180 character search query are required");
+          }
+          pruneElementEvidence();
+          const job = jobs.get(input.runId);
+          const failed = job?.report?.steps.find(step => step.id === input.stepId &&
+            (step.status === "execution-error" || step.status === "assertion-failed") &&
+            step.elementSearchAvailable === true);
+          const entries = job?.elementSearchIndex?.entries.get(input.stepId);
+          if (!job || job.state !== "finished" || !failed || !entries ||
+              (job.report?.status !== "execution-error" && job.report?.status !== "assertion-failed")) {
+            throw new Error("No retained element evidence for this failed step. Edit the locator manually or run the test again.");
+          }
+          json(res, 200, { candidates: searchCapturedElements(entries, input.query),
+            source: "captured-failure-state",
+            message: "Search uses retained failure-time DOM evidence. No browser actions are replayed." });
+        } catch (error) {
+          json(res, 400, { error: error instanceof Error ? error.message : "Invalid element search" });
         }
         return;
       }
@@ -1181,6 +1896,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           const step = definition.steps.find((entry) => entry.id === failed.id);
           if (!step || (step.action.kind !== "assert-text" &&
               step.action.kind !== "assert-visible") ||
+              (step.action.kind === "assert-text" && step.action.scope === "search-results") ||
               (failed.status === "assertion-failed" &&
                (step.action.kind !== "assert-text" ||
                 failed.expected !== step.action.expected))) {
@@ -1247,6 +1963,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           const definition = await readSaved(job.fileId);
           const step = definition.steps.find((entry) => entry.id === failed.id);
           if (!step || (step.action.kind !== "assert-visible" && step.action.kind !== "assert-text") ||
+              (step.action.kind === "assert-text" && step.action.scope === "search-results") ||
               JSON.stringify(step.action.target) !== JSON.stringify(evidence.attempted) ||
               (failed.status === "assertion-failed" &&
                 (step.action.kind !== "assert-text" ||
@@ -1256,8 +1973,16 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
                   evidence.query !== failed.expected.replace(/\s+/g, " ").trim())))) {
             throw new Error("Saved assertion differs from the failing run; rerun before repairing");
           }
+          const mode = input.mode ?? "target";
+          if (mode !== "target" && mode !== "expectation" && mode !== "both") {
+            throw new Error("Choose a valid assertion repair mode");
+          }
           const target = selected.target;
-          if (JSON.stringify(target) === JSON.stringify(step.action.target)) {
+          const sameTarget = JSON.stringify(target) === JSON.stringify(step.action.target);
+          if (mode === "expectation" && !sameTarget) {
+            throw new Error("Expectation-only repair requires the existing assertion target; choose both to change the locator");
+          }
+          if (mode === "target" && sameTarget) {
             throw new Error("Selected element uses the existing locator. No locator change is possible; review the expected text or comparison mode instead.");
           }
           if (target.by !== "text" && target.by !== "role") {
@@ -1267,17 +1992,47 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
               target.by === "text" && !target.value.trim()) {
             throw new Error("Assertion target must uniquely identify a named element");
           }
-          // Only the target is changed. Expected text, provenance, assertion
-          // kind and all other steps are preserved. Actual page text is never
-          // promoted to a passing expectation.
           const previousTarget = step.action.target;
-          step.action.target = target;
+          const previousExpected = step.action.kind === "assert-text" ? step.action.expected : undefined;
+          if (mode !== "target") {
+            if (step.action.kind !== "assert-text" || step.action.scope === "search-results" ||
+                input.confirmed !== true || typeof input.expected !== "string" ||
+                input.expected.length > 10_000 ||
+                (input.match !== "exact" && input.match !== "contains")) {
+              throw new Error("Explicitly confirm a valid expected text and comparison for this failed text assertion");
+            }
+            if (input.match === "contains" && requiresExactText(definition, step)) {
+              throw new Error("The original instructions explicitly require exact text. Preserve equality or revise the requirement through the full editor.");
+            }
+            if (failed.status === "execution-error") {
+              const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
+              const phrase = normalize(step.action.expected);
+              const rendered = normalize(selected.text ?? "");
+              if (mode !== "both" || sameTarget || input.expected !== step.action.expected ||
+                  (step.action.match ?? "exact") !== "exact" || input.match !== "contains" ||
+                  failed.expected !== step.action.expected || failed.textMatch !== "exact" ||
+                  !phrase || rendered === phrase || !rendered.includes(phrase)) {
+                throw new Error("Locator-failure comparison repair requires a verified partial text match, unchanged expectation and explicit confirmation");
+              }
+            }
+            if (input.expected === step.action.expected &&
+                input.match === (step.action.match ?? "exact")) {
+              throw new Error("Expected text and comparison mode are unchanged");
+            }
+            if (failed.textMatch !== undefined && (step.action.match ?? "exact") !== failed.textMatch) {
+              throw new Error("Saved comparison mode differs from the failed run; rerun before repairing");
+            }
+            step.action.expected = input.expected;
+            step.action.match = input.match;
+            step.action.provenance = "human-confirmed";
+          }
+          if (mode !== "expectation") step.action.target = target;
           const corrected = parseTestDefinition(definition);
           const { id, replacedId } = await saveApproved(corrected, job.fileId);
           json(res, 201, {
             id, replacedId, repairedStepId: step.id,
-            previousTarget, approvedTarget: target,
-            message: "Assertion target corrected from reviewed DOM evidence; expected results unchanged. No run started.",
+            previousTarget, approvedTarget: step.action.target, previousExpected,
+            message: mode === "target" ? "Assertion target corrected from reviewed DOM evidence; expected results unchanged. No run started." : "Explicitly reviewed assertion correction saved. No run started.",
           });
         } catch (error) {
           json(res, 400, {
@@ -1324,7 +2079,13 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           if (input.match !== undefined && input.match !== "exact" && input.match !== "contains") {
             throw new Error("Text comparison must be Exact or Contains");
           }
+          if (step.action.scope === "search-results" || failed.observedIsDiagnostic) {
+            throw new Error("Scoped assertion diagnostics are not observed application text. Review the requirement in the full editor without broadening its scope.");
+          }
           const newMatch = input.match ?? (step.action.match ?? "exact");
+          if (newMatch === "contains" && requiresExactText(definition, step)) {
+            throw new Error("The original instructions require exact text; preserve equality.");
+          }
           if (input.expected === step.action.expected &&
               newMatch === (step.action.match ?? "exact")) {
             throw new Error("Expected text and comparison mode are unchanged");
@@ -1410,14 +2171,14 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
               entry.runId = run.id;
               try {
                 const report = await runTest(definition, {
+                  ...learningOptions(run),
                   baseURL: base.href, outputDir: run.outputDir, timeoutMs,
                   onAssertionSearchIndex: (stepId, evidence) =>
                     run.assertionSearchIndex?.set(stepId, evidence),
+                  onElementSearchIndex: (stepId, entries) => retainElementEvidence(run, stepId, entries),
                 }, suppliedBrowser);
                 run.report = report;
-                // Store only an abstract prerequisite signal after a complete
-                // successful, tester-approved execution. Never store input values.
-                await observeSuccessfulRun(savedDir, base.href, definition, report).catch(() => {});
+                // Evidence remains transient until explicitly retained from results.
                 await persistRun(run, "finished").catch(() => {
                   // A full disk should not change the already produced verdict.
                 });
@@ -1460,7 +2221,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
       }
       if (path === "/api/run") {
         let fileId: string;
-        let definition: TestDefinition;
+        let saved: Awaited<ReturnType<typeof readApproved>>;
         let base: URL;
         let timeoutMs: number;
         try {
@@ -1473,8 +2234,10 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 60000) {
             throw new Error("Timeout must be between 100 and 60000 ms");
           }
-          definition = await readSaved(fileId);
-          verifyNavigations(definition, base);
+          saved = await readApproved(fileId);
+          if (saved.flowTest && saved.flowTest.flow.url !== base.href)
+            throw new Error("This saved-flow test must run at its exact saved application URL.");
+          verifyNavigations(saved.definition, base);
         } catch (error) {
           json(res, 400, { error: error instanceof Error ? error.message : "Invalid test request" });
           return;
@@ -1488,12 +2251,18 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         activeRun = id;
         // Execute only when explicitly requested, using the *saved* approved test.
         // Runs are serialized to avoid opening several Chromiums on old laptops.
-        void runTest(definition, {
+        const execution = saved.flowTest
+          ? runMappedManualFlow(saved.flowTest.flow, saved.definition, suppliedBrowser, timeoutMs)
+            .then((report): RunReport => ({ ...report, executionKind: "saved-flow" }))
+          : runTest(saved.definition, {
+          ...learningOptions(job),
           baseURL: base.href, outputDir: job.outputDir, timeoutMs,
           onAssertionSearchIndex: (stepId, entries) => job.assertionSearchIndex?.set(stepId, entries),
-        }, suppliedBrowser).then(async (report) => {
+          onElementSearchIndex: (stepId, entries) => retainElementEvidence(job, stepId, entries),
+        }, suppliedBrowser);
+        void execution.then(async (report) => {
           job.report = report;
-          await observeSuccessfulRun(savedDir, base.href, definition, report).catch(() => {});
+          // Evidence remains transient until explicitly retained from results.
           await persistRun(job, "finished").catch(() => {});
           job.state = "finished";
         }).catch(async () => {
@@ -1501,10 +2270,15 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           await persistRun(job, "error").catch(() => {});
           job.state = "error";
         }).finally(() => { if (activeRun === id) activeRun = null; });
-        json(res, 202, snapshot(job));
+        json(res, 202, await snapshot(job));
         return;
       }
       if (path === "/api/regenerate-steps") {
+        if (!incrementalReinterpretationEnabled) {
+          json(res, 503, { error: "AI reinterpretation is temporarily disabled while execution fidelity is being improved. Use manual step editing." });
+          return;
+        }
+        const tracked=trackAI("reinterpret");
         if (activeRun || activePreflight || activeDeletion) {
           json(res, 409, { error: "Finish the active browser operation before regenerating steps" });
           return;
@@ -1534,9 +2308,11 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             approvedStepIds: data.approvedStepIds as string[],
             model: process.env.GROQ_MODEL ?? "openai/gpt-oss-20b",
             retryMalformedOutput: true,
-          }, groqOverride ?? groqProvider, suppliedBrowser);
+            observeResponse: tracked.observeResponse,
+          }, tracked.provider, suppliedBrowser);
           json(res, 200, {
             ...proposal,
+            aiUsage: await tracked.snapshot("accepted"),
             needsReview: true,
             message: "Incremental AI proposal ready. Nothing has been saved or approved.",
           });
@@ -1544,10 +2320,12 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           if (error instanceof GroqProviderError) {
             json(res, 502, {
               source: error.source, providerStatus: error.httpStatus,
+              aiUsage: await tracked.snapshot("rejected"),
               category: error.category, error: error.message,
             });
           } else {
             json(res, 422, {
+              aiUsage: await tracked.snapshot("rejected"),
               error: error instanceof Error ? error.message : "Incremental regeneration failed",
             });
           }
@@ -1556,7 +2334,8 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
         }
         return;
       }
-      if (path === "/api/generate") {
+      if (path === "/api/generate" || path === "/api/estimate-tokens") {
+        const dryRun=path === "/api/estimate-tokens";
         let input: ReturnType<typeof requestDetails>;
         try {
           input = requestDetails(body);
@@ -1564,21 +2343,76 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           json(res, 400, { error: error instanceof Error ? error.message : String(error) });
           return;
         }
-        const provider = input.provider === "groq" ? (groqOverride ?? groqProvider) : fixtureProvider();
+        const tracked=trackAI("generate");
+        let estimate: ReturnType<typeof estimateModelTokens> | undefined;
+        const stop = new Error("Token estimate complete");
+        const provider: ModelProvider = dryRun ? async request=>{
+          estimate=estimateModelTokens(request);
+          throw stop;
+        } : input.provider === "groq" ? tracked.provider : fixtureProvider();
         const model = input.provider === "groq" ? process.env.GROQ_MODEL ?? "openai/gpt-oss-20b" : "deterministic-fixture";
         try {
-          const memory = input.provider === "groq" && (body as Record<string, unknown>)?.useApplicationMemory !== false
-            ? await getApplicationMemory(savedDir, input.baseURL) : null;
-          const suggestions = getMemorySuggestions(memory, input.requirements);
+          // Legacy heuristic lacks human approval and reliable provenance.
+          // Keep old files intact but never send their suggestions to a model.
+          const suggestions:MemorySuggestion[]=[];
+          const memoryRequested = (body as Record<string, unknown>)?.useApplicationMemory !== false;
+          const useMemory = experimentalMemory && input.provider === "groq" && memoryRequested;
+          const controlMemory = useMemory
+            ? await getControlMemoryContext(savedDir, input.baseURL, input.requirements) : {hints:[],trace:[]};
+          let controlHints=controlMemory.hints;
+          let authenticationPrerequisite = authenticationDiscoveryEnabled && memoryRequested
+            ? await discoveryAuth.offer(input.baseURL, input.requirements) : undefined;
+          const stateMemory = useMemory
+            ? await getReconciledDiscoveryHints(savedDir, input.baseURL, input.requirements, advancedDiscovery)
+            : { hints: [], executionCount: 0,trace:[] };
+          let discoveryHints = stateMemory.hints;
+          let executionCount=stateMemory.executionCount,withheldMemoryHintCount=0;
+          let trace=experimentalMemory ? makeGenerationMemoryTrace(tracked.operationId,input.baseURL,useMemory,[
+            ...controlMemory.trace,...stateMemory.trace
+          ]) : undefined;
+          let traceAttempted=false,traceStored=false;
+          const tracedProvider:ModelProvider=async request=>{
+            if(trace && !dryRun && input.provider==="groq" && !traceAttempted){
+              traceAttempted=true;
+              try{await saveGenerationMemoryTrace(savedDir,trace);traceStored=true;}catch{/* Local trace failure is visible but does not change generation. */}
+            }
+            return provider(request);
+          };
           const result = await generateDraft({
             baseURL: input.baseURL, requirements: input.requirements, model,
-            retryMalformedOutput: input.provider === "groq",
-            prerequisiteHints: suggestions.map(item => item.text),
-          }, provider);
+            retryMalformedOutput: !dryRun && input.provider === "groq",
+            observeResponse: input.provider === "groq" ? tracked.observeResponse : undefined,
+            prepareMemory:experimentalMemory ? snapshot=>{
+              const selected=filterInitialMemoryHints(snapshot,input.baseURL,input.requirements,controlMemory,stateMemory);
+              controlHints=selected.control.hints;discoveryHints=selected.state.hints;
+              executionCount=selected.state.trace.filter(e=>e.kind==="execution-transition").length;
+              withheldMemoryHintCount=selected.withheld;
+              if(authenticationPrerequisite&&!supportsDiscoveryAuthEntry(snapshot,input.baseURL,authenticationPrerequisite.steps)){
+                authenticationPrerequisite=undefined;
+                withheldMemoryHintCount++;
+              }
+              const authenticationHint = authenticationPrerequisite && useMemory
+                ? "The explicit sign-in instruction matches a tester-approved historical Discovery verification. Treat it as a separately reviewable prerequisite. Preserve the sign-in requirement and all subsequent steps. Do not invent credentials, copy discovery actions, or change any expectation based on historical verification."
+                : undefined;
+              const authenticationTrace = authenticationHint && authenticationPrerequisite
+                ? [memoryTraceEntry("prerequisite", authenticationHint, [memoryTraceSource(authenticationPrerequisite.memoryId)])] : [];
+              trace=makeGenerationMemoryTrace(tracked.operationId,input.baseURL,useMemory,[...selected.control.trace,...selected.state.trace,...authenticationTrace]);
+              return {controlHints,discoveryHints,prerequisiteHints:authenticationHint?[authenticationHint]:[]};
+            } : undefined,
+            instructionCoverage: input.provider === "groq",
+            // Acknowledge warnings only after inspecting the actual draft.
+          }, tracedProvider, suppliedBrowser);
           json(res, 200, {
             definition: result.definition, needsReview: true, provider: input.provider,
+            aiUsage: input.provider==="groq" ? await tracked.snapshot("accepted") : undefined,
             generationAttempts: result.generationAttempts,
             memorySuggestions: suggestions,
+            authenticationPrerequisite,
+            controlMemoryHintCount: controlHints.length,
+            discoveryMemoryHintCount: discoveryHints.length,
+            executionTransitionHintCount: executionCount,
+            withheldMemoryHintCount,
+            memoryProvenance: trace && input.provider==="groq" ? {operationId:trace.operationId,stored:traceStored,entries:trace.entries} : undefined,
             diagnostics: {
               provider: input.provider,
               model,
@@ -1598,7 +2432,9 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
                 : "AI-generated draft. Verify each step and inferred assertion before approving.",
           });
         } catch (error) {
-          if (error instanceof InspectionAccessError) {
+          if (dryRun && error === stop && estimate) {
+            json(res,200,{...estimate,model,providerRequests:0,completionEstimate:null,reasoningEstimate:null});
+          } else if (error instanceof InspectionAccessError) {
             json(res, 502, {
               source: error.source,
               category: error.category,
@@ -1619,6 +2455,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
               providerParam: error.providerParam,
               error: error.message,
               requirementsCharacters: input.requirements.length,
+              aiUsage: input.provider==="groq" ? await tracked.snapshot("rejected") : undefined,
             });
           } else if (error instanceof GroqTransportError) {
             json(res, 502, {
@@ -1626,6 +2463,7 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
               category: error.category,
               error: error.message,
               requirementsCharacters: input.requirements.length,
+              aiUsage: input.provider==="groq" ? await tracked.snapshot("rejected") : undefined,
             });
           } else if (error instanceof GeneratedDraftValidationError) {
             json(res, 422, {
@@ -1635,19 +2473,21 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
               problems: error.problems,
               error: error.message,
               requirementsCharacters: input.requirements.length,
+              aiUsage: input.provider==="groq" ? await tracked.snapshot("rejected") : undefined,
             });
           } else {
             json(res, 422, {
               source: "generator",
               error: error instanceof Error ? error.message : "Generation failed",
               requirementsCharacters: input.requirements.length,
+              aiUsage: input.provider==="groq" ? await tracked.snapshot("rejected") : undefined,
             });
           }
         }
         return;
       }
       try {
-        const data = body as { definition?: unknown; baseURL?: unknown; replaceId?: unknown } | null;
+        const data = body as { definition?: unknown; baseURL?: unknown; replaceId?: unknown; draftId?: unknown } | null;
         const base = validatedBaseURL(data?.baseURL);
         const rawName = (data as Record<string, unknown> | null)?.testName;
         if (typeof rawName !== "string" || !rawName.trim() || rawName.trim().length > 200) {
@@ -1669,8 +2509,9 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
           (typeof data.replaceId !== "string" || !SAVED_NAME.test(data.replaceId))) {
           throw new Error("Invalid saved test to replace");
         }
+        if (data?.draftId !== undefined && typeof data.draftId !== "string") throw new Error("Invalid working draft ID");
         const { id, file, replacedId } = await saveApproved(
-          definition, data?.replaceId as string | undefined, base,
+          definition, data?.replaceId as string | undefined, base, data?.draftId as string | undefined,
         );
         json(res, 200, {
           id, file, replacedId,
@@ -1681,13 +2522,15 @@ export async function createReviewServer(outputDir = "generated", suppliedBrowse
             : "Saved approved test definition; no test has been executed.",
         });
       } catch (error) {
-        json(res, 400, { error: error instanceof Error ? error.message : String(error) });
+        json(res, error instanceof TestNameConflict ? 409 : 400, { error: error instanceof Error ? error.message : String(error) });
       }
     })().catch(() => {
       if (!res.headersSent) json(res, 500, { error: "Internal review server error" });
       else res.end();
     });
   });
+  reviewServer.on("close",()=>{void guidedDiscovery.close();});
+  return reviewServer;
 }
 
 async function main(): Promise<void> {

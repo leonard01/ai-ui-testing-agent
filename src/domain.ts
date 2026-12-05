@@ -23,6 +23,11 @@ export interface StepResult {
   expected?: string;
   observed?: string;
   textMatch?: "exact" | "contains";
+  /** Quick comparison repair must preserve explicit equality requirements. */
+  exactTextRequired?: boolean;
+  assertionScope?: "search-results";
+  /** Diagnostic explanation, not observed application text. */
+  observedIsDiagnostic?: boolean;
   error?: string;
   resolution?: DiscoveryEvidence;
   ambiguity?: AmbiguousResolution;
@@ -38,11 +43,14 @@ export interface StepResult {
   };
   assertionAlternatives?: MissingAssertionChoices;
   assertionSearchAvailable?: boolean;
+  /** Transient failure-time element evidence is available to the current caller. */
+  elementSearchAvailable?: boolean;
 }
 export interface RunReport {
   schemaVersion: 1;
   testId: string | null;
   title: string | null;
+  executionKind?: "saved-flow";
   status: RunStatus;
   startedAt: string;
   durationMs: number;
@@ -50,6 +58,8 @@ export interface RunReport {
   error?: string;
   artifacts: { screenshot?: string; trace?: string };
   evidenceErrors: string[];
+  /** Snapshot of unresolved requirement coverage at execution time, independent of verdict. */
+  coverageWarnings?: Array<{id: string; text: string; issue: string}>;
 }
 
 export type BrowserController = "human" | "ai";

@@ -1,5 +1,17 @@
 import { selectSavedScript } from "./helpers/select-saved-script.js";
 import { test, expect } from "@playwright/test";
+
+// Legacy recovery tests explicitly opt in; every other case exercises JSON-only.
+let previousResponsePolicy: string | undefined;
+test.beforeEach(async ({}, info) => {
+  previousResponsePolicy = process.env.GROQ_RESPONSE_POLICY;
+  const legacy = ["Test 1 repairs string-valued","two malformed responses stop"].some(prefix => info.title.startsWith(prefix));
+  process.env.GROQ_RESPONSE_POLICY = legacy ? "hybrid" : "json";
+});
+test.afterEach(() => {
+  if (previousResponsePolicy === undefined) delete process.env.GROQ_RESPONSE_POLICY;
+  else process.env.GROQ_RESPONSE_POLICY = previousResponsePolicy;
+});
 // The app runner owns traces for its test contexts; avoid harness tracing twice.
 test.use({ trace: "off" });
 import { createReviewServer } from "../src/review-server.js";
@@ -26,6 +38,14 @@ test.afterAll(async () => {
   await rm(outputDir, { recursive: true, force: true });
 });
 
+// All generated tests now require a name, not just tests that are saved.
+async function clickGenerateDraft(page: import("@playwright/test").Page) {
+  if (!(await page.locator("#test-name").inputValue()).trim()) {
+    await page.locator("#test-name").fill(test.info().title.slice(0, 200));
+  }
+  await page.getByRole("button", { name: "Generate draft" }).click();
+}
+
 
 test("initial page JavaScript exception is explained separately from selector defects", async ({ page }) => {
   const definition = JSON.parse(await readFile("examples/add-task.json", "utf8"));
@@ -50,9 +70,10 @@ test("initial page JavaScript exception is explained separately from selector de
       message: "AI-generated draft",
     }),
   }));
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add a task");
   await page.getByLabel("Generate with").selectOption("groq");
-  await page.getByRole("button", { name: "Generate draft" }).click();
+  await clickGenerateDraft(page);
   await expect(page.locator("#draft-quality-warnings")).toContainText(
     "does NOT mean a test step or selector has failed");
   await expect(page.locator("#generation-page-error-summary")).toContainText(
@@ -68,7 +89,7 @@ test("initial page JavaScript exception is explained separately from selector de
   await expect(page.locator("#save")).toBeDisabled();
 });
 
-test("unverified login placeholders are critical blockers, not amber advisory warnings", async ({page}) => {
+test("unverified login placeholders are critical blockers, not amber advisory warnings @sanity", async ({page}) => {
   const login = {
     schemaVersion:1, id:"login", title:"Login", version:1,
     steps:[
@@ -100,10 +121,11 @@ test("unverified login placeholders are critical blockers, not amber advisory wa
       message:"AI-generated draft",
     }),
   }));
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Log in and verify Products");
   await page.locator("#test-name").fill("Login validation");
   await page.getByLabel("Generate with").selectOption("groq");
-  await page.getByRole("button",{name:"Generate draft"}).click();
+  await clickGenerateDraft(page);
   const panel = page.locator("#draft-critical-blockers");
   await expect(panel).toBeVisible();
   await expect(panel).toContainText("Cannot save or run");
@@ -125,7 +147,7 @@ test("unverified login placeholders are critical blockers, not amber advisory wa
   expect(blockerBeforeWarnings).toBe(true);
   await expect(page.locator("#generation-status")).toContainText("BLOCKED");
   await expect(page.locator("#draft-quality-warnings")).toBeHidden();
-  await page.getByRole("button",{name:"Add All",exact:true}).click();
+  await page.getByRole("button",{name:"Approve all steps",exact:true}).click();
   await expect(page.locator("#save")).toBeDisabled();
   await expect(page.locator("#save-and-run")).toBeDisabled();
   await expect(page.locator("#save-draft")).toBeEnabled();
@@ -135,13 +157,17 @@ test("unverified login placeholders are critical blockers, not amber advisory wa
   // and reopenable as a draft (never a runnable approved test).
   await page.getByRole("button",{name:"Save Draft",exact:true}).click();
   await expect(page.locator("#draft-save-status")).toContainText("saved and verified");
-  const loginDraftId = await page.locator("#draft-select").inputValue();
+  const loginTitle = await page.locator("#test-name").inputValue();
+  const loginDrafts = (await (await page.request.get(url + "/api/drafts")).json()).drafts;
+  const loginDraftId = loginDrafts.find((item: {title:string}) => item.title === loginTitle)?.id;
   expect(loginDraftId).toMatch(/^draft-/);
   await page.reload();
-  await expect(page.locator('#draft-select option[value="' + loginDraftId + '"]')).toHaveCount(1);
+  await page.getByRole("button", {name: "Edit existing test or resume draft"}).click();
+  await expect(page.locator("#review-workspace")).toBeVisible();
+  await expect(page.locator('#catalog-rows tr[data-record-id="' + loginDraftId + '"]')).toHaveCount(1);
   await page.locator("#edit-suite").selectOption("http://127.0.0.1:3000");
   await page.locator("#edit-script").selectOption(loginDraftId);
-  await page.getByRole("button",{name:"Resume selected draft"}).click();
+  await page.locator('#catalog-rows tr[data-record-id="' + loginDraftId + '"]').getByRole("button",{name:/^Resume /}).click();
   await expect(panel).toBeVisible();
   await expect(page.locator("#save-and-run")).toBeDisabled();
 
@@ -165,7 +191,7 @@ test("unverified login placeholders are critical blockers, not amber advisory wa
   // Editing invalidates approval of the changed steps; the user must confirm
   // them again before creating an executable test.
   await expect(page.locator("#save-and-run")).toBeDisabled();
-  await page.getByRole("button",{name:"Add All",exact:true}).click();
+  await page.getByRole("button",{name:"Approve all steps",exact:true}).click();
   await expect(page.locator("#save")).toBeEnabled();
   await expect(page.locator("#save-and-run")).toBeEnabled();
 });
@@ -191,9 +217,10 @@ test("JavaScript page warnings stay advisory, never incorrectly labelled as bloc
       message:"AI-generated draft",
     }),
   }));
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Open the page");
   await page.getByLabel("Generate with").selectOption("groq");
-  await page.getByRole("button",{name:"Generate draft"}).click();
+  await clickGenerateDraft(page);
   await expect(page.locator("#draft-critical-blockers")).toBeHidden();
   await expect(page.locator("#draft-review-feedback")).toBeVisible();
   await expect(page.locator("#draft-critical-blockers")).toBeHidden();
@@ -203,16 +230,21 @@ test("JavaScript page warnings stay advisory, never incorrectly labelled as bloc
   await expect(page.locator("#draft-quality-warnings")).toContainText("JavaScript exception");
 });
 
+// Each journey owns a distinct name even when workers share a persisted catalog.
+const fixtureName = () => test.info().title.slice(0, 200);
+
 async function generateFixture(page: import("@playwright/test").Page) {
   await page.goto(url);
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill(
     "Add Prepare interview, complete it, then delete it and check the task count.",
   );
   await page.getByLabel("Generate with").selectOption("fixture");
-  await page.getByRole("button", { name: "Generate draft" }).click();
-  await expect(page.locator("#generation-status")).toContainText("Draft ready");
+  await clickGenerateDraft(page);
+  // Fixture generation includes browser inspection, which can exceed 5s under parallel load.
+  await expect(page.locator("#generation-status")).toContainText("Draft ready", { timeout: 15000 });
   await expect(page.locator(".step")).toHaveCount(9);
-  await page.locator("#test-name").fill("Add, complete and delete a task");
+  await page.locator("#save-test-name").fill(fixtureName());
 }
 
 test("test-design issues panel highlights CSS/XPath brittleness and links to step editor", async ({ page }) => {
@@ -237,7 +269,7 @@ test("test-design issues panel highlights CSS/XPath brittleness and links to ste
   await expect(page.getByRole("button",{name:"Save Test"})).toBeDisabled();
 });
 
-test("read-only selector preflight suggests an Add button when generated label is wrong", async ({ page }) => {
+test("read-only selector preflight suggests an Add button when generated label is wrong @sanity", async ({ page }) => {
   await generateFixture(page);
   const addStep = page.locator(".step").nth(3);
   await addStep.getByRole("button", { name: "Edit fields" }).click();
@@ -279,11 +311,12 @@ test("HTTP 403 target shows inspection error and no draft instead of a false-pos
   try {
     await page.goto(url);
     await page.getByLabel("Application URL").fill(siteURL);
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.getByLabel("Your test instructions").fill(
       "Search for 'Wooden Abacus' and verify matching search results",
     );
     await page.getByLabel("Generate with").selectOption("fixture");
-    await page.getByRole("button", { name: "Generate draft" }).click();
+    await clickGenerateDraft(page);
     await expect(page.locator("#generation-error")).toContainText(
       "Possible automation block by the website under test (HTTP 403 Forbidden)",
       { timeout: 20_000 });
@@ -324,10 +357,10 @@ test("plain-English input produces a readable review-only fixture draft", async 
   )).toBe(true);
 });
 
-test("Add All explicitly confirms every proposed step without auto-saving or hiding individual review", async ({ page }) => {
+test("Approve all steps explicitly confirms every proposed step without auto-saving or hiding individual review", async ({ page }) => {
   const previouslySaved = (await listApprovedIds(outputDir)).length;
   await generateFixture(page);
-  const addAll = page.getByRole("button", { name: "Add All", exact: true });
+  const addAll = page.getByRole("button", { name: "Approve all steps", exact: true });
   const save = page.getByRole("button", { name: "Save Test" });
   await expect(addAll).toBeEnabled();
   await expect(save).toBeDisabled();
@@ -392,7 +425,7 @@ test("user edits a step using form fields, without editing JSON", async ({ page 
   await expect(taskStep).toContainText('element matching intent "Prepare interview"');
 
   for (const box of await page.locator(".step input[type=checkbox]").all()) await box.check();
-  await page.locator("#test-name").fill("Add, complete and delete a task");
+  await page.locator("#save-test-name").fill(fixtureName());
   await page.getByRole("button", { name: "Save Test" }).click();
   await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
   const files = await listApprovedIds(outputDir);
@@ -405,9 +438,10 @@ test("user edits a step using form fields, without editing JSON", async ({ page 
 
 async function approveDraft(page: import("@playwright/test").Page) {
   for (const box of await page.locator(".step input[type=checkbox]").all()) await box.check();
-  await page.locator("#test-name").fill("Add, complete and delete a task");
+  await page.locator("#save-test-name").fill(fixtureName());
   await page.getByRole("button", { name: "Save Test" }).click();
   await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
+  await page.locator("#nav-run").click();
   await expect(page.getByRole("button", { name: "Run selected test" })).toBeEnabled();
 }
 
@@ -436,7 +470,7 @@ test("run approved test from browser and show per-step diagnostics without CLI",
   expect(passReport.status, JSON.stringify(passReport, null, 2)).toBe("passed");
   await expect(page.locator("#run-summary")).toContainText("PASSED");
   await expect(page.locator("#run-totals")).toContainText("9 passed");
-  await expect(page.locator(".run-step")).toHaveCount(9);
+  await expect(page.locator("#run-steps .run-step")).toHaveCount(9);
   await expect(page.locator("#run-steps")).toContainText("Verify the task appears");
   await expect(page.locator("#run-artifacts")).toContainText("View full JSON report");
   await expect(page.locator("#run-screenshot-panel")).toBeHidden();
@@ -462,10 +496,18 @@ test("failed UI run shows first assertion mismatch and screenshot/trace download
   const failureReport = await (await fetch(url + failureURL)).json();
   expect(failureReport.status, JSON.stringify(failureReport, null, 2)).toBe("assertion-failed");
   await expect(page.locator("#run-summary")).toContainText("FAILED");
+  await expect(page.locator("#run-report-meta")).toContainText(failureURL!.split("/")[3]);
+  await expect(page.locator("#run-failure")).toContainText("Step 2");
+  await expect(page.locator("#run-failure")).toContainText("99 tasks, 0 completed");
+  await expect(page.locator("#run-failure")).toContainText("0 tasks, 0 completed");
+  await expect(page.getByRole("button", { name: "Copy failure summary", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Download report", exact: true }).click();
+  await expect(page.frameLocator("#run-export-frame").getByRole("heading", { name: "Test run", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close preview", exact: true }).click();
   await expect(page.locator("#run-diagnosis")).toContainText("expected result");
   await expect(page.locator("#run-steps")).toContainText("99 tasks, 0 completed");
   await expect(page.locator("#run-steps")).toContainText("0 tasks, 0 completed");
-  await expect(page.locator(".run-step").nth(1)).toContainText("assertion-failed");
+  await expect(page.locator("#run-steps .run-step").nth(1)).toContainText("assertion-failed");
   await expect(page.locator("#run-artifacts")).toContainText("Download Playwright trace");
   await expect(page.locator("#run-screenshot")).toBeVisible();
   const screenshotURL = await page.locator("#run-screenshot").getAttribute("src");
@@ -522,7 +564,7 @@ test("tester reviews dynamic final text assertion, explicitly approves correctio
     ],
   };
   const savedResponse = await page.request.post(url + "/api/save", {
-    data: { testName: "Regression test", definition: testDefinition, baseURL: "http://127.0.0.1:3000" },
+    data: { testName: fixtureName(), definition: testDefinition, baseURL: "http://127.0.0.1:3000" },
   });
   expect(savedResponse.status()).toBe(200);
   const saved = await savedResponse.json();
@@ -566,7 +608,7 @@ test("tester reviews dynamic final text assertion, explicitly approves correctio
   await reviseButton.click();
   await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 25_000 });
   await expect(page.locator("#run-summary")).toContainText("PASSED");
-  const revisedId = await page.getByLabel("Test script", { exact: true }).inputValue();
+  const revisedId = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
   expect(revisedId).not.toBe(saved.id);
   expect((await listApprovedIds(outputDir)).includes(saved.id)).toBe(false);
   await expect(page.locator("#approved-tests option[value='" + saved.id + "']")).toHaveCount(0);
@@ -591,19 +633,20 @@ test("tester reviews dynamic final text assertion, explicitly approves correctio
 test("saved test can be loaded, edited and resaved entirely via the review UI", async ({ page }) => {
   await generateFixture(page);
   await approveDraft(page);
-  const originalId = await page.getByLabel("Test script", { exact: true }).inputValue();
+  const originalId = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
   expect(originalId).toMatch(/^reviewed-/);
-  await expect(page.getByRole("button", { name: "Edit selected saved test in review form" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Edit test" })).toBeEnabled();
   const original = JSON.parse(await readFile(await approvedPath(outputDir, originalId), "utf8"));
   const beforeList = (await (await page.request.get(url + "/api/tests")).json()).tests;
   // A malformed replacement must never remove the source file.
   const rejected = await page.request.post(url + "/api/save", {
-    data: { testName: "Regression test", definition: { ...original, schemaVersion: 17 },
+    data: { testName: fixtureName(), definition: { ...original, schemaVersion: 17 },
       baseURL: "http://127.0.0.1:3000", replaceId: originalId },
   });
   expect(rejected.status()).toBe(400);
   expect((await listApprovedIds(outputDir)).includes(originalId)).toBe(true);
-  await page.getByRole("button", { name: "Edit selected saved test in review form" }).click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Edit test" }).click();
   await expect(page.locator("#draft-hint")).toContainText("Loaded an approved test for editing");
   await expect(page.locator(".step")).toHaveCount(9);
   await expect(page.getByRole("button", { name: "Save Test" })).toBeDisabled();
@@ -615,10 +658,10 @@ test("saved test can be loaded, edited and resaved entirely via the review UI", 
   for (const box of await page.locator(".step input[type=checkbox]").all()) {
     await box.check();
   }
-  await page.locator("#test-name").fill("Add, complete and delete a task");
+  await page.locator("#save-test-name").fill(fixtureName());
   await page.getByRole("button", { name: "Save Test" }).click();
   await expect(page.locator("#saved")).toContainText("old version removed from the list");
-  const revisedId = await page.getByLabel("Test script", { exact: true }).inputValue();
+  const revisedId = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
   expect(revisedId).not.toBe(originalId);
   await expect(page.locator("#approved-tests option[value='" + originalId + "']")).toHaveCount(0);
   await expect(page.locator("#approved-tests option[value='" + revisedId + "']")).toHaveCount(1);
@@ -629,6 +672,7 @@ test("saved test can be loaded, edited and resaved entirely via the review UI", 
   expect(original.steps[3].description).not.toBe("Add a task via the button");
   expect(revised.steps[3].description).toBe("Add a task via the button");
   expect(revised.steps[3].action).toEqual(original.steps[3].action);
+  await page.locator("#nav-run").click();
   await page.getByRole("button", { name: "Run selected test" }).click();
   await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 30000 });
   await expect(page.locator("#run-summary")).toContainText("PASSED");
@@ -653,19 +697,20 @@ test("editable DOM search works with no initial suggestions and cannot silently 
       ],
     };
     const savedResponse = await page.request.post(url + "/api/save", {
-      data: { testName: "Regression test", definition, baseURL },
+      data: { testName: fixtureName(), definition, baseURL },
     });
     expect(savedResponse.status()).toBe(200);
     const saved = await savedResponse.json();
     await page.goto(url);
     // The one-script dropdown is intentionally scoped to the chosen website.
+    await page.locator("#nav-run").click();
     await page.getByLabel("Test suite (website URL)").selectOption(baseURL);
-    await page.getByLabel("Application URL").fill(baseURL);
+    await page.getByLabel("Execution URL").fill(baseURL);
     await selectSavedScript(page, saved.id);
     await page.getByRole("button", { name: "Run selected test" }).click();
     await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 30000 });
     await expect(page.locator("#run-summary")).toContainText("FAILED");
-    const picker = page.locator(".run-step").nth(1).locator(".assertion-dom-repair");
+    const picker = page.locator("#run-steps .run-step").nth(1).locator(".assertion-dom-repair");
     await expect(picker).toBeVisible();
     await expect(picker.locator(".assertion-dom-option")).toHaveCount(0);
     const field = picker.getByLabel("Search visible DOM text");
@@ -677,19 +722,19 @@ test("editable DOM search works with no initial suggestions and cannot silently 
     await picker.locator('input[type="radio"]').check();
     await picker.getByRole("button", { name: "Save corrected assertion target and rerun" }).click();
     await expect.poll(async () =>
-      page.getByLabel("Test script", { exact: true }).inputValue(), { timeout: 30000 },
+      page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue(), { timeout: 30000 },
     ).not.toBe(saved.id);
     await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 30000 });
     await expect(page.locator("#run-summary")).toContainText("FAILED");
-    const currentId = await page.getByLabel("Test script", { exact: true }).inputValue();
+    const currentId = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
     expect((await listApprovedIds(outputDir)).includes(saved.id)).toBe(false);
     const amended = JSON.parse(await readFile(await approvedPath(outputDir, currentId), "utf8"));
     expect(amended.steps[1].action).toEqual({
       kind: "assert-text", target: { by: "text", value: "Sauce Labs Backpack" },
       expected: "Sauce Labs Laptop", provenance: "requirements",
     });
-    await expect(page.locator(".run-step").nth(1)).toContainText('expected "Sauce Labs Laptop"');
-    await expect(page.locator(".run-step").nth(1)).toContainText('observed "Sauce Labs Backpack"');
+    await expect(page.locator("#run-steps .run-step").nth(1)).toContainText('expected "Sauce Labs Laptop"');
+    await expect(page.locator("#run-steps .run-step").nth(1)).toContainText('observed "Sauce Labs Backpack"');
   } finally {
     await new Promise<void>((resolve, reject) =>
       site.close((error) => error ? reject(error) : resolve()));
@@ -719,20 +764,21 @@ test("wrong existing button text assertion searches product div and repairs sele
       ],
     };
     const resp = await page.request.post(url + "/api/save", {
-      data: { testName: "Regression test", definition, baseURL },
+      data: { testName: fixtureName(), definition, baseURL },
     });
     expect(resp.status(), await resp.text()).toBe(200);
     const saved = await resp.json();
     const original = JSON.parse(await readFile(await approvedPath(outputDir, saved.id), "utf8"));
     await page.goto(url);
     // The one-script dropdown is intentionally scoped to the chosen website.
+    await page.locator("#nav-run").click();
     await page.getByLabel("Test suite (website URL)").selectOption(baseURL);
-    await page.getByLabel("Application URL").fill(baseURL);
+    await page.getByLabel("Execution URL").fill(baseURL);
     await selectSavedScript(page, saved.id);
     await page.getByRole("button", { name: "Run selected test" }).click();
     await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 30000 });
     await expect(page.locator("#run-summary")).toContainText("FAILED");
-    const failed = page.locator(".run-step").nth(1);
+    const failed = page.locator("#run-steps .run-step").nth(1);
     await expect(failed).toContainText('expected "Sauce Labs Backpack"');
     await expect(failed).toContainText('observed "Add to cart"');
     const picker = failed.locator(".assertion-dom-repair");
@@ -805,7 +851,7 @@ test("wrong existing button text assertion searches product div and repairs sele
     await button.click();
     await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 30000 });
     await expect(page.locator("#run-summary")).toContainText("PASSED");
-    const revisedId = await page.getByLabel("Test script", { exact: true }).inputValue();
+    const revisedId = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
     expect(revisedId).not.toBe(saved.id);
     expect((await listApprovedIds(outputDir)).includes(saved.id)).toBe(false);
     const revised = JSON.parse(await readFile(await approvedPath(outputDir, revisedId), "utf8"));
@@ -855,20 +901,21 @@ test("live DOM Products text repairs missing heading assertion through UI, then 
       ],
     };
     const savedResponse = await page.request.post(url + "/api/save", {
-      data: { testName: "Regression test", definition, baseURL },
+      data: { testName: fixtureName(), definition, baseURL },
     });
     expect(savedResponse.status(), await savedResponse.text()).toBe(200);
     const saved = await savedResponse.json();
     const original = JSON.parse(await readFile(await approvedPath(outputDir, saved.id), "utf8"));
     await page.goto(url);
     // The one-script dropdown is intentionally scoped to the chosen website.
+    await page.locator("#nav-run").click();
     await page.getByLabel("Test suite (website URL)").selectOption(baseURL);
-    await page.getByLabel("Application URL").fill(baseURL);
+    await page.getByLabel("Execution URL").fill(baseURL);
     await selectSavedScript(page, saved.id);
     await page.getByRole("button", { name: "Run selected test" }).click();
     await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 25_000 });
     await expect(page.locator("#run-summary")).toContainText("FAILED");
-    const failed = page.locator(".run-step").nth(1);
+    const failed = page.locator("#run-steps .run-step").nth(1);
     await expect(failed).toContainText("getByRole('heading'");
     const picker = failed.locator(".assertion-dom-repair");
     await expect(picker).toBeVisible();
@@ -905,7 +952,7 @@ test("live DOM Products text repairs missing heading assertion through UI, then 
     await action.click();
     await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 25_000 });
     await expect(page.locator("#run-summary")).toContainText("PASSED");
-    const correctedId = await page.getByLabel("Test script", { exact: true }).inputValue();
+    const correctedId = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
     expect(correctedId).not.toBe(saved.id);
     const amended = JSON.parse(await readFile(await approvedPath(outputDir, correctedId), "utf8"));
     expect(original.steps[1].action.target).toEqual({
@@ -943,7 +990,7 @@ test("missing Add label exposes live Add button for UI-only repair and complete 
   }
   definition.steps[3].action.target = { by: "label", value: "Add" };
   const savedResponse = await page.request.post(url + "/api/save", {
-    data: { testName: "Regression test", definition, baseURL: "http://127.0.0.1:3000" },
+    data: { testName: fixtureName(), definition, baseURL: "http://127.0.0.1:3000" },
   });
   expect(savedResponse.status(), await savedResponse.text()).toBe(200);
   const saved = await savedResponse.json();
@@ -953,7 +1000,7 @@ test("missing Add label exposes live Add button for UI-only repair and complete 
   await page.getByRole("button", { name: "Run selected test" }).click();
   await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 30_000 });
   await expect(page.locator("#run-summary")).toContainText("FAILED");
-  const failed = page.locator(".run-step").nth(3);
+  const failed = page.locator("#run-steps .run-step").nth(3);
   await expect(failed).toContainText("getByLabel('Add'");
   const repair = failed.locator(".locator-repair");
   await expect(repair).toBeVisible();
@@ -985,7 +1032,7 @@ test("missing Add label exposes live Add button for UI-only repair and complete 
   await save.click();
   await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 30_000 });
   await expect(page.locator("#run-summary")).toContainText("PASSED");
-  const correctedId = await page.getByLabel("Test script", { exact: true }).inputValue();
+  const correctedId = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
   expect(correctedId).not.toBe(saved.id);
   expect((await listApprovedIds(outputDir)).includes(saved.id)).toBe(false);
   await expect(page.locator("#approved-tests option[value='" + saved.id + "']")).toHaveCount(0);
@@ -1004,7 +1051,47 @@ test("missing Add label exposes live Add button for UI-only repair and complete 
   expect(final.steps.every((step: { status: string }) => step.status === "passed")).toBe(true);
 });
 
-test("human chooses among live checkbox candidates; repaired copy reruns successfully", async ({ page }) => {
+test("bulk locator repair previews later matching steps and preserves other actions", async ({ page }) => {
+  const definition = JSON.parse(await readFile("examples/add-task.json", "utf8"));
+  definition.steps[3].action.target = { by: "label", value: "Add" };
+  definition.steps.push(
+    { id: "enter-second", description: "Enter second task", action: {kind:"fill",target:{by:"label",value:"Task"},value:"Second task"} },
+    { id: "add-second", description: "Add second task", action: {kind:"click",target:{by:"label",value:"Add"}} },
+    { id: "verify-second", description: "Verify second task", action: {kind:"assert-visible",target:{by:"text",value:"Second task"},provenance:"requirements"} },
+  );
+  const response = await page.request.post(url+"/api/save",{data:{testName:"Bulk repair",definition,baseURL:"http://127.0.0.1:3000"}});
+  expect(response.status()).toBe(200);
+  const saved=await response.json();
+  await page.goto(url);
+  await selectSavedScript(page,saved.id);
+  await page.getByRole("button",{name:"Run selected test"}).click();
+  await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+  await expect(page.locator("#run-summary")).toContainText("FAILED");
+  await expect(page.locator("#run-metrics")).toContainText("Failed");
+  const repair=page.locator("#run-steps .locator-repair").first();
+  await repair.locator(".locator-option input").check();
+  const all=repair.getByRole("checkbox",{name:"Amend all matching occurrences in this test (2)"});
+  await expect(all).toBeVisible();
+  await expect(all).not.toBeChecked();
+  await expect(repair).toContainText("Step 11 — Add second task");
+  const reportLink=await page.getByRole("link",{name:"View full JSON report"}).getAttribute("href");
+  const runId=reportLink!.split("/")[3];
+  const rejected=await page.request.post(url+"/api/repair-target",{data:{runId,stepId:"add",candidateIndex:0,scope:"all",confirmedStepIds:["add"]}});
+  expect(rejected.status()).toBe(400);
+  await all.check();
+  await repair.getByRole("button",{name:"Save all matching corrections and rerun from start"}).click();
+  await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+  await expect(page.locator("#run-summary")).toContainText("PASSED");
+  const id=await page.locator("#approved-tests").inputValue();
+  const corrected=JSON.parse(await readFile(await approvedPath(outputDir,id),"utf8"));
+  for (const entry of definition.steps) {
+    const revised=corrected.steps.find((step:{id:string})=>step.id===entry.id);
+    expect(revised).toEqual(["add","add-second"].includes(entry.id)
+      ? {...entry,action:{...entry.action,target:{by:"role",role:"button",name:"Add"}}} : entry);
+  }
+});
+
+test("human chooses among live checkbox candidates; repaired copy reruns successfully @sanity", async ({ page }) => {
   const ambiguous = {
     schemaVersion: 1,
     id: "two-task-choice",
@@ -1043,7 +1130,7 @@ test("human chooses among live checkbox candidates; repaired copy reruns success
     ],
   };
   const savedResponse = await page.request.post(url + "/api/save", {
-    data: { testName: "Regression test", definition: ambiguous, baseURL: "http://127.0.0.1:3000" },
+    data: { testName: fixtureName(), definition: ambiguous, baseURL: "http://127.0.0.1:3000" },
   });
   expect(savedResponse.status()).toBe(200);
   const saved = await savedResponse.json();
@@ -1075,7 +1162,7 @@ test("human chooses among live checkbox candidates; repaired copy reruns success
   await page.getByRole("button", { name: "Save corrected copy and rerun from start" }).click();
   await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 25000 });
   await expect(page.locator("#run-summary")).toContainText("PASSED");
-  const newFile = await page.getByLabel("Test script", { exact: true }).inputValue();
+  const newFile = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
   expect(newFile).not.toBe(saved.id);
   const files = await listApprovedIds(outputDir);
   const repaired = JSON.parse(await readFile(await approvedPath(outputDir, newFile), "utf8"));
@@ -1106,7 +1193,7 @@ test("cannot run an unsaved or arbitrary path, or access nonexistent report", as
   expect(notFound.status).toBe(404);
 });
 
-test("Test 1 repairs string-valued steps with one extra mocked Groq call", async ({ page, browser }) => {
+test("Test 1 repairs string-valued steps with one extra mocked Groq call @sanity", async ({ page, browser }) => {
   const valid = JSON.parse(await readFile("examples/add-task.json", "utf8"));
   valid.id = "groq-test-one";
   valid.title = "Buy groceries task lifecycle";
@@ -1131,17 +1218,18 @@ test("Test 1 repairs string-valued steps with one extra mocked Groq call", async
   const prompts: string[] = [];
   const mock = async ({ prompt }: { prompt: string }) => {
     prompts.push(prompt);
-    return JSON.stringify(prompts.length === 1 ? malformed : valid);
+    return JSON.stringify(prompts.length === 1 ? malformed : {...valid,coverage:{entries:[{id:"R1",interpretation:"Task lifecycle",stepIds:valid.steps.map((step:{id:string})=>step.id),availability:"identified"}]}});
   };
   const temporary = await createReviewServer(outputDir, browser, mock);
   await new Promise<void>((resolve) => temporary.listen(0, "127.0.0.1", resolve));
   const tempURL = "http://127.0.0.1:" + (temporary.address() as AddressInfo).port;
   try {
     await page.goto(tempURL);
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.getByLabel("Your test instructions").fill(
       'Open the task list, add "Buy groceries", complete it, delete it and verify each count.',
     );
-    await page.getByRole("button", { name: "Generate draft" }).click();
+    await clickGenerateDraft(page);
     await expect(page.locator("#generation-status")).toContainText("Draft ready", { timeout: 25000 });
     await expect(page.locator("#generation-status")).toContainText("One extra AI call");
     await expect(page.locator("#generation-error")).toBeEmpty();
@@ -1182,8 +1270,9 @@ test("two malformed responses stop after one bounded retry with safe step diagno
   const tempURL = "http://127.0.0.1:" + (temporary.address() as AddressInfo).port;
   try {
     await page.goto(tempURL);
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.getByLabel("Your test instructions").fill("Open and verify initial task count");
-    await page.getByRole("button", { name: "Generate draft" }).click();
+    await clickGenerateDraft(page);
     await expect(page.locator("#generation-error")).toContainText("schema-validation", { timeout: 25000 });
     await expect(page.locator("#generation-error")).toContainText("steps[1]: expected object, received string");
     await expect(page.locator("#generation-error")).toContainText("Attempts: 2");
@@ -1221,8 +1310,9 @@ test("Test 1 Groq upstream 400 is identified correctly in the generator UI witho
   const tempURL = "http://127.0.0.1:" + (tempServer.address() as AddressInfo).port;
   try {
     await page.goto(tempURL);
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.getByLabel("Your test instructions").fill(testOneInstructions);
-    await page.getByRole("button", { name: "Generate draft" }).click();
+    await clickGenerateDraft(page);
     await expect(page.locator("#generation-error")).toContainText("GroqCloud rejected the request (provider HTTP 400)", { timeout: 15_000 });
     await expect(page.locator("#generation-error")).toContainText("json_validate_failed");
     await expect(page.locator("#generation-error")).toContainText("json-generation");
@@ -1271,20 +1361,21 @@ test("review server rejects malformed instructions and off-origin writes", async
 
 test("requires a human test name and offers previous application URLs", async ({ page }) => {
   await generateFixture(page);
-  const name = page.locator("#test-name");
+  const name = page.locator("#save-test-name");
   const save = page.getByRole("button", { name: "Save Test" });
   await name.fill("  ");
-  await page.getByRole("button", { name: "Add All", exact: true }).click();
+  await page.getByRole("button", { name: "Approve all steps", exact: true }).click();
   await expect(save).toBeDisabled();
 
   await name.fill("SD-001 — Explicit tester name");
   await expect(save).toBeEnabled();
   await save.click();
   await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
-  const savedId = await page.getByLabel("Test script", { exact: true }).inputValue();
+  const savedId = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
   const saved = JSON.parse(await readFile(await approvedPath(outputDir, savedId), "utf8"));
   expect(saved.title).toBe("SD-001 — Explicit tester name");
 
+  await page.locator("#stage-instructions").click();
   const previous = page.getByLabel("Choose a previously used website");
   await expect(previous.locator("option")).toContainText(["Choose a previous URL (optional)", "http://127.0.0.1:3000/"]);
   await page.locator("#base-url").fill("http://127.0.0.1:9999");
@@ -1295,7 +1386,7 @@ test("requires a human test name and offers previous application URLs", async ({
 test("saving a new website test switches Run Tests from the previous suite to its own URL", async ({ page }) => {
   // An existing locally saved test is selected before another website is used.
   await generateFixture(page);
-  await page.getByRole("button", { name: "Add All", exact: true }).click();
+  await page.getByRole("button", { name: "Approve all steps", exact: true }).click();
   await page.getByRole("button", { name: "Save Test" }).click();
   await expect(page.getByLabel("Test suite (website URL)"))
     .toHaveValue("http://127.0.0.1:3000");
@@ -1327,23 +1418,26 @@ test("saving a new website test switches Run Tests from the previous suite to it
       needsReview: true, memorySuggestions: [], message: "AI-generated draft.",
     }),
   }));
+  await page.locator("#stage-instructions").click();
   await page.getByLabel("Application URL").fill(ebay);
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill(
     "search for 'Wooden Abacus' and verify a result contains both words",
   );
   await page.locator("#test-name").fill("eBay search smoke");
   await page.getByLabel("Generate with").selectOption("groq");
-  await page.getByRole("button", { name: "Generate draft" }).click();
+  await clickGenerateDraft(page);
   await expect(page.locator("#generation-status")).toContainText("Draft ready");
-  await page.getByRole("button", { name: "Add All", exact: true }).click();
+  await page.getByRole("button", { name: "Approve all steps", exact: true }).click();
   await page.getByRole("button", { name: "Save Test" }).click();
   await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
 
   const suite = page.getByLabel("Test suite (website URL)");
-  const script = page.getByLabel("Test script", { exact: true });
+  const script = page.locator("#execution-panel").getByLabel("Test", { exact: true });
   await expect(suite).toHaveValue("https://www.ebay.com");
   await expect(script).not.toHaveValue("");
   await expect(page.getByLabel("Application URL")).toHaveValue(ebay);
+  await expect(page.getByLabel("Execution URL")).toHaveValue(ebay);
   await expect(page.locator("#suite-site-note")).toContainText(
     "saved test scripts for https://www.ebay.com",
   );
@@ -1375,7 +1469,7 @@ test("reviewer selects Contains and saved assertion preserves its explicit compa
   }
   await page.getByRole("button", { name: "Save Test" }).click();
   await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
-  const id = await page.getByLabel("Test script", { exact: true }).inputValue();
+  const id = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
   const saved = JSON.parse(await readFile(await approvedPath(outputDir, id), "utf8"));
   expect(saved.steps[1].action.match).toBe("contains");
 });
@@ -1392,7 +1486,7 @@ test("draft and live execution identify DOM-wide assertions without treating the
   await expect(page.locator("#step-list .step").nth(1).locator(".pill.warn")).toContainText("DOM-wide");
   await expect(page.locator("#step-list .step").nth(4).locator(".pill.warn")).toContainText("DOM-wide");
 
-  await page.getByRole("button", { name: "Add All", exact: true }).click();
+  await page.getByRole("button", { name: "Approve all steps", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save & Run" })).toBeEnabled();
   await page.getByRole("button", { name: "Save & Run" }).click();
   await expect(page.locator("#run-status")).toContainText("Run complete", { timeout: 30_000 });
@@ -1410,7 +1504,7 @@ test("draft and live execution identify DOM-wide assertions without treating the
 test("Save & Run persists once, focuses execution and reuses unchanged approved test", async ({ page }) => {
   await generateFixture(page);
   const before = (await (await page.request.get(url + "/api/tests")).json()).tests.length;
-  await page.getByRole("button", {name:"Add All",exact:true}).click();
+  await page.getByRole("button", {name:"Approve all steps",exact:true}).click();
   const save = page.getByRole("button",{name:"Save Test",exact:true});
   const saveAndRun = page.getByRole("button",{name:"Save & Run",exact:true});
   await expect(save).toBeEnabled();
@@ -1423,19 +1517,22 @@ test("Save & Run persists once, focuses execution and reuses unchanged approved 
   expect(first).toHaveLength(before + 1);
   const firstId = await page.locator("#approved-tests").inputValue();
   expect(firstId).toMatch(/^reviewed-/);
+  await page.locator("#stage-draft").click();
+  await expect(saveAndRun).toBeVisible();
   await expect(saveAndRun).toBeEnabled();
   await saveAndRun.click();
   await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
   const second = (await (await page.request.get(url + "/api/tests")).json()).tests;
   expect(second).toHaveLength(first.length);
   expect(await page.locator("#approved-tests").inputValue()).toBe(firstId);
+  await page.locator("#stage-draft").click();
   await expect(page.locator("#saved")).toContainText("previously saved approved test");
 });
 
 test("Save & Run is disabled for unreviewed drafts and does not run after a save failure", async ({page}) => {
   await generateFixture(page);
   await expect(page.locator("#save-and-run")).toBeDisabled();
-  await page.getByRole("button",{name:"Add All",exact:true}).click();
+  await page.getByRole("button",{name:"Approve all steps",exact:true}).click();
   await expect(page.locator("#save-and-run")).toBeEnabled();
   let runs = 0;
   await page.route("**/api/run",route => {runs++;return route.abort();});
@@ -1449,35 +1546,39 @@ test("Save & Run is disabled for unreviewed drafts and does not run after a save
   await expect(page.locator("#run-status")).toContainText("Select an approved test to execute");
 });
 
-test("Save Draft remains visible in the picker while the editor is open",async({page})=>{
+test("Save Draft is discoverable in the Existing Tests picker",async({page})=>{
   await generateFixture(page);
   const beforeDraftCount = (await (await page.request.get(url + "/api/drafts")).json()).drafts.length;
   await page.locator("#step-list .step").first().locator('input[type="checkbox"]').check();
   await page.getByRole("button",{name:"Save Draft",exact:true}).click();
-  await expect(page.locator("#draft-save-status")).toContainText("selected under Saved working drafts");
-  await expect(page.locator("#working-drafts-panel")).toBeVisible();
-  await expect(page.locator("#draft-select")).toBeVisible();
-  await expect(page.locator("#draft-select")).not.toHaveValue("");
-  await expect(page.locator("#draft-load")).toBeEnabled();
-  await expect(page.locator("#draft-select option")).toHaveCount(beforeDraftCount + 2);
-  const id = await page.locator("#draft-select").inputValue();
+  await expect(page.locator("#draft-save-status")).toContainText("Available in Existing Tests");
+  await page.locator("#nav-existing").click();
+  const records = (await (await page.request.get(url + "/api/drafts")).json()).drafts;
+  expect(records).toHaveLength(beforeDraftCount + 1);
+  const id = records.find((item: {title:string}) => item.title === fixtureName())?.id;
+  await expect(page.locator('#catalog-rows tr[data-record-id="' + id + '"]').getByRole("button",{name:/^Resume /})).toBeEnabled();
   expect(id).toMatch(/^draft-[a-f0-9-]{36}[.]json$/);
   const stored = JSON.parse(await readFile(join(outputDir,"drafts",id),"utf8"));
-  expect(stored.definition.title).toBe("Add, complete and delete a task");
+  expect(stored.definition.title).toBe(fixtureName());
   await expect(page.locator("#draft-save-status")).toContainText("saved and verified");
-  await expect(page.locator("#edit-script")).toHaveValue(id);
-  await expect(page.locator("#edit-script option:checked")).toContainText("[Draft — not runnable]");
+  await expect(page.locator("#edit-suite")).toHaveValue("");
+  await expect(page.locator("#edit-script")).toHaveValue("");
+  await expect(page.locator("#edit-script option[value='" + id + "']")).toContainText("[Draft — not runnable]");
   // Saving a working draft must not accidentally approve or run it.
   await expect(page.locator("#save-and-run")).toBeDisabled();
 
   // Re-open the full page: the existing-tests list must discover this draft
   // from disk, not a stateful client cache or success toast.
   await page.reload();
-  await expect(page.locator("#draft-select option")).toHaveCount(beforeDraftCount + 2);
+  await page.getByRole("button", {name: "Edit existing test or resume draft"}).click();
+  await expect(page.locator("#review-workspace")).toBeVisible();
+  await page.locator('#catalog-status input[value="draft"]').check();
+  await expect(page.locator("#catalog-rows tr")).toHaveCount(beforeDraftCount + 1);
   await page.locator("#edit-suite").selectOption("http://127.0.0.1:3000");
   await page.locator("#edit-script").selectOption(id);
-  await expect(page.getByRole("button",{name:"Resume selected draft"})).toBeEnabled();
-  await page.getByRole("button",{name:"Resume selected draft"}).click();
+  const resume = page.locator('#catalog-rows tr[data-record-id="' + id + '"]').getByRole("button",{name:/^Resume /});
+  await expect(resume).toBeEnabled();
+  await resume.click();
   await expect(page.locator("#review-progress")).toContainText("1 of 9 steps confirmed");
   await expect(page.locator("#run-test")).toBeDisabled();
 });
@@ -1492,11 +1593,10 @@ test("working draft preserves partial approvals and original instructions withou
   await steps.nth(1).locator('input[type="checkbox"]').check();
   await page.getByRole("button", { name: "Save Draft" }).click();
   await expect(page.locator("#draft-save-status")).toContainText("2/9 approved");
-  await expect(page.locator("#draft-select option")).toHaveCount(beforeDraftCount + 2);
   const list = await page.request.get(url + "/api/drafts");
   const drafts = (await list.json()).drafts;
   expect(drafts).toHaveLength(beforeDraftCount + 1);
-  const selectedDraftId = await page.locator("#draft-select").inputValue();
+  const selectedDraftId = drafts.find((item: {title:string}) => item.title === fixtureName())?.id;
   expect(drafts.some((draft: {id:string}) => draft.id === selectedDraftId)).toBe(true);
   const saved = await (await page.request.get(url + "/api/drafts/" + selectedDraftId)).json();
   expect(saved.draft.sourceInstructions).toBe(original);
@@ -1504,21 +1604,22 @@ test("working draft preserves partial approvals and original instructions withou
   expect((await (await page.request.get(url + "/api/tests")).json()).tests).toHaveLength(approvedBeforeDraft);
 
   await page.getByRole("button", { name: "Choose another test" }).click();
-  await page.getByRole("button", { name: "Resume draft" }).click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator('#catalog-rows tr[data-record-id="' + selectedDraftId + '"]').getByRole("button",{name:/^Resume /}).click();
   await expect(page.locator("#review-progress")).toContainText("2 of 9 steps confirmed");
   await expect(page.locator("#original-instructions")).toHaveText(original);
   await expect(page.locator("#requirements")).toHaveValue(original);
-  await expect(page.locator("#test-name")).toHaveValue("Add, complete and delete a task");
+  await expect(page.locator("#test-name")).toHaveValue(fixtureName());
 });
 
 test("approved test retains source instructions and Save as New keeps original", async ({ page }) => {
   await generateFixture(page);
   const instructions = await page.getByLabel("Your test instructions").inputValue();
-  await page.getByRole("button", { name: "Add All", exact: true }).click();
+  await page.getByRole("button", { name: "Approve all steps", exact: true }).click();
   await page.getByRole("button", { name: "Save Test" }).click();
   await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
   const before = await (await page.request.get(url + "/api/tests")).json();
-  const originalId = await page.getByLabel("Test script", { exact: true }).inputValue();
+  const originalId = await page.locator("#execution-panel").getByLabel("Test", { exact: true }).inputValue();
   expect(before.tests.some((test: { id: string }) => test.id === originalId)).toBe(true);
   const saved = await (await page.request.get(url + "/api/tests/" + originalId)).json();
   expect(saved.definition.sourceInstructions).toBe(instructions);
@@ -1526,14 +1627,18 @@ test("approved test retains source instructions and Save as New keeps original",
 
   await page.getByRole("button", { name: "Choose another test" }).click();
   await page.getByLabel("Test suite", { exact: true }).selectOption("http://127.0.0.1:3000");
-  await page.getByLabel("Existing test script").selectOption(originalId);
-  await page.getByRole("button", { name: "Load selected test" }).click();
+  await page.locator("#review-workspace").getByLabel("Test", { exact: true }).selectOption(originalId);
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator('#catalog-rows tr[data-record-id="' + originalId + '"]').getByRole("button",{name:/^Edit /}).click();
   await expect(page.locator("#requirements")).toHaveValue(instructions);
   await expect(page.locator("#original-instructions")).toHaveText(instructions);
+  await page.locator("#stage-instructions").click();
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill(instructions + "\\nAdditional notes for new version.");
   await page.locator("#test-name").fill("Alternative test copy");
-  await page.getByRole("button", { name: "Add All", exact: true }).click();
-  await page.getByRole("button", { name: "Save as New Test" }).click();
+  await page.locator("#stage-draft").click();
+  await page.getByRole("button", { name: "Approve all steps", exact: true }).click();
+  await page.getByRole("button", { name: "Save as new test" }).click();
   await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
   const after = await (await page.request.get(url + "/api/tests")).json();
   expect(after.tests).toHaveLength(before.tests.length + 1);
@@ -1547,18 +1652,20 @@ test("approved test retains source instructions and Save as New keeps original",
   expect(copy.definition.workingInstructions).toContain("Additional notes for new version.");
 });
 
-test("approval and save readiness clearly explain required name and confirmations", async ({ page }) => {
+test("approval and save readiness require a test name before generation and confirmations before save", async ({ page }) => {
   await page.goto(url);
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add a task and verify it is listed");
   await page.getByLabel("Generate with").selectOption("fixture");
-  await page.getByRole("button", { name: "Generate draft" }).click();
+  await expect(page.getByRole("button", { name: "Generate draft" })).toBeDisabled();
+  await page.locator("#test-name").fill("Approval regression check");
+  await expect(page.getByRole("button", { name: "Generate draft" })).toBeEnabled();
+  await clickGenerateDraft(page);
   await expect(page.locator("#generation-status")).toContainText("Draft ready");
   const save = page.getByRole("button", { name: "Save Test" });
   await expect(save).toBeDisabled();
-  await expect(page.locator("#save-readiness")).toContainText("enter a Test name");
-  await page.locator("#test-name").fill("Approval regression check");
   await expect(page.locator("#save-readiness")).toContainText("Confirm 9 remaining steps");
-  await page.getByRole("button", { name: "Add All", exact: true }).click();
+  await page.getByRole("button", { name: "Approve all steps", exact: true }).click();
   await expect(page.locator("#save-readiness")).toContainText("Ready to save");
   await expect(save).toBeEnabled();
   await save.click();
@@ -1569,14 +1676,15 @@ test("name entered before generation survives and save-area name enables approva
   await page.goto(url);
   const originalName = page.locator("#test-name").first();
   await originalName.fill("Name supplied before generation");
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add a task, then verify it is visible");
   await page.getByLabel("Generate with").selectOption("fixture");
-  await page.getByRole("button", { name: "Generate draft" }).click();
+  await clickGenerateDraft(page);
   await expect(page.locator("#generation-status")).toContainText("Draft ready");
   await expect(originalName).toHaveValue("Name supplied before generation");
   const saveName = page.locator("#save-test-name");
   await expect(saveName).toHaveValue("Name supplied before generation");
-  await page.getByRole("button", { name: "Add All", exact: true }).click();
+  await page.getByRole("button", { name: "Approve all steps", exact: true }).click();
   const save = page.getByRole("button", { name: "Save Test" });
   await expect(save).toBeEnabled();
   await saveName.fill("Name edited next to save");
@@ -1586,22 +1694,35 @@ test("name entered before generation survives and save-area name enables approva
   await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
 });
 
-test("required inputs and missing-field guidance update beside generation and save actions", async ({ page }) => {
+test("all required inputs gate Generate Draft and update readiness before save @sanity", async ({ page }) => {
   await page.goto(url);
+  await page.getByLabel("Generate with").selectOption("groq");
+  const generate = page.getByRole("button", { name: "Generate draft" });
+  await expect(page.locator("#test-name")).toHaveAttribute("required", "");
   await expect(page.getByLabel("Application URL")).toHaveAttribute("required", "");
   await expect(page.locator("#requirements")).toHaveAttribute("required", "");
+  await expect(generate).toBeDisabled();
+  await expect(page.locator("#generate-readiness")).toContainText("Test name");
   await expect(page.locator("#generate-readiness")).toContainText("test instructions");
+  await expect(page.locator("#test-name")).toHaveAttribute("aria-invalid", "true");
   await expect(page.locator("#requirements")).toHaveAttribute("aria-invalid", "true");
   await page.getByLabel("Your test instructions").fill("Add a task and verify it appears");
-  await expect(page.locator("#generate-readiness")).toContainText("Required generation fields complete");
+  await expect(generate).toBeDisabled();
+  await page.locator("#test-name").fill("Task flow");
+  await expect(page.locator("#generate-readiness")).toContainText("All required fields complete");
+  await expect(generate).toBeEnabled();
+  await page.getByLabel("Application URL").fill("not a valid URL");
+  await expect(generate).toBeDisabled();
+  await expect(page.locator("#base-url")).toHaveAttribute("aria-invalid", "true");
+  await page.getByLabel("Application URL").fill("http://127.0.0.1:3000");
+  await expect(generate).toBeEnabled();
   await page.getByLabel("Generate with").selectOption("fixture");
-  await page.getByRole("button", { name: "Generate draft" }).click();
+  await clickGenerateDraft(page);
   await expect(page.locator("#generation-status")).toContainText("Draft ready");
-  await expect(page.locator("#save-readiness")).toContainText("enter a Test name");
-  await expect(page.locator("#save-readiness")).toContainText("confirm 9 remaining steps");
-  await page.locator("#save-test-name").fill("Task flow");
   await expect(page.locator("#save-readiness")).toContainText("Confirm 9 remaining steps");
-  await page.getByRole("button", { name: "Add All", exact: true }).click();
+  await page.locator("#save-test-name").fill("Task flow revised");
+  await expect(page.locator("#save-readiness")).toContainText("Confirm 9 remaining steps");
+  await page.getByRole("button", { name: "Approve all steps", exact: true }).click();
   await expect(page.locator("#save-readiness")).toContainText("Ready to save");
   await expect(page.getByRole("button", { name: "Save Test" })).toBeEnabled();
 });
@@ -1610,22 +1731,24 @@ test("new test name entered before generation survives and permits saving and ex
   await page.goto(url);
   const name = page.locator("#test-name");
   await name.fill("New test from instructions");
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill(
     "Open the task page. Check that the initial status contains zero tasks.",
   );
   await page.getByLabel("Generate with").selectOption("fixture");
-  await page.getByRole("button", { name: "Generate draft" }).click();
+  await clickGenerateDraft(page);
   await expect(page.locator("#generation-status")).toContainText("Draft ready");
   await expect(name).toHaveValue("New test from instructions");
   const save = page.getByRole("button", { name: "Save Test" });
   await expect(save).toBeDisabled();
   await expect(page.locator("#save-readiness")).toContainText("Confirm 9 remaining steps");
-  await page.getByRole("button", { name: "Add All", exact: true }).click();
+  await page.getByRole("button", { name: "Approve all steps", exact: true }).click();
   await expect(save).toBeEnabled();
   await expect(page.locator("#save-readiness")).toContainText("Ready to save");
   await save.click();
   await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
-  const script = page.getByLabel("Test script", { exact: true });
+  const script = page.locator("#execution-panel").getByLabel("Test", { exact: true });
+  await page.locator("#nav-run").click();
   await expect(script).not.toHaveValue("");
   await expect(page.getByRole("button", { name: "Run selected test" })).toBeEnabled();
   const id = await script.inputValue();
@@ -1636,7 +1759,7 @@ test("new test name entered before generation survives and permits saving and ex
 
 test("failed regeneration removes prior successful draft and disables saving stale steps", async ({ page }) => {
   await generateFixture(page);
-  await page.getByRole("button", { name: "Add All", exact: true }).click();
+  await page.getByRole("button", { name: "Approve all steps", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save Test" })).toBeEnabled();
   await expect(page.locator("#step-list .step")).toHaveCount(9);
 
@@ -1650,8 +1773,10 @@ test("failed regeneration removes prior successful draft and disables saving sta
       }),
     });
   });
+  await page.locator("#stage-instructions").click();
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add several items to basket.");
-  await page.getByRole("button", { name: "Generate draft" }).click();
+  await clickGenerateDraft(page);
 
   await expect(page.locator("#generation-error")).toContainText("GroqCloud request failed (timeout)");
   await expect(page.locator("#generation-review-status")).toContainText(
@@ -1666,21 +1791,23 @@ test("failed regeneration removes prior successful draft and disables saving sta
   await page.unroute("**/api/generate");
 
   await page.getByLabel("Generate with").selectOption("fixture");
-  await page.getByRole("button", { name: "Generate draft" }).click();
+  await clickGenerateDraft(page);
   await expect(page.locator("#step-list .step")).toHaveCount(9);
   await expect(page.locator("#generation-error")).toBeEmpty();
   await expect(page.locator("#generation-review-status")).toBeEmpty();
 });
 
-test("invalid new instructions also clear an earlier successful generation", async ({ page }) => {
+test("invalid instructions disable generation without destroying the previously reviewed draft", async ({ page }) => {
   await generateFixture(page);
   await expect(page.locator("#step-list .step")).toHaveCount(9);
+  await page.locator("#stage-instructions").click();
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("");
-  await page.getByRole("button", { name: "Generate draft" }).click();
-  await expect(page.locator("#generation-error")).toContainText("Enter 1–12,000 characters");
-  await expect(page.locator("#draft")).toBeHidden();
-  await expect(page.locator("#step-list .step")).toHaveCount(0);
-  await expect(page.locator("#save")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Generate draft" })).toBeDisabled();
+  await expect(page.locator("#generate-readiness")).toContainText("test instructions");
+  await page.locator("#stage-draft").click();
+  await expect(page.locator("#draft")).toBeVisible();
+  await expect(page.locator("#step-list .step")).toHaveCount(9);
 });
 
 test("URL input and recent website selector visually indicate only one active source", async ({ page }) => {
@@ -1721,4 +1848,604 @@ test("URL input and recent website selector visually indicate only one active so
   await recent.selectOption("");
   await expect(field).not.toHaveClass(/url-source-inactive/);
   await expect(recent).toHaveClass(/url-source-inactive/);
+});
+
+
+test("failed radio selection can open direct step editor and change action without AI @sanity", async ({page}) => {
+  const site = createServer((_req,res)=>{
+    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
+    res.end('<!doctype html><label><input id="choice" type="radio" name="choice" value="yes">Yes</label><p>Form ready</p>');
+  });
+  await new Promise<void>(resolve=>site.listen(0,"127.0.0.1",resolve));
+  const baseURL="http://127.0.0.1:"+(site.address() as AddressInfo).port;
+  try {
+    const definition={schemaVersion:1,id:"radio-action-repair",title:"Radio action repair",version:1,
+      sourceInstructions:"Select Yes and verify that Yes is selected.",
+      steps:[
+        {id:"open",description:"Open form",action:{kind:"navigate",url:"/"}},
+        {id:"choose",description:"Select Yes",action:{kind:"select-option",target:{by:"id",value:"choice"},value:"yes"}},
+        {id:"verify",description:"Verify Yes selected",action:{kind:"assert-visible",target:{by:"css",value:"#choice:checked"},provenance:"requirements"}},
+      ]};
+    const response=await page.request.post(url+"/api/save",{data:{testName:fixtureName(),definition,baseURL}});
+    expect(response.status()).toBe(200);
+    const saved=await response.json();
+    await page.goto(url);
+    await page.locator("#nav-run").click();
+    await page.getByLabel("Test suite (website URL)").selectOption(baseURL);
+    await page.getByLabel("Execution URL").fill(baseURL);
+    await selectSavedScript(page,saved.id);
+    await page.getByRole("button",{name:"Run selected test"}).click();
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    await expect(page.locator("#run-summary")).toContainText("FAILED");
+    const failed=page.locator("#run-steps .run-step").nth(1);
+    await expect(failed).toHaveAttribute("data-status","execution-error");
+    await expect(failed).toContainText("not a <select> element");
+    await failed.getByRole("button",{name:"Edit failing step",exact:true}).click();
+    const editor=page.locator("#step-list .step").nth(1);
+    await expect(editor.getByLabel("Action type")).toHaveValue("select-option");
+    await editor.getByLabel("Action type").selectOption("check");
+    await expect(editor.getByLabel("HTML ID attribute value")).toHaveValue("choice");
+    await expect(editor.getByLabel("Option value")).toHaveCount(0);
+    await editor.getByRole("button",{name:"Apply changes"}).click();
+    await expect(editor.locator('input[type="checkbox"]')).not.toBeChecked();
+    const original=await (await page.request.get(url+"/api/tests/"+encodeURIComponent(saved.id))).json();
+    expect(original.definition.steps).toEqual(definition.steps);
+    for(const box of await page.locator("#step-list .step input[type=checkbox]").all()) await box.check();
+    await page.getByRole("button",{name:"Save Test",exact:true}).click();
+    await expect(page.locator("#saved")).toContainText("Amended test saved; old version removed from the list. Ready to execute.");
+    const amendedId=await page.locator("#approved-tests").inputValue();
+    const amended=JSON.parse(await readFile(await approvedPath(outputDir,amendedId),"utf8"));
+    expect(amended.steps[1].action).toEqual({kind:"check",target:{by:"id",value:"choice"}});
+    expect(amended.steps[0]).toEqual(definition.steps[0]);
+    expect(amended.steps[2]).toEqual(definition.steps[2]);
+    expect(amended.sourceInstructions).toBe(definition.sourceInstructions);
+    await page.locator("#nav-run").click();
+    await expect(page.locator("#approved-tests")).toHaveValue(amendedId);
+    await page.getByRole("button",{name:"Run selected test"}).click();
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    await expect(page.locator("#run-summary")).toContainText("PASSED");
+  } finally {
+    site.closeAllConnections();
+    await new Promise<void>((resolve,reject)=>site.close(error=>error?reject(error):resolve()));
+  }
+});
+
+
+for (const scenario of ["fill", "assert-url"] as const) {
+  test("direct failed step editor supports " + scenario + " recovery without suggestions @sanity", async ({page}) => {
+    const site = createServer((_req,res)=>{
+      res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
+      res.end('<!doctype html><button id="go" onclick="this.textContent=\'Done\'">Go</button><p id="ready">Ready</p>');
+    });
+    await new Promise<void>(resolve=>site.listen(0,"127.0.0.1",resolve));
+    const baseURL="http://127.0.0.1:"+(site.address() as AddressInfo).port;
+    try {
+      const target={by:"id",value:"go"};
+      const definition={schemaVersion:1,id:"direct-"+scenario,title:"Direct "+scenario,version:1,
+        sourceInstructions:scenario==="fill"?"Click Go and verify Done.":"Verify Ready is visible.",
+        steps:[
+          {id:"open",description:"Open form",action:{kind:"navigate",url:"/"}},
+          {id:"failed",description:"Perform requested step",action:scenario==="fill"
+            ? {kind:"fill",target,value:"Go"}
+            : {kind:"assert-url",expected:"/missing",provenance:"requirements"}},
+          {id:"verify",description:"Verify result",action:{kind:"assert-visible",
+            target:{by:"text",value:scenario==="fill"?"Done":"Ready"},provenance:"requirements"}},
+        ]};
+      const response=await page.request.post(url+"/api/save",{data:{testName:fixtureName(),definition,baseURL}});
+      expect(response.status()).toBe(200);
+      const saved=await response.json();
+      await page.goto(url);
+      await page.locator("#nav-run").click();
+      await page.getByLabel("Test suite (website URL)").selectOption(baseURL);
+      await page.getByLabel("Execution URL").fill(baseURL);
+      await selectSavedScript(page,saved.id);
+      await page.getByRole("button",{name:"Run selected test"}).click();
+      await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+      await expect(page.locator("#run-summary")).toContainText("FAILED");
+      const failed=page.locator("#run-steps .run-step").nth(1);
+      await expect(failed).toHaveAttribute("data-status",scenario==="fill"?"execution-error":"assertion-failed");
+      await failed.getByRole("button",{name:"Edit failing step",exact:true}).click();
+      const editor=page.locator("#step-list .step").nth(1);
+      await expect(editor.getByLabel("Action type")).toHaveValue(scenario);
+      if(scenario==="fill"){
+        await editor.getByLabel("Action type").selectOption("click");
+        await expect(editor.getByLabel("HTML ID attribute value")).toHaveValue("go");
+        await expect(editor.getByLabel("Value to enter")).toHaveCount(0);
+      }else{
+        await editor.getByLabel("Action type").selectOption("assert-visible");
+        await editor.getByLabel("Locator strategy").selectOption("id");
+        await editor.getByLabel("HTML ID attribute value").fill("ready");
+        page.once("dialog",dialog=>dialog.dismiss());
+        await editor.getByRole("button",{name:"Apply changes"}).click();
+        await expect(editor.getByLabel("Action type")).toBeVisible();
+        page.once("dialog",dialog=>dialog.accept());
+      }
+      await editor.getByRole("button",{name:"Apply changes"}).click();
+      await expect(editor.locator('input[type="checkbox"]')).not.toBeChecked();
+      for(const box of await page.locator("#step-list .step input[type=checkbox]").all()) await box.check();
+      await page.getByRole("button",{name:"Save Test",exact:true}).click();
+      await expect(page.locator("#saved")).toContainText("Amended test saved; old version removed from the list. Ready to execute.");
+      const amendedId=await page.locator("#approved-tests").inputValue();
+      const amended=JSON.parse(await readFile(await approvedPath(outputDir,amendedId),"utf8"));
+      expect(amended.steps[1].action).toEqual(scenario==="fill"
+        ? {kind:"click",target}
+        : {kind:"assert-visible",target:{by:"id",value:"ready"},provenance:"human-confirmed"});
+      expect(amended.steps[0]).toEqual(definition.steps[0]);
+      expect(amended.steps[2]).toEqual(definition.steps[2]);
+      expect(amended.sourceInstructions).toBe(definition.sourceInstructions);
+      await page.locator("#nav-run").click();
+      await expect(page.locator("#approved-tests")).toHaveValue(amendedId);
+      await page.getByRole("button",{name:"Run selected test"}).click();
+      await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+      await expect(page.locator("#run-summary")).toContainText("PASSED");
+    } finally {
+      site.closeAllConnections();
+      await new Promise<void>((resolve,reject)=>site.close(error=>error?reject(error):resolve()));
+    }
+  });
+}
+
+
+test("element search API retrieves only the selected failed run step evidence @sanity", async ({page}) => {
+  const site=createServer((_req,res)=>{
+    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
+    res.end('<!doctype html><label for="choice">Default radio</label><input id="choice" type="radio"><p>Form ready</p>');
+  });
+  await new Promise<void>(resolve=>site.listen(0,"127.0.0.1",resolve));
+  const baseURL="http://127.0.0.1:"+(site.address() as AddressInfo).port;
+  try {
+    const definition={schemaVersion:1,id:"element-api",title:"Element API",version:1,steps:[
+      {id:"open",description:"Open",action:{kind:"navigate",url:"/"}},
+      {id:"choose",description:"Choose default radio",action:{kind:"select-option",target:{by:"id",value:"choice"},value:"yes"}},
+      {id:"verify",description:"Verify",action:{kind:"assert-visible",target:{by:"text",value:"Form ready"},provenance:"requirements"}}
+    ]};
+    const response=await page.request.post(url+"/api/save",{data:{testName:fixtureName(),definition,baseURL}});
+    expect(response.status()).toBe(200);
+    const saved=await response.json();
+    await page.goto(url);
+    await page.locator("#nav-run").click();
+    await page.getByLabel("Test suite (website URL)").selectOption(baseURL);
+    await page.getByLabel("Execution URL").fill(baseURL);
+    await selectSavedScript(page,saved.id);
+    await page.getByRole("button",{name:"Run selected test"}).click();
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    const reportLink=await page.getByRole("link",{name:"View full JSON report"}).getAttribute("href");
+    const runId=reportLink!.split("/")[3];
+    const request={runId,stepId:"choose",query:"radio"};
+    const search=await page.request.post(url+"/api/search-elements",{data:request});
+    expect(search.status()).toBe(200);
+    const result=await search.json();
+    expect(result.candidates).toEqual(expect.arrayContaining([
+      expect.objectContaining({target:{by:"id",value:"choice"},actions:expect.arrayContaining(["check"])})
+    ]));
+    for(const invalid of [{stepId:"open"},{stepId:"verify"},{runId:"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"},{query:" "},{query:"a".repeat(181)}]){
+      const rejected=await page.request.post(url+"/api/search-elements",{data:{...request,...invalid}});
+      expect(rejected.status()).toBe(400);
+    }
+    const report=await (await page.request.get(url+reportLink)).json();
+    expect(report.steps.find((step:{id:string})=>step.id==="choose")).toMatchObject({elementSearchAvailable:true,status:"execution-error"});
+    expect(JSON.stringify(report)).not.toContain('"actions":["assert-visible"');
+  }finally{
+    site.closeAllConnections();
+    await new Promise<void>((resolve,reject)=>site.close(error=>error?reject(error):resolve()));
+  }
+});
+
+
+test("element picker populates locator without silently changing action @sanity", async ({page}) => {
+  const site=createServer((_req,res)=>{
+    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
+    res.end('<!doctype html><label for="choice">Default radio</label><input id="choice" type="radio"><label for="other">Second radio</label><input id="other" type="radio"><p>Form ready</p>');
+  });
+  await new Promise<void>(resolve=>site.listen(0,"127.0.0.1",resolve));
+  const baseURL="http://127.0.0.1:"+(site.address() as AddressInfo).port;
+  try {
+    const definition={schemaVersion:1,id:"element-picker-ui",title:"Element picker UI",version:1,steps:[
+      {id:"open",description:"Open",action:{kind:"navigate",url:"/"}},
+      {id:"choose",description:"Choose default radio",action:{kind:"select-option",target:{by:"id",value:"choice"},value:"yes"}},
+      {id:"verify",description:"Verify",action:{kind:"assert-visible",target:{by:"text",value:"Form ready"},provenance:"requirements"}}
+    ]};
+    const response=await page.request.post(url+"/api/save",{data:{testName:fixtureName(),definition,baseURL}});
+    expect(response.status()).toBe(200);
+    const saved=await response.json();
+    await page.goto(url);
+    await page.locator("#nav-run").click();
+    await page.getByLabel("Test suite (website URL)").selectOption(baseURL);
+    await page.getByLabel("Execution URL").fill(baseURL);
+    await selectSavedScript(page,saved.id);
+    await page.getByRole("button",{name:"Run selected test"}).click();
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    await page.locator("#run-steps .run-step").nth(1).getByRole("button",{name:"Edit failing step",exact:true}).click();
+    const editor=page.locator("#step-list .step").nth(1);
+    const search=editor.getByLabel("Search captured page elements");
+    await search.fill("radio");
+    await editor.getByRole("button",{name:"Search elements",exact:true}).click();
+    await editor.getByRole("radio",{name:/Second radio/}).check();
+    await editor.getByRole("button",{name:"Use selected element",exact:true}).click();
+    await expect(editor.getByLabel("HTML ID attribute value")).toHaveValue("other");
+    await expect(editor.getByLabel("Action type")).toHaveValue("select-option");
+    await expect(editor).toContainText("Compatible actions:");
+    await editor.getByLabel("Action type").selectOption("check");
+    await editor.getByRole("button",{name:"Apply changes"}).click();
+    await expect(editor.locator('input[type="checkbox"]')).not.toBeChecked();
+    const original=await (await page.request.get(url+"/api/tests/"+encodeURIComponent(saved.id))).json();
+    expect(original.definition.steps).toEqual(definition.steps);
+    for(const box of await page.locator("#step-list .step input[type=checkbox]").all()) await box.check();
+    await page.getByRole("button",{name:"Save Test",exact:true}).click();
+    await expect(page.locator("#saved")).toContainText("Amended test saved; old version removed from the list. Ready to execute.");
+    const amendedId=await page.locator("#approved-tests").inputValue();
+    const amended=JSON.parse(await readFile(await approvedPath(outputDir,amendedId),"utf8"));
+    expect(amended.steps[1].action).toEqual({kind:"check",target:{by:"id",value:"other"}});
+    expect(amended.steps[0]).toEqual(definition.steps[0]);
+    expect(amended.steps[2]).toEqual(definition.steps[2]);
+    await page.locator("#nav-run").click();
+    await expect(page.locator("#approved-tests")).toHaveValue(amendedId);
+    await page.getByRole("button",{name:"Run selected test"}).click();
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    await expect(page.locator("#run-summary")).toContainText("PASSED");
+  }finally{
+    site.closeAllConnections();
+    await new Promise<void>((resolve,reject)=>site.close(error=>error?reject(error):resolve()));
+  }
+});
+
+
+test("element picker falls back to manual editing when retained evidence is unavailable @sanity", async ({page}) => {
+  const site=createServer((_req,res)=>{
+    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
+    res.end('<!doctype html><label for="choice">Default radio</label><input id="choice" type="radio"><label for="other">Second radio</label><input id="other" type="radio"><p>Form ready</p>');
+  });
+  await new Promise<void>(resolve=>site.listen(0,"127.0.0.1",resolve));
+  const baseURL="http://127.0.0.1:"+(site.address() as AddressInfo).port;
+  try {
+    const definition={schemaVersion:1,id:"element-picker-missing",title:"Element picker missing evidence",version:1,steps:[
+      {id:"open",description:"Open",action:{kind:"navigate",url:"/"}},
+      {id:"choose",description:"Choose default radio",action:{kind:"select-option",target:{by:"id",value:"choice"},value:"yes"}},
+      {id:"verify",description:"Verify",action:{kind:"assert-visible",target:{by:"text",value:"Form ready"},provenance:"requirements"}}
+    ]};
+    const response=await page.request.post(url+"/api/save",{data:{testName:fixtureName(),definition,baseURL}});
+    expect(response.status()).toBe(200);
+    const saved=await response.json();
+    await page.goto(url);
+    await page.locator("#nav-run").click();
+    await page.getByLabel("Test suite (website URL)").selectOption(baseURL);
+    await page.getByLabel("Execution URL").fill(baseURL);
+    await selectSavedScript(page,saved.id);
+    await page.getByRole("button",{name:"Run selected test"}).click();
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    await page.route("**/api/search-elements", route => route.fulfill({status:400,contentType:"application/json",body:JSON.stringify({error:"No retained element evidence for this failed step. Edit the locator manually or run the test again."})}));
+    await page.locator("#run-steps .run-step").nth(1).getByRole("button",{name:"Edit failing step",exact:true}).click();
+    const editor=page.locator("#step-list .step").nth(1);
+    const search=editor.getByLabel("Search captured page elements");
+    await search.fill("radio");
+    await editor.getByRole("button",{name:"Search elements",exact:true}).click();
+    await expect(editor).toContainText("No retained element evidence for this failed step");
+    await expect(editor.getByRole("button",{name:"Use selected element",exact:true})).toBeDisabled();
+    await expect(editor.getByLabel("HTML ID attribute value")).toHaveValue("choice");
+    await expect(editor.getByLabel("Action type")).toHaveValue("select-option");
+    await editor.getByLabel("HTML ID attribute value").fill("other");
+    await editor.getByLabel("Action type").selectOption("check");
+    await editor.getByRole("button",{name:"Apply changes"}).click();
+    await expect(editor.locator('input[type="checkbox"]')).not.toBeChecked();
+    const original=await (await page.request.get(url+"/api/tests/"+encodeURIComponent(saved.id))).json();
+    expect(original.definition.steps).toEqual(definition.steps);
+    for(const box of await page.locator("#step-list .step input[type=checkbox]").all()) await box.check();
+    await page.getByRole("button",{name:"Save Test",exact:true}).click();
+    await expect(page.locator("#saved")).toContainText("Amended test saved; old version removed from the list. Ready to execute.");
+    const amendedId=await page.locator("#approved-tests").inputValue();
+    const amended=JSON.parse(await readFile(await approvedPath(outputDir,amendedId),"utf8"));
+    expect(amended.steps[1].action).toEqual({kind:"check",target:{by:"id",value:"other"}});
+    expect(amended.steps[0]).toEqual(definition.steps[0]);
+    expect(amended.steps[2]).toEqual(definition.steps[2]);
+    await page.locator("#nav-run").click();
+    await expect(page.locator("#approved-tests")).toHaveValue(amendedId);
+    await page.getByRole("button",{name:"Run selected test"}).click();
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    await expect(page.locator("#run-summary")).toContainText("PASSED");
+  }finally{
+    site.closeAllConnections();
+    await new Promise<void>((resolve,reject)=>site.close(error=>error?reject(error):resolve()));
+  }
+});
+
+
+test("partial paragraph assertion recovery combines verified locator and confirmed comparison @sanity", async ({page}) => {
+  const site=createServer((_req,res)=>{
+    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
+    res.end('<!doctype html><main><p>Sed non urna. Donec et ante.</p><p hidden>Sed non urna. Hidden decoy.</p></main>');
+  });
+  await new Promise<void>(resolve=>site.listen(0,"127.0.0.1",resolve));
+  const baseURL="http://127.0.0.1:"+(site.address() as AddressInfo).port;
+  try {
+    const definition={schemaVersion:1,id:"partial-paragraph",title:"Partial paragraph recovery",version:1,
+      sourceInstructions:"Verify the paragraph contains Sed non urna.",steps:[
+        {id:"open",description:"Open",action:{kind:"navigate",url:"/"}},
+        {id:"verify",description:"Verify paragraph contains Sed non urna",action:{kind:"assert-text",target:{by:"text",value:"Sed non urna"},expected:"Sed non urna",match:"exact",provenance:"requirements"}}
+      ]};
+    const response=await page.request.post(url+"/api/save",{data:{testName:fixtureName(),definition,baseURL}});
+    expect(response.status()).toBe(200);
+    const saved=await response.json();
+    await page.goto(url);
+    await page.locator("#nav-run").click();
+    await page.getByLabel("Test suite (website URL)").selectOption(baseURL);
+    await page.getByLabel("Execution URL").fill(baseURL);
+    await selectSavedScript(page,saved.id);
+    await page.getByRole("button",{name:"Run selected test"}).click();
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    await expect(page.locator("#run-summary")).toContainText("FAILED");
+    const failed=page.locator("#run-steps .run-step").nth(1);
+    const picker=failed.locator(".assertion-dom-repair");
+    await expect(picker.getByLabel("Search visible DOM text")).toHaveValue("Sed non urna");
+    await expect(picker.locator(".assertion-dom-option")).toHaveCount(1);
+    await expect(picker).toContainText("Partial match");
+    await picker.locator(".assertion-dom-option input").check();
+    await expect(picker.getByLabel("Assertion correction")).toHaveValue("both");
+    await expect(picker.getByLabel("Corrected expected text")).toHaveValue("Sed non urna");
+    await expect(picker.getByLabel("Corrected comparison")).toHaveValue("contains");
+    const confirm=picker.getByLabel("I confirm this expectation matches the test requirements.");
+    const save=picker.getByRole("button",{name:"Save corrected target and expectation and rerun",exact:true});
+    await expect(confirm).not.toBeChecked();
+    await expect(save).toBeDisabled();
+    const reportLink=await page.getByRole("link",{name:"View full JSON report"}).getAttribute("href");
+    const runId=reportLink!.split("/")[3];
+    const rejected=await page.request.post(url+"/api/repair-assertion-target",{data:{runId,stepId:"verify",candidateIndex:0,mode:"both",expected:"Sed non urna",match:"contains",confirmed:false}});
+    expect(rejected.status()).toBe(400);
+    const original=await (await page.request.get(url+"/api/tests/"+encodeURIComponent(saved.id))).json();
+    expect(original.definition.steps).toEqual(definition.steps);
+    await confirm.check();
+    await save.click();
+    await expect.poll(async()=>page.locator("#approved-tests").inputValue(),{timeout:30000}).not.toBe(saved.id);
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    await expect(page.locator("#run-summary")).toContainText("PASSED");
+    const amendedId=await page.locator("#approved-tests").inputValue();
+    const amended=JSON.parse(await readFile(await approvedPath(outputDir,amendedId),"utf8"));
+    expect(amended.steps[1].action).toMatchObject({kind:"assert-text",expected:"Sed non urna",match:"contains",provenance:"human-confirmed"});
+    expect(amended.steps[0]).toEqual(definition.steps[0]);
+    expect(amended.sourceInstructions).toBe(definition.sourceInstructions);
+  }finally{
+    site.closeAllConnections();
+    await new Promise<void>((resolve,reject)=>site.close(error=>error?reject(error):resolve()));
+  }
+});
+
+
+test("explicit equality assertion recovery must not offer weaker comparison @sanity", async ({page}) => {
+  const site=createServer((_req,res)=>{
+    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
+    res.end('<!doctype html><main><p>Sed non urna. Donec et ante.</p><p hidden>Sed non urna. Hidden decoy.</p></main>');
+  });
+  await new Promise<void>(resolve=>site.listen(0,"127.0.0.1",resolve));
+  const baseURL="http://127.0.0.1:"+(site.address() as AddressInfo).port;
+  try {
+    const definition={schemaVersion:1,id:"strict-paragraph",title:"Strict paragraph recovery",version:1,
+      sourceInstructions:"Verify the paragraph text equals exactly Sed non urna.",steps:[
+        {id:"open",description:"Open",action:{kind:"navigate",url:"/"}},
+        {id:"verify",description:"Verify paragraph text equals exactly Sed non urna",action:{kind:"assert-text",target:{by:"text",value:"Sed non urna"},expected:"Sed non urna",match:"exact",provenance:"requirements"}}
+      ]};
+    const response=await page.request.post(url+"/api/save",{data:{testName:fixtureName(),definition,baseURL}});
+    expect(response.status()).toBe(200);
+    const saved=await response.json();
+    await page.goto(url);
+    await page.locator("#nav-run").click();
+    await page.getByLabel("Test suite (website URL)").selectOption(baseURL);
+    await page.getByLabel("Execution URL").fill(baseURL);
+    await selectSavedScript(page,saved.id);
+    await page.getByRole("button",{name:"Run selected test"}).click();
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    await expect(page.locator("#run-summary")).toContainText("FAILED");
+    const failed=page.locator("#run-steps .run-step").nth(1);
+    const picker=failed.locator(".assertion-dom-repair");
+    await expect(picker.getByLabel("Search visible DOM text")).toHaveValue("Sed non urna");
+    await expect(picker.locator(".assertion-dom-option")).toHaveCount(1);
+    await expect(picker).toContainText("Partial match");
+    await picker.locator(".assertion-dom-option input").check();
+    await expect(picker.getByLabel("Assertion correction")).not.toBeVisible();
+    const reportLink=await page.getByRole("link",{name:"View full JSON report"}).getAttribute("href");
+    const runId=reportLink!.split("/")[3];
+    const rejected=await page.request.post(url+"/api/repair-assertion-target",{data:{runId,stepId:"verify",candidateIndex:0,mode:"both",expected:"Sed non urna",match:"contains",confirmed:true}});
+    expect(rejected.status()).toBe(400);
+    const original=await (await page.request.get(url+"/api/tests/"+encodeURIComponent(saved.id))).json();
+    expect(original.definition.steps).toEqual(definition.steps);
+    await picker.getByRole("button",{name:"Save corrected assertion target and rerun",exact:true}).click();
+    await expect.poll(async()=>page.locator("#approved-tests").inputValue(),{timeout:30000}).not.toBe(saved.id);
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    await expect(page.locator("#run-summary")).toContainText("FAILED");
+    const amendedId=await page.locator("#approved-tests").inputValue();
+    const amended=JSON.parse(await readFile(await approvedPath(outputDir,amendedId),"utf8"));
+    expect(amended.steps[1].action).toMatchObject({kind:"assert-text",expected:"Sed non urna",match:"exact",provenance:"requirements"});
+    expect(amended.sourceInstructions).toBe(definition.sourceInstructions);
+  }finally{
+    site.closeAllConnections();
+    await new Promise<void>((resolve,reject)=>site.close(error=>error?reject(error):resolve()));
+  }
+});
+
+
+test("search-result assertion recovery preserves scope and never promotes diagnostic text @sanity", async ({page}) => {
+  const site=createServer((_req,res)=>{
+    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});
+    res.end('<!doctype html><main><h1>Blue Top</h1><input value="Blue Top"><p>No results available</p></main>');
+  });
+  await new Promise<void>(resolve=>site.listen(0,"127.0.0.1",resolve));
+  const baseURL="http://127.0.0.1:"+(site.address() as AddressInfo).port;
+  try {
+    const definition={schemaVersion:1,id:"scoped-recovery",title:"Scoped assertion recovery",version:1,
+      sourceInstructions:"Verify search results contain Blue Top.",steps:[
+        {id:"open",description:"Open",action:{kind:"navigate",url:"/"}},
+        {id:"verify",description:"Verify search results contain Blue Top",action:{kind:"assert-text",target:{by:"css",value:"[data-testid=search-result]"},expected:"Blue Top",match:"contains",scope:"search-results",provenance:"requirements"}}
+      ]};
+    const response=await page.request.post(url+"/api/save",{data:{testName:fixtureName(),definition,baseURL}});
+    expect(response.status()).toBe(200);
+    const saved=await response.json();
+    await page.goto(url);
+    await page.locator("#nav-run").click();
+    await page.getByLabel("Test suite (website URL)").selectOption(baseURL);
+    await page.getByLabel("Execution URL").fill(baseURL);
+    await selectSavedScript(page,saved.id);
+    await page.getByRole("button",{name:"Run selected test"}).click();
+    await expect(page.locator("#run-status")).toContainText("Run complete",{timeout:30000});
+    await expect(page.locator("#run-summary")).toContainText("FAILED");
+    const failed=page.locator("#run-steps .run-step").nth(1);
+    await expect(failed).toContainText("No identifiable search-result cards");
+    await expect(failed.locator(".assertion-dom-repair")).toHaveCount(0);
+    await expect(failed.getByRole("button",{name:"Use observed text as draft"})).toHaveCount(0);
+    const reportLink=await page.getByRole("link",{name:"View full JSON report"}).getAttribute("href");
+    const runId=reportLink!.split("/")[3];
+    for(const [endpoint,data] of [
+      ["/api/search-assertion-dom",{query:"Blue Top"}],
+      ["/api/repair-assertion-target",{candidateIndex:0,mode:"target"}],
+      ["/api/repair-assertion",{expected:"No identifiable search-result cards on the page",match:"contains",confirmed:true}]
+    ] as const){
+      const rejected=await page.request.post(url+endpoint,{data:{runId,stepId:"verify",...data}});
+      expect(rejected.status()).toBe(400);
+    }
+    await failed.getByRole("button",{name:"Edit failing step",exact:true}).click();
+    const editor=page.locator("#step-list .step").nth(1);
+    await expect(editor.getByLabel("Expected text",{exact:true})).toHaveValue("Blue Top");
+    await expect(editor.getByLabel("Locator strategy")).toHaveValue("css");
+    await expect(editor.getByLabel("CSS selector",{exact:true})).toHaveValue("[data-testid=search-result]");
+    const original=await (await page.request.get(url+"/api/tests/"+encodeURIComponent(saved.id))).json();
+    expect(original.definition.steps).toEqual(definition.steps);
+  }finally{
+    site.closeAllConnections();
+    await new Promise<void>((resolve,reject)=>site.close(error=>error?reject(error):resolve()));
+  }
+});
+
+
+test("action compatibility design warning links to editor and refreshes after correction @sanity", async ({page}) => {
+  const definition={schemaVersion:1,id:"compatibility-editor",title:"Radio selection",version:1,steps:[
+    {id:"open",description:"Open form",action:{kind:"navigate",url:"http://127.0.0.1:3000/"}},
+    {id:"choose",description:"Choose radio",action:{kind:"select-option",target:{by:"role",role:"radio",name:"Choice"},value:"yes"}},
+    {id:"verify",description:"Verify status",action:{kind:"assert-visible",target:{by:"text",value:"Ready"},provenance:"inferred"}}
+  ]};
+  const warning="Step 2: action select-option may be incompatible with target role radio. Expected role: combobox. Review the action type and locator together before approval.";
+  await page.goto(url);
+  await page.route("**/api/generate",route=>route.fulfill({
+    status:200,contentType:"application/json",body:JSON.stringify({
+      definition,needsReview:true,provider:"groq",generationAttempts:1,memorySuggestions:[],
+      diagnostics:{provider:"groq",model:"mock",attempts:1,
+        snapshot:{url:"http://127.0.0.1:3000/",title:"Form",headings:[],controls:[],statusText:[],sampleText:[]},
+        warnings:[warning,"Unrelated inspection advisory."]},
+      message:"AI-generated draft"
+    })
+  }));
+  await page.getByLabel("Generate with").selectOption("groq");
+  await page.getByLabel("Your test instructions").fill("Choose radio and verify status");
+  await page.getByLabel("Generate with").selectOption("groq");
+  await clickGenerateDraft(page);
+  const panel=page.locator("#test-design-issues");
+  await panel.locator("summary").click();
+  await expect(panel).toContainText("select-option may be incompatible with target role radio");
+  await expect(panel).toContainText("Expected result was inferred by AI");
+  await page.getByRole("button",{name:"Approve all steps",exact:true}).click();
+  await panel.getByRole("button",{name:"Review step 2",exact:true}).click();
+  const editor=page.locator("#step-list .step").nth(1);
+  await expect(editor.getByLabel("Action type")).toHaveValue("select-option");
+  await editor.getByLabel("Action type").selectOption("check");
+  await editor.getByRole("button",{name:"Apply changes"}).click();
+  await expect(panel).not.toContainText("select-option may be incompatible");
+  await expect(panel).toContainText("Expected result was inferred by AI");
+  await expect(page.locator("#draft-quality-warnings")).not.toContainText("select-option may be incompatible");
+  await expect(page.locator("#draft-quality-warnings")).toContainText("Unrelated inspection advisory");
+  await expect(editor.locator('input[type="checkbox"]')).not.toBeChecked();
+  await expect(page.locator("#save")).toBeDisabled();
+});
+
+
+test("positional requirement warnings refresh after index correction @sanity", async ({page}) => {
+  const definition={schemaVersion:1,id:"position-editor",title:"Second Delete",version:1,steps:[
+    {id:"open",description:"Open",action:{kind:"navigate",url:"http://127.0.0.1:3000/"}},
+    {id:"delete",description:"Click Delete",action:{kind:"click",target:{by:"role",role:"button",name:"Delete",nth:0}}},
+    {id:"verify",description:"Verify",action:{kind:"assert-visible",target:{by:"text",value:"Ready"},provenance:"requirements"}}
+  ]};
+  const warning="Step 2: positional index 0 does not match the requested position (index 1). Review the original instruction and locator before approval.";
+  await page.goto(url);
+  await page.route("**/api/generate",route=>route.fulfill({
+    status:200,contentType:"application/json",body:JSON.stringify({
+      definition,needsReview:true,provider:"groq",generationAttempts:1,memorySuggestions:[],
+      diagnostics:{provider:"groq",model:"mock",attempts:1,
+        snapshot:{url:"http://127.0.0.1:3000/",title:"Controls",headings:[],controls:[],statusText:[],sampleText:[]},
+        warnings:[warning,"Unrelated inspection advisory."]},
+      message:"AI-generated draft"
+    })
+  }));
+  await page.getByLabel("Generate with").selectOption("groq");
+  await page.getByLabel("Your test instructions").fill("Click the second Delete button.");
+  await page.getByLabel("Generate with").selectOption("groq");
+  await clickGenerateDraft(page);
+  const panel=page.locator("#test-design-issues");
+  await panel.locator("summary").click();
+  await expect(panel).toContainText("does not match the requested position");
+  await expect(panel).toContainText("Positional role locator relies on DOM order");
+  await page.getByRole("button",{name:"Approve all steps",exact:true}).click();
+  await panel.locator("#test-design-issues-list > div").filter({hasText:"does not match the requested position"}).getByRole("button",{name:"Review step 2",exact:true}).click();
+  const editor=page.locator("#step-list .step").nth(1);
+  await editor.getByLabel("Match index (0 = first; blank requires a unique match)").fill("1");
+  await editor.getByRole("button",{name:"Apply changes"}).click();
+  await expect(panel).not.toContainText("does not match the requested position");
+  await expect(panel).toContainText("Positional role locator relies on DOM order");
+  await expect(page.locator("#draft-quality-warnings")).not.toContainText("does not match the requested position");
+  await expect(page.locator("#draft-quality-warnings")).toContainText("Unrelated inspection advisory");
+  await expect(editor.locator('input[type="checkbox"]')).not.toBeChecked();
+  await expect(page.locator("#save")).toBeDisabled();
+});
+
+
+test("requirement mapping review starts concise and exposes linked step navigation @sanity", async ({page}) => {
+  const definition={schemaVersion:1,id:"mapping-review",title:"Mapping review",version:1,steps:[
+    {id:"open",description:"Open",action:{kind:"navigate",url:"/"}},
+    {id:"choose",description:"Click Save",action:{kind:"click",target:{by:"role",role:"button",name:"Save"}}},
+    {id:"verify",description:"Verify Ready",action:{kind:"assert-visible",target:{by:"text",value:"Ready"},provenance:"requirements"}}
+  ],instructionCoverage:{proceedAccepted:false,entries:[
+    {id:"R1",text:"Click Save.",stepIds:["choose"],issue:"Review whether this step satisfies the instruction.",availability:"functional-mismatch",interpretation:"Save control"}
+  ]}};
+  await page.goto(url);
+  await page.route("**/api/generate",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+    definition,needsReview:true,provider:"groq",generationAttempts:1,memorySuggestions:[],
+    diagnostics:{provider:"groq",model:"mock",attempts:1,snapshot:{url:"http://127.0.0.1:3000/",title:"Controls",headings:[],controls:[],statusText:[],sampleText:[]},warnings:[]},
+    message:"AI-generated draft"
+  })}));
+  await page.getByLabel("Generate with").selectOption("groq");
+  await page.getByLabel("Your test instructions").fill("Click Save.");
+  await page.getByLabel("Generate with").selectOption("groq");
+  await clickGenerateDraft(page);
+  const panel=page.locator("#instruction-coverage-blockers");
+  const row=panel.locator('[data-requirement-id="R1"]');
+  await expect(row).toContainText("Click Save.");
+  await expect(row).toContainText("Review whether this step satisfies the instruction.");
+  await expect(row.locator(".coverage-options")).not.toBeVisible();
+  await row.getByRole("button",{name:"Review step 2",exact:true}).click();
+  await expect(page.locator("#step-list .step").nth(1).getByRole("button",{name:"Apply changes"})).toBeVisible();
+  await row.getByText("Review mapping for R1",{exact:true}).click();
+  await expect(row.locator(".coverage-options")).toBeVisible();
+  await expect(row.locator('.coverage-options input[value="choose"]')).toBeChecked();
+  await expect(row.locator('.coverage-options input[value="open"]')).not.toBeChecked();
+  await row.getByRole("button",{name:"Confirm mapping for R1"}).click();
+  await expect(panel).toBeHidden();
+});
+
+
+test("visibility assertion draft states existential matching and preserves explicit ordinal @sanity", async ({page}) => {
+  const definition={schemaVersion:1,id:"visibility-semantics",title:"Visibility semantics",version:1,steps:[
+    {id:"open",description:"Open",action:{kind:"navigate",url:"/"}},
+    {id:"any",description:"Verify Ready",action:{kind:"assert-visible",target:{by:"text",value:"Ready"},provenance:"requirements"}},
+    {id:"ordinal",description:"Verify second Save",action:{kind:"assert-visible",target:{by:"role",role:"button",name:"Save",nth:1},provenance:"requirements"}}
+  ]};
+  await page.goto(url);
+  await page.route("**/api/generate",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+    definition,needsReview:true,provider:"groq",generationAttempts:1,memorySuggestions:[],
+    diagnostics:{provider:"groq",model:"mock",attempts:1,snapshot:{url:"http://127.0.0.1:3000/",title:"Controls",headings:[],controls:[],statusText:[],sampleText:[]},warnings:[]},
+    message:"AI-generated draft"
+  })}));
+  await page.getByLabel("Generate with").selectOption("groq");
+  await page.getByLabel("Your test instructions").fill("Verify Ready. Verify second Save button is visible.");
+  await page.getByLabel("Generate with").selectOption("groq");
+  await clickGenerateDraft(page);
+  const any=page.locator("#step-list .step").nth(1);
+  const ordinal=page.locator("#step-list .step").nth(2);
+  await expect(any).toContainText('Verify at least one element matching visible text "Ready" is visible');
+  await expect(ordinal).toContainText('Verify button named "Save" (match 2, by DOM order) is visible');
+  await any.getByRole("button",{name:"Edit fields",exact:true}).click();
+  await expect(any).toContainText("At least one matching element must be visible");
 });

@@ -28,7 +28,7 @@ function caseDefinition(): TestDefinition {
         expected: 2, provenance: "requirements",
       } },
       { id: "shipping", description: "Select express delivery", action: {
-        kind: "select-option", target: { by: "intent", value: "Shipping", role: "combobox" }, value: "fast",
+        kind: "select-option", target: { by: "role", name: "Shipping", role: "combobox" }, value: "fast",
       } },
       { id: "shipping-text", description: "Selected delivery", action: {
         kind: "assert-text", target: { by: "role", role: "status", name: "Shipping result" },
@@ -165,11 +165,23 @@ test("UI renders and allows editing of generated new action fields without manua
   const baseURL = await listen(server);
   const dir = await mkdtemp(join(tmpdir(), "action-review-"));
   const definition = caseDefinition();
-  const review = await createReviewServer(dir, browser, async () => JSON.stringify(definition));
+  const review = await createReviewServer(dir, browser, async () => JSON.stringify({
+    ...definition,
+    // The Groq test double must provide a proposed mapping for the explicitly
+    // requested workflow, otherwise the preservation gate correctly blocks it.
+    coverage: { entries: [{
+      id: "R1",
+      interpretation: "Exercise all available form actions",
+      stepIds: definition.steps.map(step => step.id),
+      availability: "identified",
+    }] },
+  }));
   const reviewURL = await listen(review);
   try {
     await page.goto(reviewURL);
     await page.locator("#base-url").fill(baseURL);
+    await page.locator("#test-name").fill("Add, complete and delete a task");
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.getByLabel("Your test instructions").fill("Exercise all available form actions");
     await page.getByLabel("Generate with").selectOption("groq");
     await page.getByRole("button", { name: "Generate draft" }).click();
@@ -200,7 +212,7 @@ test("UI renders and allows editing of generated new action fields without manua
     await expect(countCard).toContainText("matches 1 elements");
 
     for (const box of await page.locator(".step input[type=checkbox]").all()) await box.check();
-    await page.locator("#test-name").fill("Add, complete and delete a task");
+    await page.locator("#save-test-name").fill("Add, complete and delete a task");
     await page.getByRole("button", { name: "Save Test" }).click();
     await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
     const names = (await listApprovedIds(dir));

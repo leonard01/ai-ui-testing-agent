@@ -74,8 +74,9 @@ test("website suites group scripts by origin and retain exact source URL in sepa
   }
   expect(websiteDirectory(dir, sauce)).not.toBe(websiteDirectory(dir, local));
   await page.goto(url);
+  await page.locator("#nav-run").click();
   const suite = page.getByLabel("Test suite (website URL)");
-  const singleBeforeSuite = page.getByLabel("Test script", { exact: true });
+  const singleBeforeSuite = page.locator("#execution-panel").getByLabel("Test", { exact: true });
   await expect(suite).toHaveValue("");
   await expect(singleBeforeSuite).toBeDisabled();
   await expect(singleBeforeSuite).toHaveValue("");
@@ -88,7 +89,7 @@ test("website suites group scripts by origin and retain exact source URL in sepa
   await timeout.selectOption("10000");
   await expect(timeout).toHaveValue("10000");
   await expect(page.getByRole("button", { name: "Run selected test" })).toBeDisabled();
-  const single = page.getByLabel("Test script", { exact: true });
+  const single = page.locator("#execution-panel").getByLabel("Test", { exact: true });
   await expect(single.locator("option")).toHaveCount(3); // blank + two SauceDemo scripts
   await expect(single.locator('option[value="' + first + '"]')).toHaveCount(1);
   await expect(single.locator('option[value="' + second + '"]')).toHaveCount(1);
@@ -99,7 +100,7 @@ test("website suites group scripts by origin and retain exact source URL in sepa
   await expect(page.getByRole("link", { name: "View requirement matrix (JSON)" })).toBeVisible();
   await expect(page.locator("#suite-test-list input[type=checkbox]")).toHaveCount(2);
   await expect(page.locator("#suite-site-note")).toContainText("2 saved test scripts");
-  await expect(page.locator("#base-url")).toHaveValue(sauce + "/");
+  await expect(page.locator("#execution-url")).toHaveValue(sauce + "/");
   await page.getByRole("button", { name: "Select first 10" }).click();
   await expect(page.locator("#suite-selection-status")).toContainText("2 tests selected");
   await suite.selectOption(local);
@@ -109,11 +110,11 @@ test("website suites group scripts by origin and retain exact source URL in sepa
   await expect(single.locator('option[value="' + third + '"]')).toHaveCount(1);
   await expect(single).toHaveValue("");
   await expect(page.getByRole("button", { name: "Run selected test" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Edit selected saved test in review form" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Edit test" })).toBeDisabled();
   await expect(page.getByRole("link", { name: "Export Playwright (.spec.ts)" })).toBeHidden();
   await expect(page.locator("#suite-test-list input[type=checkbox]")).toHaveCount(1);
   await expect(page.locator("#suite-selection-status")).toContainText("0 tests selected");
-  await expect(page.locator("#base-url")).toHaveValue(local + "/");
+  await expect(page.locator("#execution-url")).toHaveValue(local + "/");
   await expect(page.getByRole("button", { name: "Run selected suite" })).toBeDisabled();
   await single.selectOption(third);
   await expect(page.getByRole("button", { name: "Run selected test" })).toBeEnabled();
@@ -138,11 +139,11 @@ test("confirmed individual deletion only removes its approved script and preserv
   const badID = await post("/api/delete-test", { id: "../../secrets.json", confirmed: true });
   expect(badID.status).toBe(400);
   page.once("dialog", (dialog) => dialog.dismiss());
-  await page.getByRole("button", { name: "Delete selected test script" }).click();
+  await page.getByRole("button", { name: "Delete test" }).click();
   expect((await list()).tests).toHaveLength(2);
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Delete selected test script" }).click();
-  await expect(page.locator("#run-status")).toContainText("Approved test script deleted");
+  await page.getByRole("button", { name: "Delete test" }).click();
+  await expect(page.locator("#run-management-status")).toContainText("Approved test script deleted");
   expect((await list()).tests.map((item) => item.id)).toEqual([second]);
   expect((await readdir(websiteDirectory(dir, sauce)))).toEqual([second]);
   const missing = await fetch(url + "/api/tests/" + first);
@@ -163,12 +164,13 @@ test("deleting website suite removes scripts but retains completed run evidence"
   const historical = await (await fetch(url + "/api/runs/" + started.body.id)).json();
   expect(historical.report.status).toBe("passed");
   await page.goto(url);
+  await page.locator("#nav-run").click();
   await page.getByLabel("Test suite (website URL)").selectOption(local);
   const denied = await post("/api/delete-site", { siteUrl: local, confirmed: false });
   expect(denied.status).toBe(400);
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Delete this website test suite" }).click();
-  await expect(page.locator("#suite-status")).toContainText("Website suite and its approved test scripts deleted");
+  await expect(page.locator("#run-management-status")).toContainText("Website suite and its approved test scripts deleted");
   const after = await list();
   expect(after.tests.filter((item) => item.siteUrl === local)).toHaveLength(0);
   expect(after.sites).toHaveLength(0);
@@ -195,9 +197,10 @@ test("existing flat JSON scripts stay visible under unassigned suite and can be 
     { siteUrl: sauce, scripts: 1 },
   ]);
   await page.goto(url);
+  await page.locator("#nav-run").click();
   await page.getByLabel("Test suite (website URL)").selectOption("__legacy__");
-  await expect(page.getByLabel("Test script", { exact: true }).locator("option")).toHaveCount(2);
-  await expect(page.getByLabel("Test script", { exact: true }).locator('option[value="' + other + '"]')).toHaveCount(0);
+  await expect(page.locator("#execution-panel").getByLabel("Test", { exact: true }).locator("option")).toHaveCount(2);
+  await expect(page.locator("#execution-panel").getByLabel("Test", { exact: true }).locator('option[value="' + other + '"]')).toHaveCount(0);
   await expect(page.locator("#suite-test-list input[type=checkbox]")).toHaveCount(1);
   await expect(page.locator("#suite-site-note")).toContainText("Older saved scripts");
   await expect(page.getByRole("button", { name: "Delete this website test suite" })).toBeDisabled();
@@ -218,10 +221,10 @@ test("legacy script assignment needs confirmation, verifies URL and keeps origin
     id: legacyID, baseURL: sauce, confirmed: false,
   });
   expect(denied.status).toBe(400);
-  await page.locator("#base-url").fill(sauce);
+  await page.locator("#execution-url").fill(sauce);
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Assign older script to website URL" }).click();
-  await expect(page.locator("#run-status")).toContainText("assigned to the selected website");
+  await expect(page.locator("#run-management-status")).toContainText("assigned to the selected website");
   const after = await list();
   expect(after.tests).toHaveLength(1);
   expect(after.tests[0]).toMatchObject({ id: legacyID, siteUrl: sauce, sourceUrl: sauce + "/" });

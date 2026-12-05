@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseTestDefinition } from "../../dist/schema.js";
+import { parseDiscoveryRunDefinition, parseTestDefinition } from "../../dist/schema.js";
 
 const base = () => ({
   schemaVersion: 1, id: "boundary", title: "Boundary test", version: 1,
@@ -11,6 +11,20 @@ const base = () => ({
       expected: 0, provenance: "requirements",
     } },
   ],
+});
+
+test("Discovery accepts only its action subset without relaxing the ordinary runner schema", () => {
+  const input = base();
+  assert.doesNotThrow(() => parseTestDefinition(input));
+  assert.throws(() => parseDiscoveryRunDefinition(input), /supported action/);
+  const target = { by: "css", value: "html > body:nth-of-type(1) > input:nth-of-type(1)" };
+  input.steps[1].action = { kind: "fill", target, value: "" };
+  assert.doesNotThrow(() => parseDiscoveryRunDefinition(input));
+  assert.throws(() => parseTestDefinition(input), /at least one assertion/);
+  input.steps[1].action = { kind: "click", target: { by: "intent", role: "button", value: "Task" } };
+  assert.throws(() => parseDiscoveryRunDefinition(input), /saved CSS target/);
+  input.steps[1].action = { kind: "navigate", url: "/other" };
+  assert.throws(() => parseDiscoveryRunDefinition(input), /supported action/);
 });
 
 function check(label, mutate, accepted) {
