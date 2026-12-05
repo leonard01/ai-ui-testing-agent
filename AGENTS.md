@@ -37,6 +37,8 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 
 ## Test and release strategy
 
+- [#171](https://github.com/leonard01/testlattice/issues/171): maintain a measured deterministic Discovery lifecycle coverage ledger; every new supported element/action/assertion pair must have corresponding complete lifecycle evidence, independent fixture effects and appropriate negatives. Use short/long flows and all bundled site families; account for unsupported/paused cases separately. No AI or fixture-smoke-only substitution. Keep full regression and sanity scopes distinct.
+
 - Setup: Node 22; npm ci; npx playwright install chromium (with dependencies in CI). Local application: npm start; see console URL. Local fixture mode and injected providers are preferred for deterministic tests.
 - Run npm run typecheck, npm run build, npm run test:unit and targeted Playwright specs for changes. Use npm run test:sanity for development. Full acceptance: npm run test:smoke and npm test. Inspect package.json and workflow files for actual flags and environment.
 - CI supports commit markers [test:generation], [test:ui], [test:locators], [test:compile] and other configured scopes; [full-regression] requests complete deterministic coverage. Verify the selected scope and job conclusions. Maintain full-suite checks twice daily on the active release feature branch, daily on main and before release; inspect existing scheduling before altering it.

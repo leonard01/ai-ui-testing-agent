@@ -12,6 +12,8 @@ The maintainer accepted the standalone workflow. Results-area scoping passed ful
 
 Native heading checks passed full deterministic CI. The Chromium case covers headings rendered during the flow, blank observation, exact matching, non-heading text and approval and execution of a saved test. The maintainer accepted this increment on 2 December 2026. Independent review remains pending. [Heading manual steps](discovery.md#visible-heading-manual-acceptance) · [Heading CI](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/46662685258).
 
+**Comprehensive E2E coverage:** [#171](https://github.com/leonard01/testlattice/issues/171) requires a measured lifecycle matrix for these pairs and assertion variants across bundled fixtures, including short and longer flows. See [regression design](deterministic-lifecycle-regression.md). Existing isolated fixture tests alone do not count as full user-journey evidence.
+
 ## Completion checks for every approved pair
 
 - [ ] Discover the supported variant, save it with a stable ID and recall it without scanning again.

@@ -37,6 +37,8 @@ The current focus is browser-based UI testing. We intend to establish reusable U
 
 **Release notes:** [v0.3 draft and known limitations](CHANGELOG.md#030--testlattice-discovery-and-reporting-unpublished-release-notes-draft). Confirm against the final candidate before publication.
 
+**Deterministic lifecycle regression — [#171](https://github.com/leonard01/testlattice/issues/171) (5 December 2026):** audit and expand UI-driven Discovery → saved elements → flow → verification → approved test → Results/History coverage across all bundled site families. Target every implemented element/action pair and assertion variant with independent fixture effects, positive and negative paths, short and longer meaningful flows, and explicit accounting for unsupported/paused cases. Start with current v0.3 coverage and gaps, then grow with each release. No product scope expansion or live AI. [Design and acceptance](docs/design/deterministic-lifecycle-regression.md).
+
 #### Current release sequence
 
 | Order | Milestone | Exit criteria |
