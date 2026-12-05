@@ -180,6 +180,31 @@ test.describe("Discovery full UI lifecycle", () => {
         });
       } finally { await closeFixture(app); }
     });
+
+    test("target-identity-pair · keep distinct saved controls in order", async ({ page, browser }) => {
+      const app = fixture();
+      try {
+        await exerciseDiscoveryLifecycle(page, browser, {
+          id: "target-identity-pair", url: `${await listenOnLoopback(app)}/target-identity-multiple`,
+          controls: { "#primary": "Save draft", "#secondary": "Open draft" },
+          steps: [click("#secondary"), click("#primary"), text("Action performed: Save draft")],
+          state: { "#result": "Action performed: Save draft" },
+          effects: [{ selector: "#secondary", event: "click", value: "Open draft" },
+            { selector: "#primary", event: "click", value: "Save draft" }],
+        });
+      } finally { await closeFixture(app); }
+    });
+
+    test("other-page · scope the saved flow to its original URL", async ({ page, browser }) => {
+      const app = fixture();
+      try {
+        await exerciseDiscoveryLifecycle(page, browser, {
+          id: "other-page", url: `${await listenOnLoopback(app)}/other`, controls: { button: "Other page" },
+          steps: [click("button"), text("Other page")], state: { button: "Other page" },
+          effects: [{ selector: "button", event: "click", value: "Other page" }],
+        });
+      } finally { await closeFixture(app); }
+    });
   });
 
   test("standalone-inputs · fill and clear five HTML input types", async ({ page, browser }) => {

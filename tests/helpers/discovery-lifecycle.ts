@@ -189,7 +189,7 @@ export async function exerciseDiscoveryLifecycle(page: Page, browser: Browser, s
       status: failure === undefined ? "passed" : "failed" });
     expect(verified.steps.map(({ id }: { id: string }) => id)).toEqual(flow.steps.map(({ id }: { id: string }) => id));
     expect(verified.steps.map(({ status }: { status: string }) => status)).toEqual(expectedStatuses);
-    if (scenario.failureReason) expect(verified.steps[failure!].error).toBe(scenario.failureReason);
+    if (scenario.failureReason) expect(verified.steps[failure!].reason).toBe(scenario.failureReason);
     checkEffects(0);
 
     const testName = `Approved ${id}`;

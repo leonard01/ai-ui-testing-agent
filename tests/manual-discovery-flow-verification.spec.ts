@@ -566,6 +566,48 @@ test("new text assertions exclude editable values and require a valid immediate 
   } finally { await f.close(); }
 });
 
+test("an approved legacy linked check still requires a new occurrence on replay", async ({ browser, request }) => {
+  test.setTimeout(60_000);
+  const f = await fixture(browser, request, { visibleText: true });
+  try {
+    const value = "Legacy task";
+    const fill = f.step("textbox1", "fill", value);
+    const click = f.step("button1", "click");
+    const check = { id: randomUUID(), action: "assert-new-text", afterStepId: click.id, value };
+    const steps = [fill, click, check];
+    const saved = await f.save(steps);
+    const selection = { url: f.url, id: saved.flows[0].id, expectedRevision: saved.revision, expectedElementRevision: 1 };
+    const verification = await f.post("manual-discovery-flows/verify", selection);
+    expect(verification.ok()).toBe(true);
+    expect(await verification.json()).toMatchObject({ status: "passed", passed: 3 });
+    expect(f.events).toEqual([`input:${value}`, `added:${value}`]);
+
+    const testName = "Legacy linked check";
+    const draft = await f.post("saved-flow-tests/draft", { ...selection, testName });
+    expect(draft.ok()).toBe(true);
+    const { draftId, flowSource, definition } = await draft.json();
+    expect(flowSource.steps[2]).toMatchObject({ afterStepId: click.id });
+    expect(definition.steps[3].action).toMatchObject({ match: "exact", expected: value });
+    const approval = await f.post("saved-flow-tests/approve", { draftId, testName,
+      approvedStepIds: ["initial-navigation", ...steps.map(step => step.id)] });
+    expect(approval.ok()).toBe(true);
+    const { id } = await approval.json();
+
+    for (const [variant, verdict] of [["original", "passed"], ["deferred", "assertion-failed"]] as const) {
+      f.variant(variant);
+      const started = await f.post("run", { id, baseURL: f.url });
+      expect(started.status()).toBe(202);
+      const job = await started.json();
+      await expect.poll(async () => {
+        const result = await request.get(f.reviewURL + "/api/runs/" + job.id).then(response => response.json());
+        return result.report && [result.report.status, result.report.steps[2].id, result.report.steps[2].expected];
+      }).toEqual([verdict, check.id, value]);
+      expect(f.events).toEqual([`input:${value}`, variant === "original" ? `added:${value}` : "enabled"]);
+    }
+    expect(f.counts().providerCalls).toBe(0);
+  } finally { await f.close(); }
+});
+
 test("an existing linked check can be deliberately converted after moving it", async ({ page, browser, request }) => {
   test.setTimeout(60_000);
   const f = await fixture(browser, request, { visibleText: true });
