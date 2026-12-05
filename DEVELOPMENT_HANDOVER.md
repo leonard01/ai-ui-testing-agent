@@ -104,6 +104,8 @@ New Test opens with **Use saved flow**. Editing or choosing the application URL 
 
 The baseline browser case reproduced the GroqCloud default. The [first full CI run](https://github.com/leonard01/testlattice/actions/runs/47499829018) passed 423 unit tests, 15 smoke cases and 406 browser and runner cases. It found a background saved-flow lookup from the initial form while opening History and an opt-in memory test that still assumed GroqCloud was selected before its initial checks. The correction keeps History free of the initial lookup and updates the opt-in test to select GroqCloud explicitly. Live Groq was skipped.
 
+The exact-URL saved-flow approval, execution and History case passed locally. The final local Chromium run passed the New Test defaults case and both cases flagged in full CI. [Sanity CI on `d2d136b`](https://github.com/leonard01/testlattice/actions/runs/47500705452) passed typecheck, build, all 423 unit tests and 112 browser cases, including the two corrections. Live Groq was skipped. Full deterministic regression on the final release candidate and manual acceptance remain pending.
+
 ## Current Discovery checkpoint · Find text scope
 
 The [approved Find text scope refinement](docs/design/discovery.md#current-release-task--clarify-find-text-scope) is implemented. In **Discovery → Flows**, a Find text step displays **Search scope** and **Expected text**. **Area settings** contains the editable display name and read-only locator. The blank-value hint explains how to inspect captured text. The verification result names the active scope. **Use as expected text** fills the value, and **Use this area** explicitly scopes a whole-page observation.

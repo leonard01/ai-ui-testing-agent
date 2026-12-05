@@ -292,9 +292,9 @@ Open **http://127.0.0.1:3100**.
 
 ### 4. Create and run your first test
 
-1. Enter `http://127.0.0.1:3000` as the **Application URL**.
-2. Describe a task such as **“Add a task called Prepare interview, verify it appears, complete it, then delete it and verify the list is empty.”**
-3. Set **Generate with → Prewritten demonstration (Fixture)** and choose **Generate draft**. This is a fixed test fixture—not a real AI response.
+1. Open **New Test**, enter a unique **Test name** and set **Application URL** to `http://127.0.0.1:3000`.
+2. **Generate with** defaults to **Use saved flow** for tests built from Discovery. For this quick start, select **Prewritten demonstration · no AI**.
+3. Click **Generate draft** to load the fixed example that adds, completes and deletes a task named `Prepare interview`.
 4. In **Review proposed steps**, inspect and edit the draft. Tick confirmations individually or click **Add All**. Choose **Save Draft** (for unfinished work), **Save Test** (persist without running), or **Save & Run** (save, start execution, and focus on live results). Previously saved drafts remain accessible in **Saved working drafts**, even while the editor is open. Drafts also appear in the **Edit Existing Test** menu for their website as **Draft — not runnable**; only fully approved scripts appear under **Run Tests**.
 5. Under **Run Tests**, select the website test suite and its approved test script, then click **Run selected test** to rerun without saving a duplicate. You can also select several scripts from that website and click **Run selected suite**.
 6. Examine the step results. On a failure, review the diagnostic evidence and any suggested corrections; the tool never silently changes an expected result.
