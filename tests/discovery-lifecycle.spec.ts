@@ -1,0 +1,203 @@
+import { test } from "@playwright/test";
+import { createServer } from "node:http";
+import { createDiscoveryElementsFixture } from "../src/demo/discovery-elements-fixture.js";
+import { createCapabilityServer } from "../scripts/capability-site.mjs";
+import { closeFixture, exerciseDiscoveryLifecycle, listenOnLoopback, type Step } from "./helpers/discovery-lifecycle.js";
+
+const click = (target: string): Step => ({ target, action: "click" });
+const fill = (target: string, value: string): Step => ({ target, action: "fill", value });
+const clear = (target: string): Step => ({ target, action: "clear" });
+const text = (value: string): Step => ({ target: "Visible page text", action: "find-text", value });
+const heading = (value: string): Step => ({ target: "Visible heading", action: "find-text", value });
+const valueEffect = (selector: string, value: string) => ({ selector, event: "input", value });
+
+test.describe("Discovery full UI lifecycle", () => {
+  test.setTimeout(90_000);
+
+  test("task-list · add a task and verify the fixture count", async ({ page, browser }) => {
+    await exerciseDiscoveryLifecycle(page, browser, {
+      id: "task-list", url: "http://127.0.0.1:3000/", controls: { "#task": "Task", 'button[type="submit"]': "Add task" },
+      steps: [fill("#task", "Release checklist"), click('button[type="submit"]'), text("1 task, 0 completed")],
+      state: { "[aria-label=Tasks] li span": "Release checklist", "[role=status]": "1 task, 0 completed", "#task": "" },
+      effects: [valueEffect("#task", "Release checklist")], restartBeforeHistory: true,
+    });
+  });
+
+  test("task-list-multiple · create two distinct tasks and verify list growth", async ({ page, browser }) => {
+    const add = 'button[type="submit"]';
+    await exerciseDiscoveryLifecycle(page, browser, {
+      id: "task-list-multiple", url: "http://127.0.0.1:3000/", controls: { "#task": "Task", [add]: "Add task" },
+      steps: [fill("#task", "Outline"), click(add), text("1 task, 0 completed"),
+        fill("#task", "Review"), click(add), text("2 tasks, 0 completed")],
+      state: { "[aria-label=Tasks] li:first-child span": "Outline", "[aria-label=Tasks] li:nth-child(2) span": "Review",
+        "[role=status]": "2 tasks, 0 completed", "#task": "" },
+      effects: [valueEffect("#task", "Outline"), valueEffect("#task", "Review")],
+    });
+  });
+
+  test.describe("bundled Discovery fixture", () => {
+    const fixture = () => createDiscoveryElementsFixture(undefined, false, () => true);
+
+    test("expanded-flow · long mixed flow with a late mismatch and skipped action", async ({ page, browser }) => {
+      const app = fixture();
+      const checkbox = "#task-result ~ section input[type=checkbox]";
+      const mainCheckbox = "body > label input[type=checkbox]";
+      const add = "button[type=button]";
+      try {
+        await exerciseDiscoveryLifecycle(page, browser, {
+          id: "expanded-flow", url: `${await listenOnLoopback(app)}/flow`, controls: {
+            "#task": "Task", [add]: "Add task", [mainCheckbox]: "Mark complete", "textarea": "Notes", [checkbox]: "Reviewed",
+          },
+          steps: [fill("#task", "Audit fixture"), click(add), text("Audit fixture"),
+            { target: mainCheckbox, action: "check" }, { target: mainCheckbox, action: "uncheck" }, clear("#task"),
+            fill("textarea", "Reviewed notes"), { target: checkbox, action: "check" }, heading("Flow authoring fixture"),
+            text("Deliberately absent result"), { target: checkbox, action: "uncheck" }],
+          failure: 9,
+          state: { "#task-result": "Audit fixture", "#task": "", [mainCheckbox]: false, "textarea": "Reviewed notes", [checkbox]: true },
+          effects: [valueEffect("#task", "Audit fixture"), { selector: mainCheckbox, event: "change", value: true },
+            { selector: mainCheckbox, event: "change", value: false }, valueEffect("#task", ""), valueEffect("textarea", "Reviewed notes")],
+        });
+      } finally { await closeFixture(app); }
+    });
+
+    test("order-controls · select exact option, radio and number", async ({ page, browser }) => {
+      const app = fixture();
+      const bag = 'input[name="packing"][value="bag"]';
+      try {
+        await exerciseDiscoveryLifecycle(page, browser, {
+          id: "order-controls", url: `${await listenOnLoopback(app)}/controls`, controls: {
+            "#delivery": "Delivery", [bag]: "Bag", "#quantity": "Quantity", "#summary": "Show order",
+          },
+          steps: [{ target: "#delivery", action: "select-option", value: "Express" }, { target: bag, action: "select-radio" },
+            { target: "#quantity", action: "enter-number", value: "3" }, click("#summary"), text("Express / bag / 3")],
+          state: { "#delivery": "today", [bag]: true, "#quantity": "3", output: "Express / bag / 3" },
+        });
+      } finally { await closeFixture(app); }
+    });
+
+    test("order-limit · reject an out-of-range number before changing it", async ({ page, browser }) => {
+      const app = fixture();
+      try {
+        await exerciseDiscoveryLifecycle(page, browser, {
+          id: "order-limit", url: `${await listenOnLoopback(app)}/controls`, controls: {
+            "#delivery": "Delivery", "#quantity": "Quantity", "#summary": "Show order",
+          },
+          steps: [{ target: "#delivery", action: "select-option", value: "Express" },
+            { target: "#quantity", action: "enter-number", value: "11" }, click("#summary")],
+          failure: 1, assertionFailure: false,
+          state: { "#delivery": "today", "#quantity": "1", output: "" },
+        });
+      } finally { await closeFixture(app); }
+    });
+
+    test("prototype-controls · extended flow with value, state and file checks", async ({ page, browser }) => {
+      const app = fixture();
+      try {
+        await exerciseDiscoveryLifecycle(page, browser, {
+          id: "prototype-controls", url: `${await listenOnLoopback(app)}/prototype-controls`, controls: {
+            "#volume": "Volume", "#delivery-date": "Delivery date", "#delivery-time": "Delivery time", "#label-colour": "Label colour",
+            "#show-values": "Show values", "#delivery-details summary": "Delivery details", "#delivery-alerts": "Delivery alerts",
+            "#show-states": "Show states", "#demo-attachment": "Demo attachment",
+          },
+          steps: [{ target: "#volume", action: "set-slider", value: "6" }, { target: "#delivery-date", action: "set-date", value: "2026-08-12" },
+            { target: "#delivery-time", action: "set-time", value: "12:30" }, { target: "#label-colour", action: "set-color", value: "#336699" },
+            click("#show-values"), text("6 / 2026-08-12 / 12:30 / #336699"),
+            { target: "#delivery-details summary", action: "expand" }, { target: "#delivery-alerts", action: "turn-on" }, click("#show-states"), text("Expanded / On"),
+            { target: "#delivery-details summary", action: "collapse" }, { target: "#delivery-alerts", action: "turn-off" }, click("#show-states"), text("Collapsed / Off"),
+            { target: "#demo-attachment", action: "attach-demo-file" }, text("discovery-demo.txt / Discovery demo sample")],
+          state: { "#values": "6 / 2026-08-12 / 12:30 / #336699", "#delivery-details": false, "#delivery-alerts": false,
+            "#states": "Collapsed / Off", "#attachment": "discovery-demo.txt / Discovery demo sample" },
+          effects: [{ selector: "#delivery-alerts", event: "change", value: true }, { selector: "#delivery-alerts", event: "change", value: false }],
+        });
+      } finally { await closeFixture(app); }
+    });
+
+    for (const [id, index] of [["heading-shown", 1], ["heading-absent", 2]] as const) {
+      test(`${id} · distinguish a heading from matching status text`, async ({ page, browser }) => {
+        const app = fixture();
+        const target = `body > button:nth-of-type(${index})`;
+        try {
+          await exerciseDiscoveryLifecycle(page, browser, {
+            id, url: `${await listenOnLoopback(app)}/headings`, controls: { [target]: "Show outcome" },
+            steps: [click(target), heading("Task details")], ...(index === 2 && { failure: 1 }),
+            state: { "#details": index === 1 ? "Task details" : null, "#notification": index === 2 ? "Task details" : "" },
+          });
+        } finally { await closeFixture(app); }
+      });
+    }
+
+    test("scoped-area · observe text and promote the selected results area", async ({ page, browser }) => {
+      const app = fixture();
+      const add = "body > button:first-of-type";
+      try {
+        await exerciseDiscoveryLifecycle(page, browser, {
+          id: "scoped-area", url: `${await listenOnLoopback(app)}/text-areas`, controls: { "#task": "Task", [add]: "Add task" },
+          steps: [fill("#task", "Review evidence"), click(add), text("")], area: { name: "Tasks", value: "Review evidence" },
+          state: { "ul li": "Review evidence", "[role=status]": "Review evidence" },
+        });
+      } finally { await closeFixture(app); }
+    });
+
+    test("target-identity · execute the intended original control", async ({ page, browser }) => {
+      const app = fixture();
+      try {
+        await exerciseDiscoveryLifecycle(page, browser, {
+          id: "target-identity", url: `${await listenOnLoopback(app)}/target-identity`, controls: { "#primary": "Save draft" },
+          steps: [click("#primary"), text("Action performed: Save draft")],
+          state: { "#result": "Action performed: Save draft" },
+        });
+      } finally { await closeFixture(app); }
+    });
+  });
+
+  test("native-text · fill and clear every eligible text variant", async ({ page, browser }) => {
+    const app = createCapabilityServer();
+    const values = {
+      '[data-testid="native-text"]': "Notebook", '[data-testid="native-email"]': "sample@example.test",
+      '[data-testid="native-search"]': "Search example", '[data-testid="native-tel"]': "0123456789",
+      '[data-testid="native-url"]': "https://example.test/", "#native-notes": "Synthetic notes", "#editable": "Edited note",
+    };
+    try {
+      await exerciseDiscoveryLifecycle(page, browser, {
+        id: "native-text", url: `${await listenOnLoopback(app)}/native`,
+        controls: Object.fromEntries(Object.keys(values).map((selector, i) => [selector, `Text control ${i + 1}`])),
+        steps: Object.entries(values).flatMap(([selector, value]) => [fill(selector, value), clear(selector)]),
+        state: Object.fromEntries(Object.keys(values).map(selector => [selector, ""])),
+        effects: Object.entries(values).flatMap(([selector, value]) => [valueEffect(selector, value), valueEffect(selector, "")]),
+      });
+    } finally { await closeFixture(app); }
+  });
+
+  const labJourneys: { path: string; scenario: Omit<Parameters<typeof exerciseDiscoveryLifecycle>[2], "url"> }[] = [
+    { path: "/", scenario: { id: "lab-home", controls: { "#save-record": "Save record" },
+      steps: [click("#save-record"), text("Saved")], state: { "#save-result": "Saved" } } },
+    { path: "/widgets", scenario: { id: "widget-accordion", controls: { "#shipping-toggle": "Shipping", "#returns-toggle": "Returns" },
+      steps: [click("#shipping-toggle"), text("Delivery takes three days"), click("#returns-toggle"), text("Returns accepted within 30 days")],
+      state: { "#shipping-panel": "Delivery takes three days", "#returns-panel": "Returns accepted within 30 days" } } },
+    { path: "/interactions", scenario: { id: "covered-action", controls: { "#cover-toggle": "Remove overlay", "#covered-action": "Covered action" },
+      steps: [click("#cover-toggle"), click("#covered-action"), text("Covered action clicked")],
+      state: { "#overlay": null, "#state-result": "Covered action clicked" } } },
+    { path: "/contexts", scenario: { id: "load-records", controls: { "#load-more": "Load records" },
+      steps: [click("#load-more"), text("4 records loaded"), click("#load-more"), text("6 records loaded")],
+      state: { "#load-result": "6 records loaded", "#infinite-items p:last-child": "Loaded record 6" },
+      scanLimitations: ["Child frames are not traversed.", "Open shadow roots are detected but not traversed; closed roots are not observable."] } },
+  ];
+
+  for (const { path, scenario } of labJourneys) {
+    test(`${scenario.id} · capability laboratory ${path}`, async ({ page, browser }) => {
+      const app = createCapabilityServer();
+      try { await exerciseDiscoveryLifecycle(page, browser, { ...scenario, url: `${await listenOnLoopback(app)}${path}` }); }
+      finally { await closeFixture(app); }
+    });
+  }
+
+  test("same-page-link · activate a link with an observable in-page effect", async ({ page, browser }) => {
+    const app = createServer((_request, response) => response.end(`<!doctype html><a id="status-link" href="/" onclick="event.preventDefault();document.getElementById('result').textContent='Link activated'">Open status</a><output id="result">Waiting</output>`));
+    try {
+      await exerciseDiscoveryLifecycle(page, browser, {
+        id: "same-page-link", url: `${await listenOnLoopback(app)}/`, controls: { "#status-link": "Open status" },
+        steps: [click("#status-link"), text("Link activated")], state: { "#result": "Link activated" },
+      });
+    } finally { await closeFixture(app); }
+  });
+});
