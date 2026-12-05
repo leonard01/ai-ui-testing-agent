@@ -12,6 +12,8 @@ The maintainer approved the visual direction after reviewing dark/light Discover
 
 **Release documentation:** [v0.3 draft release notes and limitations](CHANGELOG.md#030--testlattice-discovery-and-reporting-unpublished-release-notes-draft) must be reconciled with final candidate acceptance before tagging/publishing. Do not omit current limitations or claim future features as shipped.
 
+**POC positioning (maintainer request):** keep the proof-of-concept status prominent in README, v0.3 release notes and public-facing launch materials. Explain that each release aims to broaden functionality and improve reliability, not that arbitrary-site success is guaranteed. Recommend evaluating the bundled test sites with TestLattice using the verified `npm run start:demo` startup command; distinguish supported examples from experimental/negative fixtures, including the paused authentication path. Reconcile the final release notes and website copy at publication.
+
 **Release-note follow-up (5 December 2026):** maintainer reported a newly added task about two link types that cannot be saved in Discovery. The exact task was not present in the fetched GitHub issues or committed Discovery design when reviewed. The changelog now explicitly documents the independently verified page-address restrictions (query and fragment) and native link execution limits from `src/discovery-element-store.ts` and `src/discovery-flow-run-policy.ts`. Reconcile the exact new task with these notes when its details are pushed; do not assume the reported two types are necessarily the same as the verified URL restrictions. No implementation or scope change.
 
 ## Next release plan — v0.4 component-first (4 December 2026)

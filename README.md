@@ -2,6 +2,8 @@
 
 *Formerly AI UI Testing Agent. Application-aware test automation built around deterministic Discovery, reusable flows and evidence-led reporting, with optional AI assistance.*
 
+**TestLattice is an actively developed proof of concept (POC), not a production-ready testing platform.** Each release is intended to expand supported functionality and improve reliability through development, feedback and regression testing. Current coverage is deliberately limited; successful tests on one site do not guarantee compatibility with other websites. The bundled test sites are the recommended starting point for evaluating the capabilities of the current release when used with TestLattice.
+
 The new product name was selected on 4 December 2026. [Branding and public website task #166](https://github.com/leonard01/ai-ui-testing-agent/issues/166) tracks the remaining branding changes and website design; the existing repository URL, package identity and published release names are unchanged.
 
 **Project direction:** [Product roadmap — from UI testing to a unified AI-native testing platform](ROADMAP.md) · [Roadmap discussion and feedback](https://github.com/leonard01/ai-ui-testing-agent/issues/103)
@@ -128,7 +130,7 @@ npx playwright install chromium
 npm run start:demo
 ```
 
-The command starts the review UI and the built-in demo sites together.
+The command starts the review UI and the built-in demo sites together. **Use these sites with TestLattice to evaluate the current POC.** They demonstrate supported workflows in controlled conditions; some fixtures also contain unsupported or experimental controls for negative testing and future development. The dedicated Discovery authentication workflow is disabled in v0.3.
 
 | Page | Address |
 | --- | --- |

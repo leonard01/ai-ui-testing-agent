@@ -6,6 +6,21 @@ This project is a pre-1.0 prototype. Release increments are deliberately small; 
 
 The project is being renamed from AI UI Testing Agent to TestLattice. v0.3 establishes a deterministic way to discover application controls, build and verify reusable single-page flows, create approved executable tests, and investigate results. AI-assisted natural-language generation remains available as a separate authoring option. The following notes describe the intended frozen release scope; final candidate verification, visual refresh acceptance, version bump and publication remain separate release gates.
 
+**TestLattice is an actively developed proof of concept (POC), not a production-ready testing platform.** Each release is intended to expand supported functionality and improve reliability through development, feedback and regression testing. Current coverage is deliberately limited; successful tests on one site do not guarantee compatibility with other websites. The bundled test sites are the recommended starting point for evaluating the capabilities of the current release when used with TestLattice.
+
+### Try the current capabilities
+
+With Node.js 22+, install the dependencies and Chromium (`npm ci`, `npx playwright install chromium`), then run `npm run start:demo` from the repository root. Open TestLattice at [http://127.0.0.1:3100/](http://127.0.0.1:3100/) and try the bundled local sites:
+
+| Bundled site | What to evaluate |
+| --- | --- |
+| [Task list](http://127.0.0.1:3000/) | Basic test creation, review, execution and results. The prewritten demonstration (Fixture) mode requires no AI key. |
+| [Element discovery](http://127.0.0.1:3201/) and [manual flows](http://127.0.0.1:3201/flow) | Scan, save/name controls, build and verify same-page flows, and create approved tests. |
+| [Native controls](http://127.0.0.1:3201/controls), [headings](http://127.0.0.1:3201/headings) and [results areas](http://127.0.0.1:3201/text-areas) | Explore supported interactions and scoped visible-text assertions. |
+| [Capability laboratory](http://127.0.0.1:3202/) | Explore a wider range of browser controls and scenarios; not all lab features are supported by this release. |
+
+These controlled examples give a practical indication of current functionality, not a guarantee of exhaustive control coverage or real-world reliability. The bundled authentication fixture is retained for development; dedicated Discovery authentication is disabled in v0.3. See the [interaction checklist](docs/design/discovery-interaction-checklist.md) and limitations below. Press Ctrl+C to stop the demo servers.
+
 ### Added and improved
 - Independent, read-only single-page element discovery with persistent saved elements, editable names, scan history, explicit save and dependency protection.
 - Ordered flow authoring, supported native interactions, flow verification, and reviewed test creation from saved flows without a model or API key.
