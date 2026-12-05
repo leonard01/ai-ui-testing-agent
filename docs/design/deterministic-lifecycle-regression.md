@@ -9,6 +9,19 @@ Existing tests include element-discovery.spec.ts, manual-discovery-flow.spec.ts,
 
 The initial [coverage ledger](../../tests/discovery-lifecycle-coverage.json) accounts for **18 element/action pairs**, **4 assertion variants**, and **7 text-entry variants** on `97e83db`. Under the full UI contract below, the baseline has 17 partial action pairs and one missing positive same-page link case. All four assertion variants have partial evidence. One text-entry variant has partial evidence and six lack a verified positive flow journey. Element Discovery and the task list have partial lifecycle evidence. The capability lab has separate fixture and ordinary tests, and the authentication fixture remains paused. The unit gate derives action pairs from the actual flow editor contract and checks the recorded assertion and text inventories.
 
+## Verified v0.3.0 coverage
+
+| Inventory | Full UI coverage | Additional evidence |
+| --- | ---: | --- |
+| Supported element/action pairs | 18 of 18 | Same-page link uses a local fixture whose click changes visible output. |
+| Text-entry variants | 7 of 7 | Native HTML inputs use a standalone fixture. The capability lab exercises its textarea, editable content and refusal to fill an input in a password form. |
+| Text assertion variants | 3 of 4 | Page, heading and area checks each cover a positive and a mismatch. The legacy linked check has a separately seeded compatibility test for verification, approval and positive/negative replay. New linked checks have no UI authoring path. |
+| Bundled fixture families | 3 of 4 | Task list, all nine Discovery routes and five capability lab modules. Authentication remains paused with separate isolation coverage. |
+
+The 22 UI journeys include 13 short, six medium, two long and one extended flow. Each verifies fixture state independently during flow verification and approved execution before checking Results and History. The task-list journey reloads History after restarting the review server. The laboratory's destination, nested context, query-scoped test page and download remain boundary cases. Task controls that appear only after adding a row depend on future post-action discovery. The [ledger](../../tests/discovery-lifecycle-coverage.json) names the specific scenarios and supporting safety tests.
+
+At `d116d1b`, [full deterministic CI](https://github.com/leonard01/testlattice/actions/runs/47506230125) passed 424 unit tests, 15 smoke cases and 431 browser and runner cases. The full browser test step took 7.2 minutes with two workers. Live Groq was skipped. Independent review and [manual acceptance](../manual-testing/discovery-lifecycle-regression.md) remain pending.
+
 ## Full lifecycle contract
 Start from clean isolated test state and actual bundled fixture variant. Through real TestLattice UI: scan page; choose, name and save observed elements; create ordered flow with real saved IDs; verify; use saved flow to create draft; review and approve; save; run approved test; inspect Results and History. Verify actual fixture effects independently of runner verdict and UI descriptions. Reset fixture state for verification and saved execution, preserving intended test data independence. No AI provider calls, no injected saved records as shortcuts in a claimed full E2E. Reuse existing harness and parameterized UI helpers; unit/API/direct browser tests supplement lifecycle coverage. Preserve immutable approved snapshots, exact expectations and current restrictions.
 

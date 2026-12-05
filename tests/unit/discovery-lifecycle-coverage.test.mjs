@@ -34,16 +34,33 @@ test("Discovery lifecycle ledger accounts for the current flow editor and assert
     assert.deepEqual(coverage.assertions.map(({ variant }) => variant).sort(), assertionVariants.sort());
     assert.deepEqual(coverage.textEntryVariants.map(({ variant }) => variant).sort(), [...flowTextInputTypes, "textarea", "contenteditable"].sort());
 
+    const spec = await readFile(new URL(coverage.scenarioSpec, rootURL), "utf8");
+    const scenarios = new Set();
+    const lengths = { short: 0, medium: 0, long: 0, extended: 0 };
+    for (const scenario of coverage.scenarios) {
+      assert.ok(!scenarios.has(scenario.id), `Duplicate scenario ${scenario.id}`);
+      assert.ok(spec.includes(JSON.stringify(scenario.id)), `Scenario ${scenario.id} has no matching browser case`);
+      assert.ok(Number.isInteger(scenario.steps) && scenario.steps >= 1 && scenario.steps <= 25, `${scenario.id}: invalid step count`);
+      assert.ok(["passed", "assertion-failed", "execution-error"].includes(scenario.outcome), `${scenario.id}: unknown outcome`);
+      assert.ok(scenario.oracle.trim(), `${scenario.id}: independent outcome check is missing`);
+      lengths[scenario.steps <= 3 ? "short" : scenario.steps <= 8 ? "medium" : scenario.steps <= 15 ? "long" : "extended"]++;
+      scenarios.add(scenario.id);
+    }
+    t.diagnostic(`Full UI journeys (${scenarios.size}): ${JSON.stringify(lengths)}`);
+
     for (const group of ["actions", "assertions", "textEntryVariants", "families"]) {
       const counts = { covered: 0, partial: 0, missing: 0, unsupported: 0, paused: 0, blocked: 0 };
       for (const item of coverage[group]) {
         assert.ok(Object.hasOwn(counts, item.status), `${group}: unknown status ${item.status}`);
         counts[item.status]++;
         if (item.status === "covered" || item.status === "partial") assert.ok(item.evidence.length > 0);
+        if (item.status === "covered") assert.ok(item.scenarios?.length, `${group}: covered entry needs a full UI journey`);
+        for (const id of item.scenarios ?? []) assert.ok(scenarios.has(id), `${group}: unknown scenario ${id}`);
       }
       t.diagnostic(`${group} (${coverage[group].length}): ${JSON.stringify(counts)}`);
     }
-    const evidence = new Set(Object.values(coverage).filter(Array.isArray).flatMap(rows => rows.flatMap(row => row.evidence)));
+    const evidence = new Set(["actions", "assertions", "textEntryVariants", "families", "boundaries"]
+      .flatMap(group => coverage[group].flatMap(row => row.evidence)));
     await Promise.all([...evidence].map(file => access(new URL(file, rootURL))));
   } finally {
     await rm(root, { recursive: true, force: true });
