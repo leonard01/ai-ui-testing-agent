@@ -23,8 +23,9 @@ The current focus is browser-based UI testing. We intend to establish reusable U
 | v0.3.3 | Reviewed terminal navigation and destination scanning | Planned |
 | v0.4.0 | Whole-flow composition and shared-session multi-page testing POC | Planned milestone |
 | v0.4.1 | Per-step screenshot recording and playback | Provisional |
-| v0.4.2 | Component extraction and management | Provisional |
-| v0.4.3 | Reusable static parameters | Provisional |
+| v0.4.2 | Deterministic manual test recording POC | [#63](https://github.com/leonard01/testlattice/issues/63), provisional |
+| v0.4.3 | Component extraction and management | Provisional |
+| v0.4.4 | Reusable static parameters | Provisional |
 | v0.5.0 | Graphical test construction | Provisional |
 | v0.6 | Runtime data, dynamic assertions, conditional flows and branch coverage | Provisional |
 | v0.7 | Application intelligence, optional AI and memory reactivation gates | Provisional |
@@ -68,8 +69,9 @@ The current focus is browser-based UI testing. We intend to establish reusable U
 | v0.3.3 | Reviewed terminal same-origin navigation and destination scanning; separate page-local flows | [#170 D](https://github.com/leonard01/testlattice/issues/170) |
 | v0.4.0 | Multiple saved flows, one browser session, multi-page execution and flow-level reporting (component POC) | [#164](https://github.com/leonard01/testlattice/issues/164) |
 | v0.4.1 | Per-step screenshots and playback | [#165 A/B](https://github.com/leonard01/testlattice/issues/165), provisional |
-| v0.4.2 | Component extraction and management | #164, provisional |
-| v0.4.3 | Typed reusable static parameters | #164, provisional |
+| v0.4.2 | Deterministic manual test recording POC | [#63](https://github.com/leonard01/testlattice/issues/63), provisional |
+| v0.4.3 | Component extraction and management | #164, provisional |
+| v0.4.4 | Typed reusable static parameters | #164, provisional |
 | v0.5.0 | Graphical test construction | #164, provisional |
 | v0.6 | Runtime variables, dynamic assertions and conditions | Provisional |
 | v0.7 | Application intelligence and optional AI | Provisional |
@@ -79,10 +81,13 @@ The v0.3.3 release verifies an explicitly approved final navigation action and s
 
 [Detailed delivery plan](docs/design/v0.4-component-release.md). The prior combined v0.4 plan is superseded for scheduling; underlying scope and safety requirements are retained. No changes to the frozen v0.3.0 release. Later release numbers are directional.
 
-### v0.4.x–v0.5.0 — Component evolution (provisional)
+**Manual test recording POC — v0.4.2 ([#63](https://github.com/leonard01/testlattice/issues/63)):** capture supported manual browser interactions deterministically, map them to reviewable page-scoped element candidates and flows, require explicit user assertions and approval, then replay via the existing shared-session executor. No AI, credential capture, automatic assertions, automatic learning or second runner. Separate from v0.4.1 execution evidence (#165) and the promotional recording harness (#172). [Design and acceptance](docs/design/manual-test-recording-poc.md). Validate the narrow POC before expanding it in subsequent releases; later version numbers remain provisional.
+
+### v0.4.x–v0.5.0 — Recording and component evolution (provisional)
 - v0.4.1: #165 A/B local evidence recording and replay, independently scoped after core composition.
-- v0.4.2: #164 extraction/library and component lifecycle management with immutable approved snapshots.
-- v0.4.3: typed author-supplied static parameters and explicit bindings.
+- v0.4.2: #63 deterministic manual interaction capture and replay POC; [design](docs/design/manual-test-recording-poc.md).
+- v0.4.3: #164 extraction/library and component lifecycle management with immutable approved snapshots.
+- v0.4.4: typed author-supplied static parameters and explicit bindings.
 - v0.5.0: initial visual sequential construction; later branching remains v0.6. Agree each scope separately.
 
 ### v0.6 — Dynamic deterministic automation (provisional)

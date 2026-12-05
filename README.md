@@ -36,8 +36,9 @@ The next memory release builds on the preserved code, tests and stored knowledge
 | v0.3.3 | Reviewed terminal same-origin navigation and destination scanning; separate page-local flows | [#170 D](https://github.com/leonard01/testlattice/issues/170) |
 | v0.4.0 | Multiple saved flows, one browser session, multi-page execution and flow-level reporting (component POC) | [#164](https://github.com/leonard01/testlattice/issues/164) |
 | v0.4.1 | Per-step screenshots and playback | [#165 A/B](https://github.com/leonard01/testlattice/issues/165), provisional |
-| v0.4.2 | Component extraction and management | #164, provisional |
-| v0.4.3 | Typed reusable static parameters | #164, provisional |
+| v0.4.2 | Deterministic manual test recording POC | [#63](https://github.com/leonard01/testlattice/issues/63), provisional |
+| v0.4.3 | Component extraction and management | #164, provisional |
+| v0.4.4 | Typed reusable static parameters | #164, provisional |
 | v0.5.0 | Graphical test construction | #164, provisional |
 | v0.6 | Runtime variables, dynamic assertions and conditions | Provisional |
 | v0.7 | Application intelligence and optional AI | Provisional |
@@ -46,6 +47,8 @@ The next memory release builds on the preserved code, tests and stored knowledge
 The v0.3.3 release verifies an explicitly approved final navigation action and supports scanning the destination in the same authoring session. It does not yet compose multiple page-local flows into one approved test. State-dependent destination authoring can replay the relevant preceding flow/prefix; general multi-flow replay and shared-session composed execution are v0.4.0. Keep query/fragment handling, richer state comparison, highlighting and changed-element UX separately scoped; do not force them into a release. No automatic navigation between composed flows, unreviewed cross-origin transitions, credentials, memory reactivation, or AI. #163, #159, DISC-R02 and #171 continue to apply.
 
 [Detailed delivery plan](docs/design/v0.4-component-release.md). The prior combined v0.4 plan is superseded for scheduling; underlying scope and safety requirements are retained. No changes to the frozen v0.3.0 release. Later release numbers are directional.
+
+**Manual test recording POC — v0.4.2 ([#63](https://github.com/leonard01/testlattice/issues/63)):** capture supported manual browser interactions deterministically, map them to reviewable page-scoped element candidates and flows, require explicit user assertions and approval, then replay via the existing shared-session executor. No AI, credential capture, automatic assertions, automatic learning or second runner. Separate from v0.4.1 execution evidence (#165) and the promotional recording harness (#172). [Design and acceptance](docs/design/manual-test-recording-poc.md). Validate the narrow POC before expanding it in subsequent releases; later version numbers remain provisional.
 
 ## Historical intelligence development — preserved for a later release
 

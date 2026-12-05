@@ -4,6 +4,8 @@
 
 Maintainer request, 5 December 2026 · [#171](https://github.com/leonard01/testlattice/issues/171). QA-only expansion within v0.3's frozen supported functionality, maintained as a release invariant afterwards. Proposed bands and coverage gates below are engineering acceptance targets, not measured coverage or a claim that the tests already exist.
 
+**v0.4.2 recorder coverage:** when #63 ships, add real recorder capture → candidate review/save → explicit assertion → approval → normal replay → Results/History to the ledger. Use same-page and two-page synthetic journeys, independent effect/destination checks, event ordering/coalescing, identity ambiguity, unsupported/sensitive input and navigation refusals, interruption/cancel cleanup and zero AI. Do not substitute a seeded recording or fixture-only pass for genuine capture; do not add recorder requirements to earlier release gates. [Recording design](manual-test-recording-poc.md).
+
 ## Baseline
 Existing tests include element-discovery.spec.ts, manual-discovery-flow.spec.ts, manual-discovery-flow-verification.spec.ts, prototype-discovery-controls.spec.ts, discovery-target-identity.spec.ts and e2e-smoke.spec.ts. Some already exercise verification and approved flow-derived tests; others isolate specific subsystems. Audit actual assertions before marking them covered. scripts/capability-coverage.mjs and tests/capabilities/ distinguish fixture smoke and agent coverage; add linked Discovery lifecycle coverage rather than conflate them. Keep current smoke/sanity, unit, capability and full regression gates.
 
