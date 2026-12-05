@@ -7,6 +7,7 @@ import type { TestAction } from "./domain.js";
 export const flowRunMessage = {
   setup: "Could not open the saved page. Check that it is available.",
   navigation: "The flow tried to leave or reload the saved page.",
+  sameSiteNavigation: "This link leads to another page on the same site. Discovery flows stay on the saved page in v0.3. Same-site page navigation is planned for v0.4.",
   missing: "The saved target was not found. Check it in Elements.",
   ambiguous: "The saved target matched more than one element.",
   changed: "The target has changed or cannot be used for this interaction.",
@@ -139,10 +140,16 @@ export async function pinFlowTarget(locator: Locator, target: Pick<SavedDiscover
       if (node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement || node.isContentEditable) return false;
       if (node.matches("a[href],area[href]")) {
         const link = node as HTMLAnchorElement | HTMLAreaElement;
-        // Native links with another target are caught by the page policy even
-        // when script supplies the destination. No new document may load.
-        return type === (role === "button" ? "button" : "link") && link.href === url &&
-          (!link.target || link.target.toLowerCase() === "_self") && !link.hasAttribute("download");
+        if (type !== (role === "button" ? "button" : "link") ||
+            (link.target && link.target.toLowerCase() !== "_self") || link.hasAttribute("download")) return false;
+        if (link.href === url) return true;
+
+        const effectiveTarget = link.target || document.querySelector("base[target]")?.getAttribute("target");
+        if (kind !== "click" || (effectiveTarget && effectiveTarget.toLowerCase() !== "_self") || !URL.canParse(link.href)) return false;
+        const source = new URL(url), destination = new URL(link.href);
+        if (destination.origin === source.origin && destination.protocol === source.protocol &&
+            destination.pathname !== source.pathname && !destination.username && !destination.password) return "sameSiteNavigation" as const;
+        return false;
       }
       return (type === "button" && role === "button") ||
         (type === "link" && role === "link") || (type === "checkbox" && role === "checkbox");
@@ -151,6 +158,7 @@ export async function pinFlowTarget(locator: Locator, target: Pick<SavedDiscover
     if (!identityFingerprint) throw new DiscoveryRunFailure("identityMissing");
     if (await readPinnedDiscoveryIdentity(locator.page(), handle, url) !== identityFingerprint)
       throw new DiscoveryRunFailure("identityChanged");
+    if (eligible === "sameSiteNavigation") throw new DiscoveryRunFailure(eligible);
     return handle;
   } catch (error) {
     await handle.dispose();

@@ -25,7 +25,7 @@ type Variant = "original" | "missing" | "disabled" | "password" | "credential-fo
 type NativeVariant = "original" | "duplicate-option" | "multiple-select" | "disabled-radio" | "tight-range";
 type FlowStepInput = { id: string; action: string; elementId?: string; afterStepId?: string; value?: string; region?: SavedTextRegion };
 
-async function fixture(browser: Browser, request: APIRequestContext, { nativeControls = false, visibleText = false, regionalText = false, headingText = false } = {}) {
+async function fixture(browser: Browser, request: APIRequestContext, { nativeControls = false, visibleText = false, regionalText = false, headingText = false, navigationLink = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), "manual-flow-verification-"));
   const events: string[] = [], visits: string[] = [];
   let variant: Variant = "original", providerCalls = 0, redirectedRequests = 0;
@@ -78,6 +78,7 @@ async function fixture(browser: Browser, request: APIRequestContext, { nativeCon
       <section>${variant === "missing" ? "<p>Removed</p>" : `<button ${variant === "disabled" ? "disabled" : ""} onclick="${action}">Middle</button>`}</section>
       <input id="complete-task" type="checkbox" onchange="record('check:' + this.checked)">
       <aside><button onclick="record('alternative:' + document.getElementById('field').value)">Alternative</button></aside>
+      ${navigationLink ? `<a href="/outside" onclick="record('navigation link clicked')">Open another page</a>` : ""}
       ${nativeControls ? `<section>
         <select id="delivery" ${nativeVariant === "multiple-select" ? "multiple" : ""} onchange="record('delivery:' + this.value)">
           <option value="regular">Standard</option><option value="quick">Express</option>
@@ -786,6 +787,34 @@ test("verify a saved Discovery flow in the editor and rerun a manually corrected
     await flowChoice.selectOption("");
     await expect(summary).toBeHidden();
     expect(f.counts()).toEqual({ providerCalls: 0, redirectedRequests: 0 });
+  } finally { await f.close(); }
+});
+
+test("verification explains why a saved same-site link cannot open another page @sanity", async ({ page, browser, request }) => {
+  const f = await fixture(browser, request, { navigationLink: true });
+  try {
+    const click = f.step("link1", "click");
+    const check = f.step("checkbox1", "check");
+    const saved = await f.save([click, check]);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.goto(f.reviewURL);
+    await button("Discovery").click();
+    await button("Flows").click();
+    await page.getByLabel("Flow page URL", { exact: true }).fill(f.url);
+    await button("Load saved flows").click();
+    await page.getByLabel("Saved flow", { exact: true }).selectOption(saved.flows[0].id);
+    const [response] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/manual-discovery-flows/verify")),
+      button("Verify with test run").click(),
+    ]);
+    expect(response.ok()).toBe(true);
+    const result = await response.json();
+    expect(result).toMatchObject({ status: "failed", passed: 0, failed: 1, notExecuted: 1 });
+    expect(f.events).toEqual([]);
+    expect(f.visits).toEqual(["/flow"]);
+    const reason = "This link leads to another page on the same site. Discovery flows stay on the saved page in v0.3. Same-site page navigation is planned for v0.4.";
+    expect(result.steps).toMatchObject([{ status: "failed", reason }, { status: "not-executed" }]);
+    await expect(page.locator("#manual-flow-run-steps li").first()).toContainText(reason);
   } finally { await f.close(); }
 });
 

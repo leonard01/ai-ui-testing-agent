@@ -11,6 +11,7 @@ The project is being renamed from AI UI Testing Agent to TestLattice. v0.3 estab
 - Ordered flow authoring, supported native interactions, flow verification, and reviewed test creation from saved flows without a model or API key.
 - Exact visible text checks at a flow step (page, selected results area or native heading) and temporary post-action text observation.
 - Live target identity and actionability checks. Changed, ambiguous or legacy unverified targets require explicit review, reselection and fresh test approval rather than silent replacement.
+- Flow verification explains when a saved link leads to another page on the same site. [Same-site page navigation is planned for v0.4](docs/design/v0.4-component-release.md#next-release-discovery-backlog).
 - Detailed run reports and suite failure triage, expected/observed evidence where recorded, offline HTML export, historical trends, pass/fail heatmap and History drilldown.
 - TestLattice branding and dark/light visual refresh (#168) are included in the planned release; confirm actual implementation and acceptance before publication.
 

@@ -88,6 +88,10 @@ Follow-up commit `17e0dfa` passed local build and the new Chromium regression. T
 
 The maintainer subsequently reported missing review actions for some controls after another replacement was saved, and unclear saved status after returning to Elements despite confirming some saves in testing. [Changed-element recovery redesign](docs/design/discovery.md#next-release-backlog--overhaul-changed-element-recovery) is on the [v0.4 backlog](docs/design/v0.4-component-release.md#next-release-discovery-backlog). The usability report is non-blocking for v0.3. Reproduction and design agreement remain pending, and DISC-R02 execution safety still requires its existing acceptance checks.
 
+## Discovery checkpoint · Same-site link diagnostic (5 December 2026)
+
+The DemoQA home-page **Elements** link saved with verified identity, but the single-page runner rejected its `/elements` destination with the generic changed-target message. The local browser regression reproduced that response before the fix. The shared runner now explains the v0.3 limitation and the v0.4 plan for an otherwise usable, identity-verified link targeting a different path on the same origin in the current tab. This remains an execution failure before the click. Existing page guards, target checks, subsequent-step skipping and saved records retain their behavior. See the [manual checklist](docs/manual-testing/discovery-same-site-link.md) and the [approved v0.4 navigation scope](docs/design/v0.4-component-release.md#next-release-discovery-backlog).
+
 ## Current Discovery checkpoint · Find text scope
 
 The [approved Find text scope refinement](docs/design/discovery.md#current-release-task--clarify-find-text-scope) is implemented. In **Discovery → Flows**, a Find text step displays **Search scope** and **Expected text**. **Area settings** contains the editable display name and read-only locator. The blank-value hint explains how to inspect captured text. The verification result names the active scope. **Use as expected text** fills the value, and **Use this area** explicitly scopes a whole-page observation.
