@@ -182,20 +182,48 @@ test.describe("Discovery full UI lifecycle", () => {
     });
   });
 
-  test("native-text · fill and clear every eligible text variant", async ({ page, browser }) => {
-    const app = createCapabilityServer();
+  test("standalone-inputs · fill and clear five HTML input types", async ({ page, browser }) => {
     const values = {
-      '[data-testid="native-text"]': "Notebook", '[data-testid="native-email"]': "sample@example.test",
-      '[data-testid="native-search"]': "Search example", '[data-testid="native-tel"]': "0123456789",
-      '[data-testid="native-url"]': "https://example.test/", "#native-notes": "Synthetic notes", "#editable": "Edited note",
+      text: "Notebook", email: "sample@example.test", search: "Search example", tel: "0123456789", url: "https://example.test/",
     };
+    const controls = Object.entries(values).map(([type, value]) => ({ type, selector: `#input-${type}`, value }));
+    const app = createServer((_request, response) => {
+      response.setHeader("Content-Type", "text/html; charset=utf-8");
+      response.end(`<!doctype html>${controls.map(({ type }) => `<label>${type} <input id="input-${type}" type="${type}"></label>`).join("")}`);
+    });
     try {
       await exerciseDiscoveryLifecycle(page, browser, {
-        id: "native-text", url: `${await listenOnLoopback(app)}/native`,
-        controls: Object.fromEntries(Object.keys(values).map((selector, i) => [selector, `Text control ${i + 1}`])),
-        steps: Object.entries(values).flatMap(([selector, value]) => [fill(selector, value), clear(selector)]),
-        state: Object.fromEntries(Object.keys(values).map(selector => [selector, ""])),
-        effects: Object.entries(values).flatMap(([selector, value]) => [valueEffect(selector, value), valueEffect(selector, "")]),
+        id: "standalone-inputs", url: `${await listenOnLoopback(app)}/`,
+        controls: Object.fromEntries(controls.map(({ selector, type }) => [selector, `${type} input`])),
+        steps: controls.flatMap(({ selector, value }) => [fill(selector, value), clear(selector)]),
+        state: Object.fromEntries(controls.map(({ selector }) => [selector, ""])),
+        effects: controls.flatMap(({ selector, value }) => [valueEffect(selector, value), valueEffect(selector, "")]),
+      });
+    } finally { await closeFixture(app); }
+  });
+
+  test("native-editable · fill and clear a textarea and editable content", async ({ page, browser }) => {
+    const app = createCapabilityServer();
+    try {
+      await exerciseDiscoveryLifecycle(page, browser, {
+        id: "native-editable", url: `${await listenOnLoopback(app)}/native`,
+        controls: { "#native-notes": "Notes", "#editable": "Editable note" },
+        steps: [fill("#native-notes", "Synthetic notes"), clear("#native-notes"), fill("#editable", "Edited note"), clear("#editable")],
+        state: { "#native-notes": "", "#editable": "" },
+        effects: [valueEffect("#native-notes", "Synthetic notes"), valueEffect("#native-notes", ""),
+          valueEffect("#editable", "Edited note"), valueEffect("#editable", "")],
+      });
+    } finally { await closeFixture(app); }
+  });
+
+  test("native-form-refusal · block a text field in a password form before filling it", async ({ page, browser }) => {
+    const app = createCapabilityServer();
+    const textInput = '[data-testid="native-text"]';
+    try {
+      await exerciseDiscoveryLifecycle(page, browser, {
+        id: "native-form-refusal", url: `${await listenOnLoopback(app)}/native`,
+        controls: { [textInput]: "Inventory text" }, steps: [fill(textInput, "Synthetic text")], failure: 0, assertionFailure: false,
+        failureReason: "The target has changed or cannot be used for this interaction.", state: { [textInput]: "" },
       });
     } finally { await closeFixture(app); }
   });

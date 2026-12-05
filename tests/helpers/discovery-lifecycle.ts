@@ -17,6 +17,7 @@ type Scenario = {
   effects?: Effect[];
   failure?: number;
   assertionFailure?: boolean;
+  failureReason?: string;
   area?: { name: string; sample: string; expected: string };
   restartBeforeHistory?: boolean;
   scanLimitations?: string[];
@@ -188,6 +189,7 @@ export async function exerciseDiscoveryLifecycle(page: Page, browser: Browser, s
       status: failure === undefined ? "passed" : "failed" });
     expect(verified.steps.map(({ id }: { id: string }) => id)).toEqual(flow.steps.map(({ id }: { id: string }) => id));
     expect(verified.steps.map(({ status }: { status: string }) => status)).toEqual(expectedStatuses);
+    if (scenario.failureReason) expect(verified.steps[failure!].error).toBe(scenario.failureReason);
     checkEffects(0);
 
     const testName = `Approved ${id}`;
@@ -228,6 +230,7 @@ export async function exerciseDiscoveryLifecycle(page: Page, browser: Browser, s
     expect(report.report.steps.map(({ id }: { id: string }) => id)).toEqual(flow.steps.map(({ id }: { id: string }) => id));
     expect(report.report.steps.map(({ status }: { status: string }) => status)).toEqual(expectedStatuses.map(status =>
       status === "failed" ? (assertionFailure ? "assertion-failed" : "execution-error") : status === "not-executed" ? "skipped" : status));
+    if (scenario.failureReason) expect(report.report.steps[failure!].error).toBe(scenario.failureReason);
     checkEffects(1);
     expect(observer.results).toHaveLength(2);
     if (scenario.restartBeforeHistory) {
