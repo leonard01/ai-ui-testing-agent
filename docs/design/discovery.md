@@ -239,6 +239,12 @@ Show the control's visible button or link text or the associated field label whe
 
 Review the layout and safe label extraction before implementation. Acceptance should cover labelled and unlabelled controls, duplicated labels in distinct sections, sensitive fields and renaming after a scan.
 
+### Next-release priority · Dynamic elements and discovery within flows
+
+**Early v0.4 priority — [#170](https://github.com/leonard01/ai-ui-testing-agent/issues/170) (5 December 2026):** after #169, clarify initially hidden/disabled/read-only controls, add explicit Discover elements after this step using bounded prefix verification and inspection of the same live page, then compare observed states with conservative identity matching. Save reviewed targets explicitly; no automatic exploration, reload, secret capture, memory learning or runtime scan step. Complete initial state presentation and selected-step discovery before component extraction; stage richer comparison/provenance separately. Same-page scope first. Preserve current safety gates and warn before replaying actions.
+
+Use existing partial-flow text observation as an architectural starting point, but inspect supported controls, not just text. State flags are orthogonal; a hidden and disabled element may satisfy both. Newly created controls must be captured after explicitly replayed prefix in the same restricted context, with actual timestamps, partial coverage and reviewed saving. Compare prior/after snapshots only with grounded identities; absent from incomplete scan is not removed. See issue #170 for staged acceptance. No v0.3 implementation.
+
 ### Backlog · Check whether a saved element is visible
 
 Add **Is visible** and **Is not visible** to the interactions offered for saved controls in **Discovery → Elements** and available when authoring a flow. Each check should evaluate the live page at that step, including after earlier steps reveal or hide the control.

@@ -35,6 +35,8 @@ The current focus is browser-based UI testing. We intend to establish reusable U
 
 **Approved v0.3 visual refresh:** [#168](https://github.com/leonard01/ai-ui-testing-agent/issues/168) — TestLattice branding and bounded dark/light presentation refresh, responsive layout, existing navigation and reporting styling. [Design and acceptance](docs/design/testlattice-ui-refresh.md). Deliver incrementally before final candidate regression; retain broader #106 workspace work for later. No expansion of execution or memory scope.
 
+**Release notes:** [v0.3 draft and known limitations](CHANGELOG.md#030--testlattice-discovery-and-reporting-unpublished-release-notes-draft). Confirm against the final candidate before publication.
+
 #### Current release sequence
 
 | Order | Milestone | Exit criteria |
@@ -46,6 +48,8 @@ The current focus is browser-based UI testing. We intend to establish reusable U
 | 5 | Validate the release candidate | Run full deterministic regression on the candidate and reconcile applicable safety and quality gates. Obtain explicit maintainer approval before merging, tagging or publishing. |
 
 ### v0.4 — Component-based test construction (next primary release)
+
+**Early v0.4 priority — [#170](https://github.com/leonard01/ai-ui-testing-agent/issues/170) (5 December 2026):** after #169, clarify initially hidden/disabled/read-only controls, add explicit Discover elements after this step using bounded prefix verification and inspection of the same live page, then compare observed states with conservative identity matching. Save reviewed targets explicitly; no automatic exploration, reload, secret capture, memory learning or runtime scan step. Complete initial state presentation and selected-step discovery before component extraction; stage richer comparison/provenance separately. Same-page scope first. Preserve current safety gates and warn before replaying actions.
 
 **Early v0.4 priority — [#169](https://github.com/leonard01/ai-ui-testing-agent/issues/169) (5 December 2026):** show safe, observed page labels and context beside editable generated names in Found elements before component extraction. Distinguish repeated controls with grounded container labels, and report unidentified controls honestly. Preserve aliases, IDs, locators, identity checks and explicit save; no AI or sensitive values. Review optional scan-time highlighted visual identification separately with #43; not required for the initial text/context increment.
 
