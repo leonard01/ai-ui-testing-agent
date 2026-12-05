@@ -42,8 +42,9 @@ The revised 1:23 overview opens with the TestLattice v0.3.0 release-candidate ti
 | v0.3.3 | Reviewed terminal same-origin navigation and destination scanning; separate page-local flows | [#170 D](https://github.com/leonard01/testlattice/issues/170) |
 | v0.4.0 | Multiple saved flows, one browser session, multi-page execution and flow-level reporting (component POC) | [#164](https://github.com/leonard01/testlattice/issues/164) |
 | v0.4.1 | Per-step screenshots and playback | [#165 A/B](https://github.com/leonard01/testlattice/issues/165), provisional |
-| v0.4.2 | Component extraction and management | #164, provisional |
-| v0.4.3 | Typed reusable static parameters | #164, provisional |
+| v0.4.2 | Deterministic manual test recording POC | [#63](https://github.com/leonard01/testlattice/issues/63), provisional |
+| v0.4.3 | Component extraction and management | #164, provisional |
+| v0.4.4 | Typed reusable static parameters | #164, provisional |
 | v0.5.0 | Graphical test construction | #164, provisional |
 | v0.6 | Runtime variables, dynamic assertions and conditions | Provisional |
 | v0.7 | Application intelligence and optional AI | Provisional |
@@ -54,6 +55,10 @@ The v0.3.3 release verifies an explicitly approved final navigation action and s
 [Detailed delivery plan](docs/design/v0.4-component-release.md). The prior combined v0.4 plan is superseded for scheduling; underlying scope and safety requirements are retained. No changes to the frozen v0.3.0 release. Later release numbers are directional.
 
 Engineering: after v0.3.0 publication and approval to begin, scope v0.3.1 only; establish the released baseline and finish labels before moving to v0.3.2. Stop at each release gate for review and explicit publication approval. Do not start a later release's implementation simply because the previous feature passed a targeted test. Preserve all approved snapshots, data, paused features and current release gates. No live provider calls, merge, tag or publication without approval.
+
+**Manual test recording POC — v0.4.2 ([#63](https://github.com/leonard01/testlattice/issues/63)):** capture supported manual browser interactions deterministically, map them to reviewable page-scoped element candidates and flows, require explicit user assertions and approval, then replay via the existing shared-session executor. No AI, credential capture, automatic assertions, automatic learning or second runner. Separate from v0.4.1 execution evidence (#165) and the promotional recording harness (#172). [Design and acceptance](docs/design/manual-test-recording-poc.md). Validate the narrow POC before expanding it in subsequent releases; later version numbers remain provisional.
+
+Implement only after previous milestones are released and the v0.4.2 scope is explicitly approved. Do not add recorder work to v0.3.0–v0.4.0. Follow the same incremental release gates and keep all original issue requirements as historical or later candidates.
 
 ## Current-release decision — Discovery and Reporting; memory freeze (4 December 2026)
 
