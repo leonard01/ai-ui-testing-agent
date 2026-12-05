@@ -16,6 +16,8 @@ The new product name was selected on 4 December 2026. [Branding and public websi
 
 ## Current development release — v0.3 Discovery and Reporting (4 December 2026)
 
+[Watch the TestLattice v0.3.0 release-candidate demo](#watch-the-testlattice-v030-demo) (1:23).
+
 **Approved UI refresh:** [#168](https://github.com/leonard01/ai-ui-testing-agent/issues/168) introduces TestLattice branding, a coherent dark/light theme and wider, consistent workspace before release validation. Presentation only; no new test functionality. [Design and staged implementation](docs/design/testlattice-ui-refresh.md).
 
 Feature work is frozen for v0.3. The release scope includes persistent saved elements, reusable deterministic flows, scoped assertions, ordinary test creation and execution, and reporting with failure triage, portable HTML and historical charts. The default review server disables advanced execution learning, memory retrieval and memory-based generation and recovery. [#163](https://github.com/leonard01/ai-ui-testing-agent/issues/163) tracks isolation acceptance, including [manual testing](docs/manual-testing/release-memory-isolation.md).
@@ -113,7 +115,7 @@ Deferred intelligence priorities (not v0.4): review the live comparison; expand 
 | **Portable Playwright export** | Export an approved script as standalone Playwright `.spec.ts`; later execution does not require the AI provider. |
 | **Run history and developer tools** | Review historic executions by site; use CLI generation, execution and export; access Help and `.env.example` onboarding instructions. |
 
-**Start here:** [Release history](#release-history) · [Publish v0.2.0](#publishing-v020-on-github) · [Quick start](#quick-start) · [GroqCloud API setup](#groqcloud-api-setup) · [Demo video](#watch-the-demo-73-seconds) · [More feature details](#feature-details) · [Known limitations](#limitations-and-known-gaps) · [Documentation](#documentation)
+**Start here:** [Release history](#release-history) · [Publish v0.2.0](#publishing-v020-on-github) · [Quick start](#quick-start) · [GroqCloud API setup](#groqcloud-api-setup) · [Demo video](#watch-the-testlattice-v030-demo) · [More feature details](#feature-details) · [Known limitations](#limitations-and-known-gaps) · [Documentation](#documentation)
 
 ## Release history
 
@@ -230,6 +232,12 @@ The dedicated `tests/e2e-smoke.spec.ts` suite drives the **real test-builder UI 
 This is a **deterministic release gate**, not a verification of GroqCloud response quality. The maintainer has completed manual acceptance; live-model behaviour is still non-deterministic and is not benchmarked by the CI fixtures. The regular `npm test` command runs the broader regression suite.
 
 **Latest verified release-candidate pipeline:** [GitHub Actions on `main`, 23 November 2026](https://github.com/leonard01/ai-ui-testing-agent/actions/runs/45160164806): **3/3 independent UI E2E smoke tests and 119/119 browser regression tests passed**, plus type-check, build and unit/schema validation. These counts describe automated deterministic coverage, not 119 real GroqCloud generation calls.
+
+## Watch the TestLattice v0.3.0 demo
+
+The 1:23 release-candidate overview shows how to discover page controls, verify a saved flow, approve and run a test, and reopen its passing result from History.
+
+[Open the video on GitHub](assets/testlattice-v0.3-overview.mp4) · [Download the 1080p MP4](assets/testlattice-v0.3-overview.mp4?raw=true)
 
 ## Watch the demo (73 seconds)
 
