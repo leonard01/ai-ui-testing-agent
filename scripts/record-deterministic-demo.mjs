@@ -139,7 +139,7 @@ async function present(page, reviewURL, url, runner) {
   await page.goto(reviewURL);
   await expect(page.getByRole("heading", { name: "TestLattice", exact: true })).toBeVisible();
   await caption(openingTitle, `Release candidate · deterministic UI testing · ${commit.slice(0, 7)}`);
-  await wait(11);
+  await wait(overview ? 22 : 11);
 
   await page.goto(url);
   await expect(page.getByRole("heading", { name: "Native form controls" })).toBeVisible();
@@ -319,9 +319,48 @@ async function videoStats(browser, file) {
   })));
 }
 
-async function encodeMP4(webm, mp4) {
+async function seekFrame(page, clip, seconds) {
+  await clip.evaluate((video, seconds) => { video.currentTime = seconds; }, seconds);
+  await page.waitForFunction(seconds => {
+    const video = document.querySelector("video");
+    return !video.seeking && video.readyState >= 2 && Math.abs(video.currentTime - seconds) < 0.1;
+  }, seconds);
+}
+
+async function overviewStart(browser, file, [opening, fixture]) {
+  return withVideo(browser, file, async (page, clip) => {
+    // Playwright starts recording before newPage resolves. Locate the caption in the decoded frames.
+    for (let seconds = Math.max(0.1, opening.seconds); seconds < fixture.seconds; seconds += 0.25) {
+      await seekFrame(page, clip, seconds);
+      const titleVisible = await clip.evaluate(video => {
+        const left = 1370, top = 968, width = 520, height = 48;
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const layer = canvas.getContext("2d");
+        layer.drawImage(video, left, top, width, height, 0, 0, width, height);
+        const { data } = layer.getImageData(0, 0, width, height);
+        let accentPixels = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          // The title uses pale blue (#b9e6ff), absent from this region of the opening app screen.
+          if (data[i] > 151 && data[i] < 210 && data[i + 1] > 201 && data[i + 2] > 230) accentPixels++;
+        }
+        return accentPixels > 40;
+      });
+      if (titleVisible) {
+        // Give the opening title time to settle past the preceding seek frame.
+        return Number((seconds + 2.75).toFixed(2));
+      }
+    }
+    console.log("Opening title frame was not identified. Using the recorded chapter time.");
+    return opening.seconds;
+  });
+}
+
+async function encodeMP4(webm, mp4, trimStartSeconds) {
   const options = { encoding: "utf8", windowsHide: true };
-  const ffmpeg = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-i", webm, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4], options);
+  const seek = trimStartSeconds ? ["-ss", String(trimStartSeconds)] : [];
+  const ffmpeg = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", ...seek, "-i", webm, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4], options);
   if (ffmpeg.status === 0) return "FFmpeg libx264";
   if (process.platform !== "win32") throw new Error(ffmpeg.error?.message ?? ffmpeg.stderr.trim());
 
@@ -329,7 +368,8 @@ async function encodeMP4(webm, mp4) {
   console.log("Encoding MP4 with Windows Media Foundation.");
   const script = await readFile(new URL("./encode-demo-video.ps1", import.meta.url), "utf8");
   const encoded = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
-    ...options, env: { ...process.env, TESTLATTICE_VIDEO_INPUT: webm, TESTLATTICE_VIDEO_OUTPUT: mp4 },
+    ...options, env: { ...process.env, TESTLATTICE_VIDEO_INPUT: webm, TESTLATTICE_VIDEO_OUTPUT: mp4,
+      TESTLATTICE_VIDEO_TRIM_START: String(trimStartSeconds) },
   });
   if (encoded.status !== 0) throw new Error(encoded.error?.message ?? encoded.stderr.trim());
   return "Windows Media Foundation H.264";
@@ -346,11 +386,7 @@ async function previewFrames(browser, file, chapters) {
     for (const [index, frame] of frames.entries()) {
       const next = chapters[chapters.indexOf(frame) + 1]?.seconds ?? duration;
       const sample = Math.min(duration - 0.1, frame.seconds + Math.min(4, (next - frame.seconds) / 2));
-      await clip.evaluate((video, seconds) => new Promise((resolve, reject) => {
-        video.addEventListener("error", () => reject(new Error("Preview frame could not be decoded")), { once: true });
-        video.addEventListener("seeked", resolve, { once: true });
-        video.currentTime = seconds;
-      }), sample);
+      await seekFrame(page, clip, sample);
       await page.screenshot({ path: join(preview, `${String(index + 1).padStart(2, "0")}.png`) });
     }
   });
@@ -381,23 +417,28 @@ try {
     evidence.webm = await videoStats(browser, webm);
     assert.equal(evidence.webm.width, viewport.width);
     assert.equal(evidence.webm.height, viewport.height);
+    const trimStartSeconds = overview ? await overviewStart(browser, webm, evidence.chapters) : 0;
+    const expectedDuration = evidence.webm.durationSeconds - trimStartSeconds;
     const [minimum, maximum] = overview ? [45, 145] : [180, 300];
-    assert.ok(evidence.webm.durationSeconds >= minimum && evidence.webm.durationSeconds <= maximum,
-      `Recording was ${evidence.webm.durationSeconds} seconds. Expected ${minimum}–${maximum}.`);
+    assert.ok(expectedDuration >= minimum && expectedDuration <= maximum,
+      `Recording was ${expectedDuration} seconds after startup trim. Expected ${minimum}–${maximum}.`);
     const mp4 = join(output, `${fileStem}.mp4`);
     try {
-      const encoder = await encodeMP4(webm, mp4);
+      const encoder = await encodeMP4(webm, mp4, trimStartSeconds);
       const stats = await videoStats(browser, mp4);
       assert.deepEqual({ width: stats.width, height: stats.height }, viewport);
-      assert.ok(Math.abs(stats.durationSeconds - evidence.webm.durationSeconds) < 3, "MP4 and WebM durations differ");
+      assert.ok(Math.abs(stats.durationSeconds - expectedDuration) < 3, "MP4 and WebM durations differ after trimming");
       evidence.mp4 = stats;
       evidence.mp4Encoder = encoder;
+      evidence.mp4TrimStartSeconds = trimStartSeconds;
     } catch (error) {
       await rm(mp4, { force: true });
       evidence.mp4Error = error.message;
       console.log(`WebM ready. MP4 conversion unavailable: ${evidence.mp4Error}`);
     }
-    await previewFrames(browser, evidence.mp4 ? mp4 : webm, evidence.chapters);
+    const offset = evidence.mp4TrimStartSeconds ?? 0;
+    const chapters = evidence.chapters.map(chapter => ({ ...chapter, seconds: Math.max(0, chapter.seconds - offset) }));
+    await previewFrames(browser, evidence.mp4 ? mp4 : webm, chapters);
   }
   console.log(`Passed · run ${evidence.runId}`);
 } catch (error) {

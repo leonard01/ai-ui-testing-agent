@@ -26,6 +26,10 @@ $destination = Wait-Operation ($folder.CreateFileAsync([IO.Path]::GetFileName($o
 $profile = [Windows.Media.MediaProperties.MediaEncodingProfile]::CreateMp4([Windows.Media.MediaProperties.VideoEncodingQuality]::HD1080p)
 $profile.Video.Bitrate = 3500000
 $transcoder = New-Object Windows.Media.Transcoding.MediaTranscoder
+if ($env:TESTLATTICE_VIDEO_TRIM_START) {
+  $trimSeconds = [double]::Parse($env:TESTLATTICE_VIDEO_TRIM_START, [Globalization.CultureInfo]::InvariantCulture)
+  $transcoder.TrimStartTime = [TimeSpan]::FromSeconds($trimSeconds)
+}
 $prepared = Wait-Operation ($transcoder.PrepareFileTranscodeAsync($source, $destination, $profile)) ([Windows.Media.Transcoding.PrepareTranscodeResult])
 if (!$prepared.CanTranscode) { throw "Windows Media Foundation cannot encode the recording: $($prepared.FailureReason)" }
 

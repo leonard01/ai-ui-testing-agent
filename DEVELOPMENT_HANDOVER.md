@@ -28,6 +28,8 @@ The harness uses disposable storage and verifies actual fixture state and events
 
 The local recording is ready for maintainer review. The `/controls` walkthrough verified `Express / bag / 3` independently in both runs and reopened passing run `12790ca6-2a73-4be8-b1d9-91ef12e84ce2` in History. The 4:40 MP4 and WebM are both 1920×1080. The manifest and visual samples are alongside them in the ignored recording directory. [Reproduction and verification](docs/handover/v0.3-deterministic-demo-video.md#captured-demonstration--5-december-2026).
 
+The revised 1:23 overview opens with the TestLattice v0.3.0 release-candidate title. It retains the full Discovery-to-History journey and its five passing steps. The 1080p MP4 is ready for local review. [Overview output and reproduction](docs/handover/v0.3-deterministic-demo-video.md#short-overview--5-december-2026).
+
 ## Next release plan — v0.3.x incremental Discovery, v0.4.0 flow composition (5 December 2026)
 
 **Approved incremental release strategy — 5 December 2026.** During the pre-1.0 POC, use small, independently releasable increments: `0.x.y` sub-releases may introduce focused backward-compatible functionality as well as fixes; `0.x.0` milestones mark major new capabilities or architectural changes. This is an explicit project convention, not strict Semantic Versioning. Every published release requires applicable full deterministic regression on its final candidate, manual acceptance, independent review, updated coverage ledger and release notes, verified version and explicit maintainer publication approval. Do not bundle unrelated features or hold a completed release for later milestones.
