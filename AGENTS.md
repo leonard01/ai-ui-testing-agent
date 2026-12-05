@@ -56,7 +56,7 @@ These are maintainer-approved working conventions for the AI UI Testing Agent. R
 
 ## Scope boundaries
 
-- Next-release decision (4 December): v0.4 is deterministic component-based construction (#164), not intelligent memory. Read [release plan](docs/design/v0.4-component-release.md) after v0.3 release and explicit next-sprint approval. No automatic learning/retrieval; #159 remains the future reactivation gate, #163 remains default-off, authentication paused. #165 A/B secondary; dynamic control flow v0.5, intelligence v0.6, API v0.7 provisional. Do not treat historical v0.4 memory targets as active scope.
+- Next-release decision (5 December): v0.4 Advanced Discovery and whole-flow composition POC (#169/#170/#164). Read [release plan](docs/design/v0.4-component-release.md) after v0.3 release and explicit next-sprint approval. Page-specific flows, reviewed terminal transitions, authoring-only live rescans, ordered multi-flow New Test, pinned snapshots and one session; no automatic navigation between blocks. No separate component library/parameters/graph/branching or AI learning. #171 mandatory lifecycle coverage, #165 A/B optional. #159 reactivation gate, #163 default-off and auth pause remain. Later provisional: full components v0.5, dynamic execution v0.6, intelligence v0.7, API v0.8.
 
 - Approved v0.3 presentation-only refresh: [#168](https://github.com/leonard01/ai-ui-testing-agent/issues/168) and [design](docs/design/testlattice-ui-refresh.md). Apply TestLattice branding and theme/layout improvements incrementally; preserve functionality and safety gates. No mockup-only features, no changes to runner/storage/API contracts, no live AI or release actions. Use the standalone visual/manual acceptance checklist.
 
