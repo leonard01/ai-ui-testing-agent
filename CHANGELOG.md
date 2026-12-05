@@ -24,6 +24,7 @@ These controlled examples give a practical indication of current functionality, 
 ### Added and improved
 - Independent, read-only single-page element discovery with persistent saved elements, editable names, scan history, explicit save and dependency protection.
 - Ordered flow authoring, supported native interactions, flow verification, and reviewed test creation from saved flows without a model or API key.
+- New Test defaults to **Use saved flow**. The editable instructions and file import appear when hosted AI is selected, and the prewritten demonstration can generate without a description.
 - Exact visible text checks at a flow step (page, selected results area or native heading) and temporary post-action text observation.
 - Live target identity and actionability checks. Changed, ambiguous or legacy unverified targets require explicit review, reselection and fresh test approval rather than silent replacement.
 - Flow verification explains when a saved link leads to another page on the same site. [Same-site page navigation is planned for v0.4](docs/design/v0.4-component-release.md#next-release-discovery-backlog).

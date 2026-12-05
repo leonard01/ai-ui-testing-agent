@@ -108,6 +108,7 @@ test("failed initial generation displays both actual malformed responses without
   mockRawResponses = ['{"steps":[FIRST_INCOMPLETE', '{"steps":[SECOND_INCOMPLETE'];
   await page.goto(url);
   await page.locator("#test-name").fill("Failed response diagnostics");
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add and verify a task");
   await page.getByLabel("Generate with").selectOption("groq");
   await page.getByRole("button",{name:"Generate draft"}).click();
@@ -238,6 +239,7 @@ test("automatic response diagnostics expose successful output and clear it on de
   await expect(page.locator("#instructions-response-diagnostics > details")).toHaveCount(1);
   await expect(heading).toHaveText("View model responses (0)");
   await page.locator("#test-name").fill("Response diagnostics test");
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add and verify a task");
   await page.getByLabel("Generate with").selectOption("fixture");
   await page.getByRole("button", {name:"Generate draft"}).click();
@@ -273,6 +275,7 @@ test("UI proposes suffix replacement, requires Apply and leaves replacement step
   mockSteps = remainder;
   await page.goto(url);
   await page.locator("#test-name").fill("Incremental task test");
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add and verify a task");
   await page.getByLabel("Generate with").selectOption("fixture");
   await page.getByRole("button", { name: "Generate draft" }).click();
@@ -388,6 +391,7 @@ test("malformed click action is rejected with actionable explanation, no changes
 test("incremental panel shows clear progress and then hides it after output", async ({page}) => {
   await page.goto(url);
   await page.locator("#test-name").fill("Incremental task test");
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add and verify a task");
   await page.getByLabel("Generate with").selectOption("fixture");
   await page.getByRole("button", { name: "Generate draft" }).click();
@@ -498,6 +502,7 @@ test("mapping availability may be omitted and new links stay unconfirmed", async
 test("UI explains malformed AI response and allows retry without editing instructions @sanity", async ({page}) => {
   await page.goto(url);
   await page.locator("#test-name").fill("Malformed response review");
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add and verify a task");
   await page.getByLabel("Generate with").selectOption("fixture");
   await page.getByRole("button", {name:"Generate draft"}).click();

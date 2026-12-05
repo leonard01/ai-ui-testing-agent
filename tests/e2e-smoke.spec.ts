@@ -45,13 +45,7 @@ test.describe("@e2e-smoke application smoke", () => {
     }
   });
 
-  async function proposeFixture(page: Page, testName: string) {
-    await page.goto(url);
-    await expect(page.getByRole("heading", { name: "Test Instructions" })).toBeVisible();
-    await page.getByLabel("Application URL").fill(demoURL);
-    await page.getByLabel("Your test instructions").fill(instructions);
-    await page.locator("#test-name").fill(testName);
-    await page.getByLabel("Generate with").selectOption("fixture");
+  async function generateFixtureDraft(page: Page) {
     const generate = page.getByRole("button", { name: "Generate draft" });
     await expect(generate).toBeEnabled();
     const [response] = await Promise.all([
@@ -60,6 +54,16 @@ test.describe("@e2e-smoke application smoke", () => {
     expect(response.ok(), await response.text()).toBe(true);
     await expect(page.locator("#generation-status")).toContainText("Draft ready");
     await expect(page.locator("#step-list .step")).toHaveCount(9);
+    return response;
+  }
+
+  async function proposeFixture(page: Page, testName: string) {
+    await page.goto(url);
+    await expect(page.getByRole("heading", { name: "Test Instructions" })).toBeVisible();
+    await page.getByLabel("Application URL").fill(demoURL);
+    await page.locator("#test-name").fill(testName);
+    await page.getByLabel("Generate with").selectOption("fixture");
+    await generateFixtureDraft(page);
     await expect(page.locator("#instructions-screen")).toBeHidden();
     await expect(page.locator("#review-workspace")).toBeVisible();
     await expect(page.locator("#test-name")).toHaveValue(testName);
@@ -94,6 +98,34 @@ test.describe("@e2e-smoke application smoke", () => {
     await expect(page.locator("#refresh-history")).toHaveAccessibleName("Refresh");
     await expect(page.locator("#delete-all-history")).toHaveCSS("color", "rgb(255, 155, 155)");
     await expect(page.locator("#history-suite-list .empty-state")).toContainText("No matching executions");
+  });
+
+  test("New Test defaults to saved flows and shows instructions only for AI", async ({ page }) => {
+    await page.goto(url);
+    const provider = page.getByLabel("Generate with");
+    const instructions = page.locator("#requirements");
+    await expect(provider).toHaveValue("saved-flow");
+    await expect(page.getByLabel("Saved flow to reuse")).toBeVisible();
+    await expect(instructions).toBeHidden();
+    await provider.selectOption("groq");
+    await expect(instructions).toBeVisible();
+    await expect(instructions).toHaveAttribute("required", "");
+    await instructions.fill("Keep these unsaved instructions.");
+    await provider.selectOption("saved-flow");
+    await expect(instructions).toBeHidden();
+    await provider.selectOption("groq");
+    await expect(instructions).toHaveValue("Keep these unsaved instructions.");
+    await instructions.clear();
+    await provider.selectOption("fixture");
+    await expect(instructions).toBeHidden();
+    await page.getByLabel("Application URL").fill(demoURL);
+    await page.locator("#test-name").fill("Prewritten without a description");
+    const response = await generateFixtureDraft(page);
+    expect(response.request().postDataJSON()).toMatchObject({ provider: "fixture", requirements: "Add Prepare interview, complete it, then delete it and check the task count." });
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "New Test", exact: true }).click();
+    await expect(provider).toHaveValue("saved-flow");
+    await expect(instructions).toBeHidden();
   });
 
   test("TestLattice appearance follows preference while preserving a working draft", async ({ page }) => {
@@ -360,7 +392,7 @@ test.describe("@e2e-smoke application smoke", () => {
     await expect(page.locator("#stage-draft")).toBeDisabled();
     await expect(page.locator("#generate")).toBeDisabled();
     await page.locator("#base-url").fill(demoURL);
-    await page.locator("#requirements").fill(instructions);
+    await page.getByLabel("Generate with").selectOption("fixture");
     await page.locator("#test-name").fill(" original TEST ");
     await expect(page.locator("#generate")).toBeDisabled();
     await expect(page.locator("#test-name-conflict")).toBeVisible();
@@ -370,8 +402,7 @@ test.describe("@e2e-smoke application smoke", () => {
     await page.locator("#test-name").fill("Separate new test");
     await expect(page.locator("#test-name-conflict")).toBeHidden();
     await expect(page.locator("#test-name")).toHaveAttribute("aria-invalid","false");
-    await page.locator("#generate").click();
-    await expect(page.locator("#step-list .step")).toHaveCount(9);
+    await generateFixtureDraft(page);
     await page.locator("#review-add-all").click();
     await page.locator("#save").click();
     await expect(page.locator("#saved")).toContainText("Saved and ready to execute");
@@ -415,8 +446,10 @@ test.describe("@e2e-smoke application smoke", () => {
     await page.locator("#step-list .step input[type=checkbox]").nth(1).uncheck();
     await expect(page.locator("#editor-state")).toHaveText("Working draft saved");
     await page.locator("#stage-instructions").click();
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.locator("#requirements").fill(instructions+" Extra instruction.");
     await expect(page.locator("#editor-state")).toHaveText("Unsaved changes");
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.locator("#requirements").fill(instructions);
     await expect(page.locator("#editor-state")).toHaveText("Working draft saved");
     await page.locator("#nav-existing").click();

@@ -17,6 +17,7 @@ test("initial generation permits reviewed execution with explicitly acknowledged
   try {
     await page.goto(url);
     await page.locator("#test-name").fill("Coverage warning");
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.getByLabel("Your test instructions").fill("Log in. Verify the cart.");
     await page.getByLabel("Generate with").selectOption("groq");
     await page.getByRole("button",{name:"Generate draft"}).click();
@@ -114,6 +115,7 @@ test("AI reinterpretation explains invalidated requirement mappings and allows e
     }));
     await page.goto(url);
     await page.locator("#test-name").fill("Add and verify task");
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.getByLabel("Your test instructions").fill(source);
     await page.getByLabel("Generate with").selectOption("groq");
     await page.getByRole("button",{name:"Generate draft"}).click();

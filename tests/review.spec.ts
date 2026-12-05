@@ -70,6 +70,7 @@ test("initial page JavaScript exception is explained separately from selector de
       message: "AI-generated draft",
     }),
   }));
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add a task");
   await page.getByLabel("Generate with").selectOption("groq");
   await clickGenerateDraft(page);
@@ -120,6 +121,7 @@ test("unverified login placeholders are critical blockers, not amber advisory wa
       message:"AI-generated draft",
     }),
   }));
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Log in and verify Products");
   await page.locator("#test-name").fill("Login validation");
   await page.getByLabel("Generate with").selectOption("groq");
@@ -215,6 +217,7 @@ test("JavaScript page warnings stay advisory, never incorrectly labelled as bloc
       message:"AI-generated draft",
     }),
   }));
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Open the page");
   await page.getByLabel("Generate with").selectOption("groq");
   await clickGenerateDraft(page);
@@ -232,6 +235,7 @@ const fixtureName = () => test.info().title.slice(0, 200);
 
 async function generateFixture(page: import("@playwright/test").Page) {
   await page.goto(url);
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill(
     "Add Prepare interview, complete it, then delete it and check the task count.",
   );
@@ -307,6 +311,7 @@ test("HTTP 403 target shows inspection error and no draft instead of a false-pos
   try {
     await page.goto(url);
     await page.getByLabel("Application URL").fill(siteURL);
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.getByLabel("Your test instructions").fill(
       "Search for 'Wooden Abacus' and verify matching search results",
     );
@@ -1220,6 +1225,7 @@ test("Test 1 repairs string-valued steps with one extra mocked Groq call @sanity
   const tempURL = "http://127.0.0.1:" + (temporary.address() as AddressInfo).port;
   try {
     await page.goto(tempURL);
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.getByLabel("Your test instructions").fill(
       'Open the task list, add "Buy groceries", complete it, delete it and verify each count.',
     );
@@ -1264,6 +1270,7 @@ test("two malformed responses stop after one bounded retry with safe step diagno
   const tempURL = "http://127.0.0.1:" + (temporary.address() as AddressInfo).port;
   try {
     await page.goto(tempURL);
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.getByLabel("Your test instructions").fill("Open and verify initial task count");
     await clickGenerateDraft(page);
     await expect(page.locator("#generation-error")).toContainText("schema-validation", { timeout: 25000 });
@@ -1303,6 +1310,7 @@ test("Test 1 Groq upstream 400 is identified correctly in the generator UI witho
   const tempURL = "http://127.0.0.1:" + (tempServer.address() as AddressInfo).port;
   try {
     await page.goto(tempURL);
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.getByLabel("Your test instructions").fill(testOneInstructions);
     await clickGenerateDraft(page);
     await expect(page.locator("#generation-error")).toContainText("GroqCloud rejected the request (provider HTTP 400)", { timeout: 15_000 });
@@ -1412,6 +1420,7 @@ test("saving a new website test switches Run Tests from the previous suite to it
   }));
   await page.locator("#stage-instructions").click();
   await page.getByLabel("Application URL").fill(ebay);
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill(
     "search for 'Wooden Abacus' and verify a result contains both words",
   );
@@ -1624,6 +1633,7 @@ test("approved test retains source instructions and Save as New keeps original",
   await expect(page.locator("#requirements")).toHaveValue(instructions);
   await expect(page.locator("#original-instructions")).toHaveText(instructions);
   await page.locator("#stage-instructions").click();
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill(instructions + "\\nAdditional notes for new version.");
   await page.locator("#test-name").fill("Alternative test copy");
   await page.locator("#stage-draft").click();
@@ -1644,6 +1654,7 @@ test("approved test retains source instructions and Save as New keeps original",
 
 test("approval and save readiness require a test name before generation and confirmations before save", async ({ page }) => {
   await page.goto(url);
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add a task and verify it is listed");
   await page.getByLabel("Generate with").selectOption("fixture");
   await expect(page.getByRole("button", { name: "Generate draft" })).toBeDisabled();
@@ -1665,6 +1676,7 @@ test("name entered before generation survives and save-area name enables approva
   await page.goto(url);
   const originalName = page.locator("#test-name").first();
   await originalName.fill("Name supplied before generation");
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add a task, then verify it is visible");
   await page.getByLabel("Generate with").selectOption("fixture");
   await clickGenerateDraft(page);
@@ -1684,6 +1696,7 @@ test("name entered before generation survives and save-area name enables approva
 
 test("all required inputs gate Generate Draft and update readiness before save @sanity", async ({ page }) => {
   await page.goto(url);
+  await page.getByLabel("Generate with").selectOption("groq");
   const generate = page.getByRole("button", { name: "Generate draft" });
   await expect(page.locator("#test-name")).toHaveAttribute("required", "");
   await expect(page.getByLabel("Application URL")).toHaveAttribute("required", "");
@@ -1718,6 +1731,7 @@ test("new test name entered before generation survives and permits saving and ex
   await page.goto(url);
   const name = page.locator("#test-name");
   await name.fill("New test from instructions");
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill(
     "Open the task page. Check that the initial status contains zero tasks.",
   );
@@ -1760,6 +1774,7 @@ test("failed regeneration removes prior successful draft and disables saving sta
     });
   });
   await page.locator("#stage-instructions").click();
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Add several items to basket.");
   await clickGenerateDraft(page);
 
@@ -1786,6 +1801,7 @@ test("invalid instructions disable generation without destroying the previously 
   await generateFixture(page);
   await expect(page.locator("#step-list .step")).toHaveCount(9);
   await page.locator("#stage-instructions").click();
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("");
   await expect(page.getByRole("button", { name: "Generate draft" })).toBeDisabled();
   await expect(page.locator("#generate-readiness")).toContainText("test instructions");
@@ -2314,6 +2330,7 @@ test("action compatibility design warning links to editor and refreshes after co
       message:"AI-generated draft"
     })
   }));
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Choose radio and verify status");
   await page.getByLabel("Generate with").selectOption("groq");
   await clickGenerateDraft(page);
@@ -2353,6 +2370,7 @@ test("positional requirement warnings refresh after index correction @sanity", a
       message:"AI-generated draft"
     })
   }));
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Click the second Delete button.");
   await page.getByLabel("Generate with").selectOption("groq");
   await clickGenerateDraft(page);
@@ -2388,6 +2406,7 @@ test("requirement mapping review starts concise and exposes linked step navigati
     diagnostics:{provider:"groq",model:"mock",attempts:1,snapshot:{url:"http://127.0.0.1:3000/",title:"Controls",headings:[],controls:[],statusText:[],sampleText:[]},warnings:[]},
     message:"AI-generated draft"
   })}));
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Click Save.");
   await page.getByLabel("Generate with").selectOption("groq");
   await clickGenerateDraft(page);
@@ -2419,6 +2438,7 @@ test("visibility assertion draft states existential matching and preserves expli
     diagnostics:{provider:"groq",model:"mock",attempts:1,snapshot:{url:"http://127.0.0.1:3000/",title:"Controls",headings:[],controls:[],statusText:[],sampleText:[]},warnings:[]},
     message:"AI-generated draft"
   })}));
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Verify Ready. Verify second Save button is visible.");
   await page.getByLabel("Generate with").selectOption("groq");
   await clickGenerateDraft(page);

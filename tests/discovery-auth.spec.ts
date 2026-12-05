@@ -210,6 +210,7 @@ test("the editor separates reviewing, running and retaining verification and sho
     await page.reload();
     await page.getByRole("textbox", { name: "Test name (required)", exact: true }).fill("Synthetic authentication review");
     await page.getByLabel("Application URL").fill(f.scope.origin + "/login");
+    await page.getByLabel("Generate with").selectOption("groq");
     await page.locator("#requirements").fill("Sign in as Standard\nVerify that Dashboard is visible");
     await page.locator("#provider").selectOption("fixture");
     await page.getByRole("button", { name: "Generate draft" }).click();

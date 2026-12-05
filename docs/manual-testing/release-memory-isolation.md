@@ -8,7 +8,7 @@
 ## A. Create and run an ordinary test
 
 1. Open **New Test**. Set **Application URL** to `http://127.0.0.1:3000`. Set **Test name** to `Manual memory isolation`, adding a unique suffix if needed.
-2. Under **Generate with**, select **Prewritten demonstration · no AI**. Check that **Use Site Memory** and **Check known prerequisites** are absent. Enter `Add a task called Buy milk and verify that Buy milk is visible.` in **Test instructions**, then click **Generate draft**.
+2. Under **Generate with**, select **Prewritten demonstration · no AI**. Check that **Use Site Memory** and **Check known prerequisites** are absent. Click **Generate draft** to load the fixed task lifecycle example.
 3. Review the prewritten draft. Click **Approve all steps**, then **Save Test**. Open **Run Tests**, select the `http://127.0.0.1:3000` website suite and your test, and click **Run selected test**.
 4. Expect a completed **Test Results** report with its verdict and steps. Verify that the report has no **Application memory**, **Retain** or **Quarantine** controls. Open **Reports → Test Execution History** and reopen the same run. Confirm its steps and available evidence are still displayed.
 

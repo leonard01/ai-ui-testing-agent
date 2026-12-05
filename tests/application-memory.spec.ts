@@ -75,6 +75,7 @@ test("legacy login memory is withheld even with site memory enabled @sanity",asy
   await expect(page.locator("#site-memory-description")).toBeVisible();
   await expect(page.locator("#site-memory-description")).toContainText("login-before-shopping");
   await page.locator("#test-name").fill("Site memory shopping test");
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("add multiple items to basket");
   await page.getByRole("button",{name:"Check known prerequisites"}).click();
   await expect(page.locator("#application-memory-status")).toContainText("Legacy login prerequisite withheld");
@@ -93,6 +94,7 @@ test("legacy login memory is withheld even with site memory enabled @sanity",asy
 test("unknown website or non-shopping instructions do not gain prerequisite hints",async({page})=>{
   await teachWebsite();
   await page.goto(reviewURL);
+  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("Check heading is visible");
   await page.getByRole("button", {name: "About Use Site Memory"}).click();
   await page.getByRole("button",{name:"Check known prerequisites"}).click();

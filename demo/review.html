@@ -517,8 +517,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       <p>AI generation (non-deterministic) may produce different steps from the same instructions. Approved tests execute as written (deterministic), without AI; outcomes can vary with the website and data. A pass only proves the executed checks passed.</p>
       <h3>Quick start</h3>
       <ol>
-        <li>Enter a test name, the application URL, and the actions and checks you want performed.</li>
-        <li>Choose GroqCloud to generate a draft with AI, or the prewritten demonstration to explore the review workflow without an AI call.</li>
+        <li>Enter a test name and the application URL. Use a saved Discovery flow or select the prewritten demonstration to work without AI.</li>
+        <li>To generate from written actions and checks, select GroqCloud and enter your test instructions.</li>
         <li>Inspect the proposed actions, targets, and assertions. Edit incorrect steps and confirm each step before saving.</li>
         <li>Save the approved JSON test; select it under Run Tests to execute with Playwright and review results and failure evidence.</li>
       </ol>
@@ -904,7 +904,13 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
             </div>
           </div>
         </div>
-        <div id="ordinary-test-instructions">
+        <label for="provider">Generate with</label>
+        <select id="provider">
+          <option value="saved-flow" selected>Use saved flow</option>
+          <option value="fixture">Prewritten demonstration · no AI</option>
+          <option value="groq">GroqCloud · hosted AI (free tier)</option>
+        </select>
+        <div id="ordinary-test-instructions" hidden>
         <label for="requirements">Your test instructions (working) <span class="required-marker">(required)</span></label>
         <textarea id="requirements" required placeholder="Required — Example: Add a new user called Bob. Check that Bob appears in the list. Then delete Bob and verify the list is empty." aria-describedby="instruction-help"></textarea>
         <p id="working-instructions-note" class="note" hidden><strong>Amendment history, not a consolidated specification.</strong> After incremental regeneration, the working instructions contain the original description plus later amendments. Some earlier instructions may have been superseded, replaced or discarded, so this text may contradict the current steps. The reviewed steps in Test Editor are the proposed executable test. The original instructions remain unchanged below; review the complete steps before saving.</p>
@@ -918,20 +924,13 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         <input id="requirements-file" type="file" accept=".txt,.md,text/plain,text/markdown">
         <p id="import-note" class="muted">File contents will be added to the instructions above. Max 12,000 characters total.</p>
         </div>
-        <label for="provider">Generate with</label>
-        <select id="provider">
-          <option value="groq">GroqCloud · hosted AI (free tier)</option>
-          <option value="fixture">Prewritten demonstration · no AI</option>
-          <option value="saved-flow">Use saved flow</option>
-        </select>
-        <div id="saved-flow-method" hidden>
-          <p class="muted">This method copies one saved flow. Instructions entered for other methods stay in the editor. Draft generation uses the selected flow only and makes no AI request.</p>
+        <div id="saved-flow-method">
           <label for="new-test-saved-flow">Saved flow to reuse</label>
           <select id="new-test-saved-flow" disabled></select>
           <button type="button" id="refresh-new-test-flows" class="secondary">Refresh saved flows</button>
           <p id="new-test-flow-status" class="muted" role="status"></p>
         </div>
-        <div id="generation-provider-tip" class="tip">Only clicking <strong>Generate draft</strong> sends selected instructions and an application snapshot to Groq. If a draft fails schema validation, the generator makes at most one extra Groq model call to correct it (two calls maximum). The API key stays on your computer's local server.</div>
+        <div id="generation-provider-tip" class="tip" hidden>Only clicking <strong>Generate draft</strong> sends selected instructions and an application snapshot to Groq. If a draft fails schema validation, the generator makes at most one extra Groq model call to correct it (two calls maximum). The API key stays on your computer's local server.</div>
         <button type="button" id="estimate-tokens" class="secondary">Estimate tokens (no AI request)</button>
         <p id="estimate-tokens-status" role="status" class="muted"></p>
         <button type="submit" id="generate" style="margin-top:20px;width:100%">Generate draft</button>
@@ -1306,6 +1305,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
     const manualCredentialDiscoveryEnabled = false;
     const experimentalMemoryEnabled = false;
     const $ = (id) => document.getElementById(id);
+    const prewrittenDemoInstructions = "Add Prepare interview, complete it, then delete it and check the task count.";
     const WELCOME_KEY = "ai-ui-testing-execution-explainer-v1";
     try { $("welcome-note").hidden = localStorage.getItem(WELCOME_KEY) === "seen"; }
     catch { $("welcome-note").hidden = false; }
@@ -1678,6 +1678,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       clearGenerationPreview();
       $("test-name").value = "";
       $("requirements").value = "";
+      $("provider").value = "saved-flow";
       $("base-url").value = "";
       $("discovery-urls").value = "";
       clearDiscoveryResult();
@@ -3018,18 +3019,24 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         draftCatalog.some(item => item.siteUrl === site &&
           item.title.trim().toLowerCase() === key && (asNew || item.id !== workingDraftId));
     }
+    function generationInstructions(provider) {
+      const instructions = $("requirements").value.trim();
+      return instructions || (provider === "fixture" ? prewrittenDemoInstructions : "");
+    }
     function updateGenerateReadiness() {
       updateTestContext();
-      const useFlow = $("provider").value === "saved-flow";
+      const provider = $("provider").value;
+      const useFlow = provider === "saved-flow";
+      const useAI = provider === "groq";
       $("saved-flow-method").hidden = !useFlow;
-      $("ordinary-test-instructions").hidden = useFlow;
+      $("ordinary-test-instructions").hidden = !useAI;
       $("site-memory-option").hidden = useFlow || !experimentalMemoryEnabled;
-      $("requirements").required = !useFlow;
-      $("generation-provider-tip").hidden = useFlow;
-      $("estimate-tokens").hidden = useFlow;
-      $("estimate-tokens-status").hidden = useFlow;
+      $("requirements").required = useAI;
+      $("generation-provider-tip").hidden = !useAI;
+      $("estimate-tokens").hidden = !useAI;
+      $("estimate-tokens-status").hidden = !useAI;
       const name = $("test-name").value.trim();
-      const instructions = $("requirements").value.trim();
+      const instructions = generationInstructions(provider);
       const invalid = {
         "test-name": !name || name.length > 200,
         "base-url": !validRecentUrl($("base-url").value),
@@ -3131,7 +3138,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $(id).addEventListener("input", updateGenerateReadiness);
     }
     $("incremental-instructions").addEventListener("input", updateIncrementalReadiness);
-    updateGenerateReadiness();
+    refreshNewTestFlows();
     updateIncrementalReadiness();
     $("save-test-name").addEventListener("input", () => {
       $("test-name").value = $("save-test-name").value;
@@ -5897,8 +5904,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       event.preventDefault();
       // Guard keyboard/programmatic submissions as well as the disabled button.
       if (generatingDraft || saving || running || editorLoading || !updateGenerateReadiness()) {
-        $("generation-error").textContent = $("provider").value === "saved-flow" ? $("generate-readiness").textContent :
-          duplicateName($("test-name").value, $("base-url").value) ? "A test with this name already exists in this website suite. Choose a different name." : "Complete the Test name, Application URL and test instructions before generating.";
+        $("generation-error").textContent = $("generate-readiness").textContent;
         const first = ["test-name", "base-url", "requirements"].find(id =>
           $(id).getAttribute("aria-invalid") === "true");
         if (first) $(first).focus();
@@ -5947,7 +5953,8 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       showRequestUsage("draft-usage",null);
       $("saved").replaceChildren();
       $("save-error").textContent = "";
-      const requirements = $("requirements").value.trim();
+      const provider = $("provider").value;
+      const requirements = generationInstructions(provider);
       exceptionRootInstructions=decision?.root ?? requirements;
       if (!requirements || requirements.length > 12_000) {
         $("generation-error").textContent = "Enter 1–12,000 characters of test instructions.";
@@ -5958,9 +5965,10 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         $("generation-error").textContent = "Enter a valid Application URL before generating.";
         return;
       }
-      const provider = $("provider").value;
       $("generation-status").classList.add("ai-progress");
-      $("generation-status").textContent = "Generating test steps with AI… Inspecting the application and preparing a draft. No test has been modified.";
+      $("generation-status").textContent = provider === "fixture"
+        ? "Preparing the prewritten demonstration…"
+        : "Generating test steps with AI… Inspecting the application and preparing a draft. No test has been modified.";
       $("generation-review-status").textContent = "Generating a new draft; previous steps have been cleared.";
       const capture = beginResponseCapture();
       try {
@@ -6018,6 +6026,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         }
         definition.sourceInstructions = originalInstructions;
         definition.workingInstructions = requirements;
+        if (provider === "fixture" && !$("requirements").value.trim()) $("requirements").value = requirements;
         showOriginalInstructions();
         rememberRecentUrl(baseURL);
         renderRecentUrls();

@@ -96,6 +96,12 @@ The maintainer subsequently reported missing review actions for some controls af
 
 The DemoQA home-page **Elements** link saved with verified identity, but the single-page runner rejected its `/elements` destination with the generic changed-target message. The local browser regression reproduced that response before the fix. The shared runner now explains the v0.3 limitation and the v0.4 plan for an otherwise usable, identity-verified link targeting a different path on the same origin in the current tab. This remains an execution failure before the click. Existing page guards, target checks, subsequent-step skipping and saved records retain their behavior. See the [manual checklist](docs/manual-testing/discovery-same-site-link.md) and the [approved v0.4 navigation scope](docs/design/v0.4-component-release.md#next-release-discovery-backlog).
 
+Commit `3f3e015` passed both targeted Chromium checks and the page-policy unit test. The first replay of the saved DemoQA flow stopped at page setup. A second replay reached the link and displayed the new message. A later documentation push superseded the first CI run. [Sanity CI on the diagnostic](https://github.com/leonard01/testlattice/actions/runs/47498596415/attempts/2) passed typecheck, build, 423 unit tests and 111 browser cases. Live Groq was skipped.
+
+## New Test checkpoint · Saved flow by default (5 December 2026)
+
+New Test opens with **Use saved flow** and reloads choices for the exact application URL. GroqCloud shows and requires the instructions and file import. Switching generation methods keeps typed instructions in the editor. The prewritten demonstration can start with a blank description and supplies the fixture task-lifecycle instructions in that case. Existing finite instruction length, name, URL and approval checks apply. See the [manual generation-method checklist](docs/manual-testing/new-test-generation-method.md).
+
 ## Current Discovery checkpoint · Find text scope
 
 The [approved Find text scope refinement](docs/design/discovery.md#current-release-task--clarify-find-text-scope) is implemented. In **Discovery → Flows**, a Find text step displays **Search scope** and **Expected text**. **Area settings** contains the editable display name and read-only locator. The blank-value hint explains how to inspect captured text. The verification result names the active scope. **Use as expected text** fills the value, and **Use this area** explicitly scopes a whole-page observation.
