@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { createReadStream } from "node:fs";
-import { appendFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -315,47 +315,20 @@ async function videoStats(browser, file) {
   })));
 }
 
-async function encodeWithChromium(browser, webm, mp4) {
-  const partial = `${mp4}.partial`;
-  await writeFile(partial, Buffer.alloc(0));
-  try {
-    await withVideo(browser, webm, async (page, clip) => {
-      await page.exposeFunction("writeDemoVideoChunk", data => appendFile(partial, Buffer.from(data, "base64")));
-      await clip.evaluate(async video => {
-        const mimeType = "video/mp4;codecs=avc1.420028";
-        if (!MediaRecorder.isTypeSupported(mimeType)) throw new Error("Installed Chromium has no H.264 recorder");
-        const recorder = new MediaRecorder(video.captureStream(), { mimeType, videoBitsPerSecond: 5_000_000 });
-        let written = Promise.resolve();
-        const finished = new Promise((resolve, reject) => {
-          recorder.addEventListener("error", event => reject(event.error), { once: true });
-          recorder.addEventListener("stop", resolve, { once: true });
-          video.addEventListener("error", () => reject(new Error("WebM playback failed")), { once: true });
-        });
-        recorder.addEventListener("dataavailable", ({ data }) => {
-          if (!data.size) return;
-          written = written.then(async () => {
-            const encoded = await new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(reader.result.split(",", 2)[1]);
-              reader.onerror = () => reject(reader.error);
-              reader.readAsDataURL(data);
-            });
-            await window.writeDemoVideoChunk(encoded);
-          });
-        });
-        video.addEventListener("ended", () => {
-          if (recorder.state !== "inactive") recorder.stop();
-        }, { once: true });
-        recorder.start(1000);
-        await video.play();
-        await finished;
-        await written;
-      });
-    });
-    await rename(partial, mp4);
-  } finally {
-    await rm(partial, { force: true });
-  }
+async function encodeMP4(webm, mp4) {
+  const options = { encoding: "utf8", windowsHide: true };
+  const ffmpeg = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-i", webm, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4], options);
+  if (ffmpeg.status === 0) return "FFmpeg libx264";
+  if (process.platform !== "win32") throw new Error(ffmpeg.error?.message ?? ffmpeg.stderr.trim());
+
+  await rm(mp4, { force: true });
+  console.log("Encoding MP4 with Windows Media Foundation.");
+  const script = await readFile(new URL("./encode-demo-video.ps1", import.meta.url), "utf8");
+  const encoded = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
+    ...options, env: { ...process.env, TESTLATTICE_VIDEO_INPUT: webm, TESTLATTICE_VIDEO_OUTPUT: mp4 },
+  });
+  if (encoded.status !== 0) throw new Error(encoded.error?.message ?? encoded.stderr.trim());
+  return "Windows Media Foundation H.264";
 }
 
 async function previewFrames(browser, file, chapters) {
@@ -403,18 +376,15 @@ try {
     assert.equal(evidence.webm.height, viewport.height);
     assert.ok(evidence.webm.durationSeconds >= 180 && evidence.webm.durationSeconds <= 300, "Recording must run for 3–5 minutes");
     const mp4 = join(output, "testlattice-v0.3-demo.mp4");
-    const encoded = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-i", webm, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4], { windowsHide: true, encoding: "utf8" });
     try {
-      if (encoded.status !== 0) {
-        console.log("Encoding MP4 through local Chromium playback at normal speed.");
-        await encodeWithChromium(browser, webm, mp4);
-      }
-      evidence.mp4 = await videoStats(browser, mp4);
-      assert.deepEqual({ width: evidence.mp4.width, height: evidence.mp4.height }, viewport);
-      assert.ok(Math.abs(evidence.mp4.durationSeconds - evidence.webm.durationSeconds) < 3, "MP4 and WebM durations differ");
-      evidence.mp4Encoder = encoded.status === 0 ? "FFmpeg libx264" : "Chromium H.264 MediaRecorder";
+      const encoder = await encodeMP4(webm, mp4);
+      const stats = await videoStats(browser, mp4);
+      assert.deepEqual({ width: stats.width, height: stats.height }, viewport);
+      assert.ok(Math.abs(stats.durationSeconds - evidence.webm.durationSeconds) < 3, "MP4 and WebM durations differ");
+      evidence.mp4 = stats;
+      evidence.mp4Encoder = encoder;
     } catch (error) {
-      delete evidence.mp4;
+      await rm(mp4, { force: true });
       evidence.mp4Error = error.message;
       console.log(`WebM ready. MP4 conversion unavailable: ${evidence.mp4Error}`);
     }
