@@ -27,7 +27,7 @@ Native heading checks passed full deterministic CI. The Chromium case covers hea
 | Category | Existing or approved | Later candidates to evaluate |
 | --- | --- | --- |
 | Button | Existing: Click in the saved page | Distinguish submit and reset; toggle buttons; keyboard activation; navigation or dialogs as separately scoped capabilities |
-| Link | Existing: Click with saved-page boundaries | Reviewed same-site navigation, explicit new tab or download handling, keyboard activation |
+| Link | Existing: Click within exact saved-page boundary only. Navigation to a different path/subpage fails even on the same origin. | Reviewed same-origin path transitions ([#170 D](https://github.com/leonard01/testlattice/issues/170)); new tabs/downloads and keyboard activation separately scoped |
 | Textbox | Existing: Enter text, Clear text on eligible ordinary inputs | Cover text, search, email, telephone, URL, textarea and contenteditable variants; type incrementally, press keys, commit, clear, autocomplete and validation cases |
 | Checkbox | Existing: Check, Uncheck | Tri-state and custom variants; keyboard activation |
 | Radio | Approved 6a: select one native radio | Group keyboard navigation; custom radio groups; required group behaviour |
