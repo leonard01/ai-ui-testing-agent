@@ -47,6 +47,8 @@ The current focus is browser-based UI testing. We intend to establish reusable U
 
 ### v0.4 — Component-based test construction (next primary release)
 
+**Early v0.4 priority — [#169](https://github.com/leonard01/ai-ui-testing-agent/issues/169) (5 December 2026):** show safe, observed page labels and context beside editable generated names in Found elements before component extraction. Distinguish repeated controls with grounded container labels, and report unidentified controls honestly. Preserve aliases, IDs, locators, identity checks and explicit save; no AI or sensitive values. Review optional scan-time highlighted visual identification separately with #43; not required for the initial text/context increment.
+
 **Maintainer decision, 4 December 2026:** component composition takes priority over intelligent memory and nondeterministic generation. See the [v0.4 release plan](docs/design/v0.4-component-release.md) and [#164](https://github.com/leonard01/ai-ui-testing-agent/issues/164). Deliver extraction and revisioned library, deterministic sequential composition, typed author-supplied parameters, an initial linear graphical builder, dependency protections and component-aware reporting. Explicit approved snapshots stay immutable. Agree each increment before implementation; begin only after v0.3 release and next-sprint approval.
 
 Deterministic knowledge (element identity, component revisions and explicit dependencies) remains a foundation. Automatic memory retrieval, learning and AI-assisted recommendations stay disabled under #163. [#159](https://github.com/leonard01/ai-ui-testing-agent/issues/159) remains open and blocks reactivation, not the isolated component release once isolation is verified. Authentication remains paused.

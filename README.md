@@ -22,6 +22,8 @@ The next memory release builds on the preserved code, tests and stored knowledge
 
 ## Next milestone — v0.4 component-based test construction
 
+**Early v0.4 priority — [#169](https://github.com/leonard01/ai-ui-testing-agent/issues/169) (5 December 2026):** show safe, observed page labels and context beside editable generated names in Found elements before component extraction. Distinguish repeated controls with grounded container labels, and report unidentified controls honestly. Preserve aliases, IDs, locators, identity checks and explicit save; no AI or sensitive values. Review optional scan-time highlighted visual identification separately with #43; not required for the initial text/context increment.
+
 **The next release prioritises deterministic reusable components, not intelligent memory.** [#164](https://github.com/leonard01/ai-ui-testing-agent/issues/164) covers component extraction/library, versioned test composition, static typed parameters, an initial visual builder and component-aware reporting. Local step screenshots/replay ([#165](https://github.com/leonard01/ai-ui-testing-agent/issues/165)) are a secondary candidate. [Release plan](docs/design/v0.4-component-release.md). Dynamic assertions and branching are planned for v0.5; application intelligence and optional AI for v0.6; API testing for v0.7 (provisional). No changes to v0.3 feature freeze. Advanced memory and authentication remain disabled; #159 is mandatory before memory reactivation.
 
 ## Historical intelligence development — preserved for a later release

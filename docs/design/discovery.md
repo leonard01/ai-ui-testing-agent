@@ -225,6 +225,8 @@ Follow the [saved positions manual acceptance checklist](../manual-testing/disco
 
 ### Backlog · Identify scanned controls before saving
 
+**Early v0.4 priority — [#169](https://github.com/leonard01/ai-ui-testing-agent/issues/169) (5 December 2026):** show safe, observed page labels and context beside editable generated names in Found elements before component extraction. Distinguish repeated controls with grounded container labels, and report unidentified controls honestly. Preserve aliases, IDs, locators, identity checks and explicit save; no AI or sensitive values. Review optional scan-time highlighted visual identification separately with #43; not required for the initial text/context increment.
+
 The maintainer reported that generated names such as `button2` and `textbox1` make it hard to tell which control they are saving or renaming. In **Discovery → Elements → Found elements**, propose a separate **On the page** column. Leave the editable name and its sequential default in place.
 
 | Editable name | On the page | Type |
