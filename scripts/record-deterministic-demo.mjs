@@ -13,6 +13,10 @@ import { createDiscoveryElementsFixture } from "../dist/demo/discovery-elements-
 import { createReviewServer } from "../dist/review-server.js";
 
 const verifyOnly = process.argv.includes("--verify-only");
+const overview = process.argv.includes("--overview");
+const demoVersion = "0.3.0";
+const openingTitle = `TestLattice v${demoVersion}`;
+const fileStem = `testlattice-v0.3-${overview ? "overview" : "demo"}`;
 const viewport = { width: 1920, height: 1080 };
 const flowName = "Express order";
 const testName = "Express order summary";
@@ -34,7 +38,7 @@ const { version: playwrightVersion } = JSON.parse(await readFile(new URL("../nod
 const capturedAt = new Date().toISOString();
 const outputRoot = fileURLToPath(new URL("../regression-history/testlattice-demo/", import.meta.url));
 await mkdir(outputRoot, { recursive: true });
-const output = await mkdtemp(join(outputRoot, capturedAt.replace(/[:.]/g, "-") + (verifyOnly ? "-verify-" : "-capture-")));
+const output = await mkdtemp(join(outputRoot, capturedAt.replace(/[:.]/g, "-") + (verifyOnly ? "-verify-" : overview ? "-overview-" : "-capture-")));
 const storage = await mkdtemp(join(tmpdir(), "testlattice-recording-"));
 console.log(`Recording evidence: ${output}`);
 
@@ -97,7 +101,7 @@ async function present(page, reviewURL, url, runner) {
   const chapters = [];
   const button = name => page.getByRole("button", { name, exact: true });
   const field = name => page.getByLabel(name, { exact: true });
-  const wait = seconds => verifyOnly ? Promise.resolve() : pause(seconds * 1000);
+  const wait = seconds => verifyOnly ? Promise.resolve() : pause(seconds * (overview ? 230 : 1000));
   let modelRequests = 0;
   page.on("request", request => {
     if (new URL(request.url()).pathname === "/api/generate") modelRequests++;
@@ -120,7 +124,7 @@ async function present(page, reviewURL, url, runner) {
       heading.textContent = title;
       overlay.replaceChildren(heading, document.createTextNode(detail));
     }, { title, detail });
-    chapters.push({ title, seconds: Math.round((performance.now() - start) / 1000) });
+    chapters.push({ title, seconds: Number(((performance.now() - start) / 1000).toFixed(2)) });
   }
 
   async function submit(label, endpoint) {
@@ -134,7 +138,7 @@ async function present(page, reviewURL, url, runner) {
 
   await page.goto(reviewURL);
   await expect(page.getByRole("heading", { name: "TestLattice", exact: true })).toBeVisible();
-  await caption("TestLattice · deterministic UI testing", `Pre-release proof of concept · package ${packageVersion} · ${commit.slice(0, 7)}`);
+  await caption(openingTitle, `Release candidate · deterministic UI testing · ${commit.slice(0, 7)}`);
   await wait(11);
 
   await page.goto(url);
@@ -335,21 +339,24 @@ async function previewFrames(browser, file, chapters) {
   const preview = join(output, "preview");
   await mkdir(preview);
   await withVideo(browser, file, async (page, clip) => {
-    const bookmarks = ["TestLattice · deterministic UI testing", "Bundled order fixture", "Name and save the controls", "Flow step 5 of 5",
+    const bookmarks = [openingTitle, "Bundled order fixture", "Name and save the controls", "Flow step 5 of 5",
       "Verification passed", "Review the draft", "Results", "Find the run in History", "TestLattice · pre-release proof of concept"];
     const frames = chapters.filter(({ title }) => bookmarks.includes(title));
+    const duration = await clip.evaluate(video => video.duration);
     for (const [index, frame] of frames.entries()) {
+      const next = chapters[chapters.indexOf(frame) + 1]?.seconds ?? duration;
+      const sample = Math.min(duration - 0.1, frame.seconds + Math.min(4, (next - frame.seconds) / 2));
       await clip.evaluate((video, seconds) => new Promise((resolve, reject) => {
         video.addEventListener("error", () => reject(new Error("Preview frame could not be decoded")), { once: true });
         video.addEventListener("seeked", resolve, { once: true });
         video.currentTime = seconds;
-      }), frame.seconds + 4);
+      }), sample);
       await page.screenshot({ path: join(preview, `${String(index + 1).padStart(2, "0")}.png`) });
     }
   });
 }
 
-const evidence = { capturedAt, commit, dirty, packageVersion, node: process.version, playwright: playwrightVersion, fixture: "/controls", verifyOnly };
+const evidence = { capturedAt, commit, dirty, demoVersion, packageVersion, node: process.version, playwright: playwrightVersion, fixture: "/controls", verifyOnly, overview };
 let browser, context, fixture, review;
 try {
   browser = await chromium.launch();
@@ -369,13 +376,15 @@ try {
   await context.close();
   context = undefined;
   if (video) {
-    const webm = join(output, "testlattice-v0.3-demo.webm");
+    const webm = join(output, `${fileStem}.webm`);
     await rename(await video.path(), webm);
     evidence.webm = await videoStats(browser, webm);
     assert.equal(evidence.webm.width, viewport.width);
     assert.equal(evidence.webm.height, viewport.height);
-    assert.ok(evidence.webm.durationSeconds >= 180 && evidence.webm.durationSeconds <= 300, "Recording must run for 3–5 minutes");
-    const mp4 = join(output, "testlattice-v0.3-demo.mp4");
+    const [minimum, maximum] = overview ? [45, 145] : [180, 300];
+    assert.ok(evidence.webm.durationSeconds >= minimum && evidence.webm.durationSeconds <= maximum,
+      `Recording was ${evidence.webm.durationSeconds} seconds. Expected ${minimum}–${maximum}.`);
+    const mp4 = join(output, `${fileStem}.mp4`);
     try {
       const encoder = await encodeMP4(webm, mp4);
       const stats = await videoStats(browser, mp4);
