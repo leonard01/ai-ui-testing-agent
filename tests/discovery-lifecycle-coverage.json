@@ -1,0 +1,332 @@
+{
+  "baselineCommit": "97e83db",
+  "actions": [
+    {
+      "element": "button",
+      "action": "click",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "element": "link",
+      "action": "click",
+      "status": "missing",
+      "evidence": []
+    },
+    {
+      "element": "textbox",
+      "action": "fill",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "element": "textbox",
+      "action": "clear",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "element": "checkbox",
+      "action": "check",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "element": "checkbox",
+      "action": "uncheck",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "element": "dropdown",
+      "action": "select-option",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "element": "radio",
+      "action": "select-radio",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "element": "number",
+      "action": "enter-number",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "element": "slider",
+      "action": "set-slider",
+      "status": "partial",
+      "evidence": [
+        "tests/prototype-discovery-controls.spec.ts"
+      ]
+    },
+    {
+      "element": "date",
+      "action": "set-date",
+      "status": "partial",
+      "evidence": [
+        "tests/prototype-discovery-controls.spec.ts"
+      ]
+    },
+    {
+      "element": "time",
+      "action": "set-time",
+      "status": "partial",
+      "evidence": [
+        "tests/prototype-discovery-controls.spec.ts"
+      ]
+    },
+    {
+      "element": "color",
+      "action": "set-color",
+      "status": "partial",
+      "evidence": [
+        "tests/prototype-discovery-controls.spec.ts"
+      ]
+    },
+    {
+      "element": "disclosure",
+      "action": "expand",
+      "status": "partial",
+      "evidence": [
+        "tests/prototype-discovery-controls.spec.ts"
+      ]
+    },
+    {
+      "element": "disclosure",
+      "action": "collapse",
+      "status": "partial",
+      "evidence": [
+        "tests/prototype-discovery-controls.spec.ts"
+      ]
+    },
+    {
+      "element": "switch",
+      "action": "turn-on",
+      "status": "partial",
+      "evidence": [
+        "tests/prototype-discovery-controls.spec.ts"
+      ]
+    },
+    {
+      "element": "switch",
+      "action": "turn-off",
+      "status": "partial",
+      "evidence": [
+        "tests/prototype-discovery-controls.spec.ts"
+      ]
+    },
+    {
+      "element": "file",
+      "action": "attach-demo-file",
+      "status": "partial",
+      "evidence": [
+        "tests/prototype-discovery-controls.spec.ts"
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "variant": "page",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts",
+        "tests/prototype-discovery-controls.spec.ts"
+      ]
+    },
+    {
+      "variant": "heading",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "variant": "area",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "variant": "linked-new-text",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    }
+  ],
+  "textEntryVariants": [
+    {
+      "variant": "text",
+      "status": "partial",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "variant": "email",
+      "status": "missing",
+      "evidence": []
+    },
+    {
+      "variant": "search",
+      "status": "missing",
+      "evidence": []
+    },
+    {
+      "variant": "tel",
+      "status": "missing",
+      "evidence": []
+    },
+    {
+      "variant": "url",
+      "status": "missing",
+      "evidence": []
+    },
+    {
+      "variant": "textarea",
+      "status": "missing",
+      "evidence": []
+    },
+    {
+      "variant": "contenteditable",
+      "status": "missing",
+      "evidence": []
+    }
+  ],
+  "families": [
+    {
+      "family": "Task list",
+      "routes": [
+        "/"
+      ],
+      "status": "partial",
+      "evidence": [
+        "tests/e2e-smoke.spec.ts"
+      ],
+      "note": "Ordinary prewritten lifecycle uses a separate contract."
+    },
+    {
+      "family": "Discovery elements",
+      "routes": [
+        "/",
+        "/flow",
+        "/controls",
+        "/prototype-controls",
+        "/headings",
+        "/text-areas",
+        "/target-identity",
+        "/target-identity-multiple",
+        "/other"
+      ],
+      "status": "partial",
+      "evidence": [
+        "tests/element-discovery.spec.ts",
+        "tests/manual-discovery-flow-verification.spec.ts",
+        "tests/prototype-discovery-controls.spec.ts",
+        "tests/discovery-target-identity.spec.ts"
+      ],
+      "note": "The root is a static pagination fixture. Flow expansion and target variants share their base URLs."
+    },
+    {
+      "family": "Capability lab",
+      "routes": [
+        "/",
+        "/native",
+        "/widgets",
+        "/interactions",
+        "/contexts",
+        "/next",
+        "/focused",
+        "/frame",
+        "/sample.txt"
+      ],
+      "status": "missing",
+      "evidence": [
+        "scripts/check-capability-site.mjs"
+      ],
+      "note": "Existing lab evidence covers fixture integrity and ordinary test contracts. Cross-page links, nested contexts, scoped query routes and downloads are exclusions or refusal cases for saved flows."
+    },
+    {
+      "family": "Authentication",
+      "routes": [
+        "/login"
+      ],
+      "status": "paused",
+      "evidence": [
+        "tests/discovery-auth.spec.ts",
+        "tests/unit/discovery-credentials-api.test.mjs"
+      ],
+      "note": "Default-off and isolation regressions are the release evidence."
+    }
+  ],
+  "boundaries": [
+    {
+      "case": "changes or ambiguity in saved target identity",
+      "evidence": [
+        "tests/discovery-target-identity.spec.ts",
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "case": "live disabled, read-only, missing, late-enable and credential restrictions",
+      "evidence": [
+        "tests/manual-discovery-flow.spec.ts",
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "case": "invalid native values, unavailable options and unsupported file inputs",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts",
+        "tests/prototype-discovery-controls.spec.ts"
+      ]
+    },
+    {
+      "case": "query or fragment, HTTP errors and partial scan",
+      "evidence": [
+        "tests/element-discovery.spec.ts",
+        "tests/unit/discovery-element-store.test.mjs"
+      ]
+    },
+    {
+      "case": "same-origin subpage, redirects, new window, setup failure",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    },
+    {
+      "case": "stale or forged approval, restart and immutable snapshots",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts",
+        "tests/discovery-target-identity.spec.ts"
+      ]
+    },
+    {
+      "case": "blank observation excluded from approval, wrong scope and later skipped steps",
+      "evidence": [
+        "tests/manual-discovery-flow-verification.spec.ts"
+      ]
+    }
+  ]
+}
