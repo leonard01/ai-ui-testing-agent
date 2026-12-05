@@ -926,9 +926,9 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
         </div>
         <div id="saved-flow-method">
           <label for="new-test-saved-flow">Saved flow to reuse</label>
-          <select id="new-test-saved-flow" disabled></select>
+          <select id="new-test-saved-flow" disabled><option value="">Select a saved flow</option></select>
           <button type="button" id="refresh-new-test-flows" class="secondary">Refresh saved flows</button>
-          <p id="new-test-flow-status" class="muted" role="status"></p>
+          <p id="new-test-flow-status" class="muted" role="status">Enter or choose an application URL, or refresh the saved flows for the current URL.</p>
         </div>
         <div id="generation-provider-tip" class="tip" hidden>Only clicking <strong>Generate draft</strong> sends selected instructions and an application snapshot to Groq. If a draft fails schema validation, the generator makes at most one extra Groq model call to correct it (two calls maximum). The API key stays on your computer's local server.</div>
         <button type="button" id="estimate-tokens" class="secondary">Estimate tokens (no AI request)</button>
@@ -3138,7 +3138,7 @@ GROQ_MODEL=openai/gpt-oss-20b</code></pre>
       $(id).addEventListener("input", updateGenerateReadiness);
     }
     $("incremental-instructions").addEventListener("input", updateIncrementalReadiness);
-    refreshNewTestFlows();
+    updateGenerateReadiness();
     updateIncrementalReadiness();
     $("save-test-name").addEventListener("input", () => {
       $("test-name").value = $("save-test-name").value;

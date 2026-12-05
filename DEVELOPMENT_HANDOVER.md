@@ -100,7 +100,9 @@ Commit `3f3e015` passed both targeted Chromium checks and the page-policy unit t
 
 ## New Test checkpoint · Saved flow by default (5 December 2026)
 
-New Test opens with **Use saved flow** and reloads choices for the exact application URL. GroqCloud shows and requires the instructions and file import. Switching generation methods keeps typed instructions in the editor. The prewritten demonstration can start with a blank description and supplies the fixture task-lifecycle instructions in that case. Existing finite instruction length, name, URL and approval checks apply. See the [manual generation-method checklist](docs/manual-testing/new-test-generation-method.md).
+New Test opens with **Use saved flow**. Editing or choosing the application URL or clicking **Refresh saved flows** looks up choices for that exact URL. GroqCloud shows the instructions and file import and requires instructions to generate. Switching generation methods keeps typed instructions in the editor. The prewritten demonstration can start with a blank description and supplies the fixture task-lifecycle instructions in that case. Existing finite instruction length, name, URL and approval checks apply. See the [manual generation-method checklist](docs/manual-testing/new-test-generation-method.md).
+
+The baseline browser case reproduced the GroqCloud default. The [first full CI run](https://github.com/leonard01/testlattice/actions/runs/47499829018) passed 423 unit tests, 15 smoke cases and 406 browser and runner cases. It found a background saved-flow lookup from the initial form while opening History and an opt-in memory test that still assumed GroqCloud was selected before its initial checks. The correction keeps History free of the initial lookup and updates the opt-in test to select GroqCloud explicitly. Live Groq was skipped.
 
 ## Current Discovery checkpoint · Find text scope
 

@@ -59,6 +59,7 @@ async function teachWebsite(){
 test("legacy login memory is withheld even with site memory enabled @sanity",async({page})=>{
   await teachWebsite();
   await page.goto(reviewURL);
+  await page.getByLabel("Generate with").selectOption("groq");
   const siteMemory = page.getByRole("checkbox", {name: "Use Site Memory"});
   await expect(siteMemory).toBeChecked();
   const optionAboveHeading = await page.locator("#site-memory-option").evaluate(el => {
@@ -75,11 +76,9 @@ test("legacy login memory is withheld even with site memory enabled @sanity",asy
   await expect(page.locator("#site-memory-description")).toBeVisible();
   await expect(page.locator("#site-memory-description")).toContainText("login-before-shopping");
   await page.locator("#test-name").fill("Site memory shopping test");
-  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByLabel("Your test instructions").fill("add multiple items to basket");
   await page.getByRole("button",{name:"Check known prerequisites"}).click();
   await expect(page.locator("#application-memory-status")).toContainText("Legacy login prerequisite withheld");
-  await page.getByLabel("Generate with").selectOption("groq");
   await page.getByRole("button",{name:"Generate draft"}).click();
   await expect(page.locator("#generation-status")).toContainText("Draft ready");
   expect(providerPrompt).not.toContain("HISTORICAL WEBSITE PREREQUISITE SUGGESTIONS");
